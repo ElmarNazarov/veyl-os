@@ -15,6 +15,7 @@ mod socket;
 mod state;
 mod system;
 mod token;
+mod vms;
 
 pub use daemon::{Config, Daemon, Prepared};
 pub use error::{Error, Result};
