@@ -1,0 +1,21 @@
+name: image
+on:
+  push:
+    branches: [main]
+    paths: [image/**, crates/**, shell/**, Cargo.*, .github/workflows/image.yml]
+  pull_request:
+    paths: [image/**, crates/**, shell/**, Cargo.*, .github/workflows/image.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  # Only checks that the image builds. Nothing is published.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - run: bash image/build.sh image
