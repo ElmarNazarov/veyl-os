@@ -1,0 +1,26 @@
+# The Veyl package for Macs with an Apple processor (aarch64). See docs/mac.md.
+# image/mac/build.sh builds it; on a PC it runs under emulation.
+
+FROM registry.fedoraproject.org/fedora:45 AS build
+RUN dnf install -y --setopt=install_weak_deps=False \
+      cargo rust gcc pkgconf-pkg-config sqlite-devel rpm-build systemd-rpm-macros \
+    && dnf clean all
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates crates
+# Own cache names: the PC image builds the same programs for another processor.
+RUN --mount=type=cache,id=veyl-mac-cargo,target=/root/.cargo/registry \
+    --mount=type=cache,id=veyl-mac-target,target=/src/target \
+    cargo build --release --locked --bin veyld --bin veylctl \
+    && install -D -m 0755 -t /out target/release/veyld target/release/veylctl
+
+COPY image/files/usr /tree/usr
+# What is different on a Mac replaces the files of the PC image.
+COPY image/mac/files/usr /tree/usr
+COPY shell /tree/usr/share/veyl/shell
+COPY image/mac/veyl.spec /
+ARG VEYL_VERSION=0.1.0
+RUN rpmbuild -bb --define "veyl_version $VEYL_VERSION" --define "_rpmdir /rpm" /veyl.spec
+
+FROM scratch
+COPY --from=build /rpm/aarch64/ /

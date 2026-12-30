@@ -1,0 +1,13 @@
+#!/bin/sh
+# Opened by the file manager for .exe and .msi files: says why nothing happens.
+case "${LANG-}" in
+    ru*)
+        title="Программы Windows здесь пока не работают"
+        text="Они сделаны для процессоров x86, а в этом компьютере процессор Apple. Поищите такую же программу для Linux."
+        ;;
+    *)
+        title="Windows programs do not run here yet"
+        text="They are made for x86 processors, and this computer has an Apple processor. Look for the same program for Linux."
+        ;;
+esac
+exec notify-send --app-name=Veyl --icon=dialog-information "$title" "$text"

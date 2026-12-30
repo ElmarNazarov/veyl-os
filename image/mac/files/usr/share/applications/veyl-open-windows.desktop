@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Windows program (does not run on a Mac)
+Name[ru]=Программа Windows (на Mac не работает)
+Exec=/usr/libexec/veyl/windows-unavailable
+Icon=application-x-ms-dos-executable
+NoDisplay=true
+MimeType=application/vnd.microsoft.portable-executable;application/x-ms-dos-executable;application/x-msdos-program;application/x-msdownload;application/x-msi;
