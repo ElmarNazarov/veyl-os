@@ -1,5 +1,6 @@
 //! `veylctl`: the command line client of `veyld`.
 
+mod ask;
 mod client;
 mod commands;
 mod text;
@@ -26,6 +27,11 @@ struct Cli {
 enum Command {
     /// Check that Veyl and its agent are ready.
     Doctor,
+    /// Ask the agent and follow its work.
+    Ask {
+        #[arg(required = true)]
+        text: Vec<String>,
+    },
     /// Show the version, unfinished runs and open questions.
     Status,
     /// Allow an action that waits for you.
@@ -44,6 +50,7 @@ enum Command {
 async fn run(cli: Cli) -> Result<(), Failure> {
     match cli.command {
         Command::Doctor => commands::doctor(cli.json).await,
+        Command::Ask { text } => ask::ask(&text.join(" "), cli.json).await,
         Command::Status => commands::status(cli.json).await,
         Command::Approve { id } => commands::decide(&id, Decision::Allow, cli.json).await,
         Command::Deny { id } => commands::decide(&id, Decision::Deny, cli.json).await,

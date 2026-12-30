@@ -18,12 +18,14 @@ pub enum Failure {
     /// `veyld` answered with an error.
     Daemon(ErrorBody),
     Failed(String),
+    Usage(String),
 }
 
 impl Failure {
     pub fn exit_code(&self) -> u8 {
         match self {
             Self::Failed(_) => 1,
+            Self::Usage(_) => 2,
             Self::Unreachable(_) => 3,
             Self::Daemon(error) if error.code == ErrorCode::Denied => 4,
             Self::Daemon(_) => 1,
@@ -33,7 +35,7 @@ impl Failure {
     pub fn message(&self) -> String {
         match self {
             Self::Daemon(error) => format!("{} ({})", error.message, error.code),
-            Self::Unreachable(m) | Self::Failed(m) => m.clone(),
+            Self::Unreachable(m) | Self::Failed(m) | Self::Usage(m) => m.clone(),
         }
     }
 }
