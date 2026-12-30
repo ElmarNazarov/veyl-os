@@ -6,7 +6,9 @@ mod error;
 pub mod flatpak;
 mod paths;
 mod runner;
+pub mod settings;
 
 pub use error::{ActionError, Result};
 pub use paths::Paths;
 pub use runner::{CommandOutput, CommandRunner, CommandSpec, FakeRunner, SystemRunner};
+pub use settings::SettingsSink;
