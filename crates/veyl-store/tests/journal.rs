@@ -68,7 +68,9 @@ fn an_entry_without_undo_data_cannot_be_undone() {
 #[test]
 fn lists_newest_first_up_to_the_limit() {
     let store = Store::open_in_memory().unwrap();
-    let chat = store.create_chat(None, "c").unwrap();
+    let chat = store
+        .create_chat(None, "c", Default::default(), None)
+        .unwrap();
     let (run, _) = store.start_run(&chat.id, "a", "k").unwrap();
     let first = store.journal_begin(Some(&run.id), &action()).unwrap();
     assert_eq!(first.run_id, Some(run.id));

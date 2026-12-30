@@ -3,6 +3,7 @@
 
 mod actions;
 mod api;
+mod chats;
 mod daemon;
 mod error;
 mod hub;

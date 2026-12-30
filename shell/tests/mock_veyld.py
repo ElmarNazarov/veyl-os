@@ -41,7 +41,11 @@ class State:
         self.events = []
         self.clients = []
         self.keys = {}
-        self.agent = dict(installed=True, version="2.1.90", signed_in=options.state != "signed-out")
+        signed_in = options.state != "signed-out"
+        self.agents = [
+            dict(provider="claude", installed=True, version="2.1.352", signed_in=signed_in),
+            dict(provider="codex", installed=True, version="0.180.0", signed_in=False),
+        ]
         self.settings = dict(
             theme="dark", accent=None, glass="balanced", wallpaper="default", dock_labels="active",
             dock_autohide=False, do_not_disturb=False, reduced_motion=False, language="ru",
@@ -64,7 +68,8 @@ class State:
             ("c3", "p1", "Импорт выписки из банка"), ("c4", None, "Сделай тему светлой"),
         ]
         for i, (id, project, title) in enumerate(titles):
-            self.chats.append(dict(id=id, project_id=project, title=title, agent_session=None, updated_at=NOW - i * 5400))
+            chat = self.chat(id, project, title, "codex" if id in ("c2", "c3") else "claude", id == "c2")
+            self.chats.append(dict(chat, updated_at=NOW - i * 5400))
             self.messages[id] = []
         self.say("c0", "user", "Поставь калькулятор и VLC, а старый Inkscape убери, я им не пользуюсь", "r0")
         self.say("c0", "assistant", "Установил **Калькулятор** и **VLC** из Flathub. Они уже в списке программ.\n\n"
@@ -77,6 +82,11 @@ class State:
             self.runs.append(dict(id="r1", chat_id="c1", state="running", error=None, started_at=NOW, ended_at=None))
             self.say("c1", "user", "Сделай страницу меню: напитки, еда, цены. Чтобы удобно с телефона.", "r1")
             self.approvals.append(self.approval("r0", "c0", {"type": "app.remove", "args": {"app_id": "org.inkscape.Inkscape"}}))
+
+    def chat(self, id, project, title, provider, worktree):
+        own = dict(path=f"/home/user/.local/share/veyl/worktrees/form-{id}/web", branch=f"veyl/form-{id[:6]}") if worktree else None
+        return dict(id=id, project_id=project, title=title, provider=provider, worktree=own, archived=False,
+                    agent_session=None, updated_at=int(time.time()))
 
     def entry(self, action, run, undo, state="succeeded"):
         return dict(id=uuid.uuid4().hex, run_id=run, action=action, state=state, error=None, undo=undo, created_at=int(time.time()))
@@ -144,7 +154,7 @@ class Client(socketserver.StreamRequestHandler):
 
     def state_snapshot(self):
         s = STATE
-        return dict(seq=s.seq, agent=s.agent, settings=s.settings, projects=s.projects, chats=s.chats,
+        return dict(seq=s.seq, agents=s.agents, settings=s.settings, projects=s.projects, chats=s.chats,
                     runs=[r for r in s.runs if r["ended_at"] is None], approvals=s.approvals, apps=s.apps)
 
     def events_subscribe(self, after_seq=None):
@@ -152,8 +162,8 @@ class Client(socketserver.StreamRequestHandler):
         STATE.clients.append(self)
         return dict(seq=STATE.seq, resync=False), lambda: [self.send(e) for e in missed]
 
-    def chats_create(self, title, project_id=None):
-        chat = dict(id=uuid.uuid4().hex, project_id=project_id, title=title, agent_session=None, updated_at=int(time.time()))
+    def chats_create(self, title, project_id=None, provider="claude", worktree=False):
+        chat = STATE.chat(uuid.uuid4().hex, project_id, title, provider, worktree)
         STATE.chats.append(chat)
         STATE.messages[chat["id"]] = []
         return chat, lambda: STATE.emit("chat.changed", chat)
@@ -162,6 +172,13 @@ class Client(socketserver.StreamRequestHandler):
         chat = find(STATE.chats, chat_id)
         chat["title"] = title
         return chat, lambda: STATE.emit("chat.changed", chat)
+
+    def chats_archive(self, chat_id):
+        chat = find(STATE.chats, chat_id)
+        STATE.chats.remove(chat)
+        chat["archived"] = True
+        own = chat["worktree"]
+        return dict(chat=chat, kept_folder=own and own["path"]), lambda: STATE.emit("chat.changed", chat)
 
     def chats_history(self, chat_id, limit, before_seq=None):
         rows = [m for m in STATE.messages.get(chat_id, []) if before_seq is None or m["seq"] < before_seq]
@@ -254,8 +271,8 @@ class Client(socketserver.StreamRequestHandler):
             STATE.emit("settings.changed", dict(key=key, value=value))
         return entry, lambda: STATE.emit("journal.changed", entry)
 
-    def agent_status(self):
-        return STATE.agent
+    def agent_status(self, provider="claude"):
+        return next(a for a in STATE.agents if a["provider"] == provider)
 
     def system_status(self):
         return dict(version="45.20261231.0", staged_version=None, rollback_available=True)

@@ -2,7 +2,9 @@
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use veyl_proto::{Action, AgentStatus, AppArgs, Approval, ApprovalState, Decision, JournalEntry};
+use veyl_proto::{
+    Action, AgentStatus, AppArgs, Approval, ApprovalState, Decision, JournalEntry, Provider,
+};
 
 use crate::client::{Connection, Failure, protocol};
 use crate::text::{safe, safe_line};
@@ -12,31 +14,46 @@ pub fn parse<T: DeserializeOwned>(value: Value) -> Result<T, Failure> {
 }
 
 fn agent_line(agent: &AgentStatus) -> String {
+    let name = agent.provider.title();
     let version = safe_line(agent.version.as_deref().unwrap_or("unknown version"));
     if !agent.installed {
-        "Claude Code is not installed".into()
+        format!("{name} is not installed")
     } else if !agent.signed_in {
-        format!("Claude Code {version} is not signed in: run `veylctl login`")
+        let which = json!(agent.provider);
+        let which = which.as_str().unwrap_or_default();
+        format!("{name} {version} is not signed in: run `veylctl login {which}`")
     } else {
-        format!("Claude Code {version}, signed in")
+        format!("{name} {version}, signed in")
     }
 }
 
+async fn agents(connection: &mut Connection) -> Result<Vec<AgentStatus>, Failure> {
+    let mut agents = Vec::new();
+    for provider in Provider::ALL {
+        let asked = json!({"provider": provider});
+        agents.push(parse(connection.call("agent.status", asked).await?)?);
+    }
+    Ok(agents)
+}
+
+/// Fails only if there is no agent to work with.
 pub async fn doctor(json_output: bool) -> Result<(), Failure> {
     let mut connection = Connection::user().await?;
     let system = connection.call("system.status", json!({})).await?;
-    let agent: AgentStatus = parse(connection.call("agent.status", json!({})).await?)?;
-    let ok = agent.installed && agent.signed_in;
+    let agents = agents(&mut connection).await?;
+    let ok = agents.iter().any(|a| a.installed && a.signed_in);
     if json_output {
-        println!("{}", json!({"ok": ok, "system": system, "agent": agent}));
+        println!("{}", json!({"ok": ok, "system": system, "agents": agents}));
     } else {
         println!("veyld: running, version {}", version(&system));
-        println!("agent: {}", agent_line(&agent));
+        for agent in &agents {
+            println!("agent: {}", agent_line(agent));
+        }
     }
     if ok {
         Ok(())
     } else {
-        Err(Failure::Failed("the agent is not ready".into()))
+        Err(Failure::Failed("no agent is ready".into()))
     }
 }
 
@@ -47,13 +64,13 @@ fn version(system: &Value) -> String {
 pub async fn status(json_output: bool) -> Result<(), Failure> {
     let mut connection = Connection::user().await?;
     let system = connection.call("system.status", json!({})).await?;
-    let agent: AgentStatus = parse(connection.call("agent.status", json!({})).await?)?;
+    let agents = agents(&mut connection).await?;
     let snapshot = connection.call("state.snapshot", json!({})).await?;
     let (runs, approvals) = (&snapshot["runs"], &snapshot["approvals"]);
     if json_output {
         println!(
             "{}",
-            json!({"system": system, "agent": agent, "runs": runs, "approvals": approvals})
+            json!({"system": system, "agents": agents, "runs": runs, "approvals": approvals})
         );
         return Ok(());
     }
@@ -61,7 +78,9 @@ pub async fn status(json_output: bool) -> Result<(), Failure> {
     if let Some(staged) = system["staged_version"].as_str() {
         println!("Version {} starts after a restart", safe_line(staged));
     }
-    println!("Agent: {}", agent_line(&agent));
+    for agent in &agents {
+        println!("Agent: {}", agent_line(agent));
+    }
     println!("Unfinished runs: {}", runs.as_array().map_or(0, Vec::len));
     for approval in approvals.as_array().into_iter().flatten() {
         if approval["state"] == "pending" {
