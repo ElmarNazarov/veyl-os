@@ -15,13 +15,13 @@ mod memory;
 mod xml;
 
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::fs::{self, File};
-use std::io::{ErrorKind, Read, Seek, SeekFrom};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use uuid::Uuid;
 use veyl_proto::{
@@ -47,7 +47,8 @@ pub struct Vms {
     /// Held from the look at the memory until libvirt lists the new machine as
     /// running, so that two starts cannot count the same free memory.
     starting: Mutex<()>,
-    viewers: Mutex<HashMap<String, Child>>,
+    /// Machines whose window is open.
+    viewers: Arc<Mutex<HashSet<String>>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -88,7 +89,7 @@ impl Vms {
             folder,
             connection: Mutex::default(),
             starting: Mutex::default(),
-            viewers: Mutex::default(),
+            viewers: Arc::default(),
         }
     }
 
@@ -335,8 +336,7 @@ impl Vms {
         let missing = memory::missing(host::memory()?, &self.running()?, wanted);
         if missing > 0 {
             let text = format!(
-                "{missing} MiB of memory are missing. Close programs, stop another machine or \
-                 give this one less memory"
+                "{missing} MiB of memory are missing. Close programs or stop another machine"
             );
             return Err(ErrorBody::new(ErrorCode::Busy, text)
                 .with(json!({"reason": "memory", "missing_mib": missing})));
@@ -420,10 +420,10 @@ impl Vms {
         }
         let id = domain.get_uuid_string().map_err(from_libvirt)?;
         let mut viewers = lock(&self.viewers);
-        viewers.retain(|_, viewer| matches!(viewer.try_wait(), Ok(None)));
-        if viewers.contains_key(&id) {
+        if viewers.contains(&id) {
             return Ok(());
         }
+        quiet_viewer();
         let mut viewer = Command::new("virt-viewer")
             .args(["--connect", URI, "--attach", "--uuid", &id])
             .stdin(Stdio::null())
@@ -447,8 +447,33 @@ impl Vms {
                 format!("the window of the machine closed at once ({status})"),
             ));
         }
-        viewers.insert(id, viewer);
+        viewers.insert(id.clone());
+        let open = self.viewers.clone();
+        std::thread::spawn(move || {
+            let _ = viewer.wait();
+            lock(&open).remove(&id);
+        });
         Ok(())
+    }
+}
+
+/// virt-viewer asks on closing whether to end the "session", which sounds as if
+/// the machine would stop. Settings the user already has stay untouched.
+fn quiet_viewer() {
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")));
+    let Some(folder) = config.map(|config| config.join("virt-viewer")) else {
+        return;
+    };
+    let written = fs::create_dir_all(&folder)
+        .and_then(|()| File::create_new(folder.join("settings")))
+        .and_then(|mut file| file.write_all(b"[virt-viewer]\nask-quit=false\n"));
+    if let Err(e) = written
+        && e.kind() != ErrorKind::AlreadyExists
+    {
+        tracing::warn!("cannot write the settings of virt-viewer: {e}");
     }
 }
 

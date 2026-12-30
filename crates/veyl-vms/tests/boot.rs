@@ -88,6 +88,19 @@ fn a_linux_image_boots_with_its_own_kernel() {
     assert_eq!(restarted.resume(&vm.id).unwrap().state, VmState::Running);
     assert!(restarted.delete(&vm.id, true).is_err());
 
+    // The live image does not listen to the power button by itself.
+    serial.type_line("rc-service acpid start; echo acpid=$?=");
+    serial.wait_for("acpid=0=");
+    // It is started, but it needs a moment before it hears the button.
+    std::thread::sleep(Duration::from_secs(3));
+    restarted.shutdown(&vm.id).unwrap();
+    let end = Instant::now() + Duration::from_secs(60);
+    while restarted.get(&vm.id).unwrap().state != VmState::Off {
+        assert!(Instant::now() < end, "the machine did not shut down");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+
+    restarted.start(&vm.id).unwrap();
     assert_eq!(restarted.stop(&vm.id).unwrap().state, VmState::Off);
     assert_eq!(restarted.delete(&vm.id, true).unwrap(), None);
     assert!(!restarted.in_use());
