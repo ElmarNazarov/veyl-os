@@ -16,6 +16,7 @@ import qs.dock
 import qs.lock
 import qs.notifications
 import qs.services
+import qs.session
 import qs.settings
 
 ShellRoot {
@@ -150,7 +151,16 @@ ShellRoot {
         SettingsWindow {}
     }
 
+    LazyLoader {
+        active: Screens.trial !== null
+        ScreenTrial {
+            screen: Quickshell.screens.find(s => s.name === Screens.trial?.name) ?? Ui.focusedScreen
+        }
+    }
+
     Lock {}
+    Idle {}
+    Screenshots {}
 
     // For key bindings: qs -p <this folder> ipc call <target> <function>
     IpcHandler {

@@ -208,6 +208,22 @@ Scope {
                     }
                 }
             }
+            Pressable {
+                visible: Niri.layouts.length > 1
+                implicitWidth: 34
+                implicitHeight: 32
+                radius: 15
+                label: I18n.t("bar.layout", { name: Niri.layouts[Niri.layout] ?? "" })
+                tip: label
+                onClicked: Niri.nextLayout()
+                VText {
+                    anchors.centerIn: parent
+                    readonly property string code: Screens.layouts[Niri.layout] ?? ""
+                    text: ["us", "gb"].includes(code) ? "EN" : code.slice(0, 2).toUpperCase()
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                }
+            }
             IconButton {
                 id: search
                 icon: "search"

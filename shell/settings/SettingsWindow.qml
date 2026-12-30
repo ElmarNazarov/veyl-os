@@ -16,11 +16,19 @@ WindowFrame {
     readonly property var pages: [
         { id: "appearance", icon: "droplet" },
         { id: "desktop", icon: "monitor" },
+        { id: "displays", icon: "sun" },
+        { id: "sound", icon: "volume" },
+        { id: "network", icon: "wifi" },
+        { id: "bluetooth", icon: "bluetooth" },
+        { id: "keyboard", icon: "keyboard" },
+        { id: "power", icon: "power" },
         { id: "agent", icon: "agent" },
         { id: "programs", icon: "package" },
         { id: "history", icon: "clock" },
         { id: "system", icon: "info" }
     ]
+    // These work without the daemon.
+    readonly property bool usable: Veyld.ready || ["sound", "network", "bluetooth"].includes(Ui.settingsPage)
 
     RowLayout {
         anchors.fill: parent
@@ -30,7 +38,7 @@ WindowFrame {
             Layout.fillWidth: false
             Layout.fillHeight: true
             Layout.margins: 12
-            spacing: 3
+            spacing: 2
             VText {
                 Layout.leftMargin: 9
                 Layout.topMargin: 5
@@ -47,8 +55,8 @@ WindowFrame {
                     required property var modelData
                     readonly property bool current: Ui.settingsPage === modelData.id
                     Layout.fillWidth: true
-                    implicitHeight: 38
-                    radius: 12
+                    implicitHeight: 34
+                    radius: 11
                     label: I18n.t("page." + modelData.id)
                     fill: current ? Tokens.selected : "transparent"
                     stroke: current ? Tokens.outlineStrong : "transparent"
@@ -102,7 +110,7 @@ WindowFrame {
                 Layout.leftMargin: 28
                 Layout.rightMargin: 28
                 Layout.bottomMargin: 10
-                visible: Veyld.unavailable
+                visible: Veyld.unavailable && !root.usable
                 wrapMode: Text.Wrap
                 color: Tokens.warning
                 text: I18n.t("agent.daemon.title") + ". " + I18n.t("settings.offline")
@@ -118,10 +126,16 @@ WindowFrame {
                     id: page
                     x: 28
                     width: scroll.width - 56
-                    enabled: Veyld.ready
+                    enabled: root.usable
                     source: ({
                             appearance: "AppearancePage.qml",
                             desktop: "DesktopPage.qml",
+                            displays: "DisplaysPage.qml",
+                            sound: "SoundPage.qml",
+                            network: "NetworkPage.qml",
+                            bluetooth: "BluetoothPage.qml",
+                            keyboard: "KeyboardPage.qml",
+                            power: "PowerPage.qml",
                             agent: "AgentPage.qml",
                             programs: "ProgramsPage.qml",
                             history: "HistoryPage.qml",
