@@ -1,0 +1,13 @@
+[Unit]
+Description=Add Flathub for this user
+PartOf=graphical-session.target
+After=graphical-session.target
+# Only once, so that a user who removes Flathub does not get it back.
+ConditionPathExists=!%S/veyl/flathub-added
+
+[Service]
+Type=oneshot
+# The repository file comes with the image, so this works without a network.
+ExecStart=/usr/bin/flatpak --user remote-add --if-not-exists flathub /usr/share/veyl/flathub.flatpakrepo
+ExecStart=/usr/bin/touch %S/veyl/flathub-added
+StateDirectory=veyl

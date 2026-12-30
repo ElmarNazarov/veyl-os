@@ -1,0 +1,16 @@
+[Unit]
+Description=Veyl shell
+PartOf=graphical-session.target
+After=graphical-session.target veyld.service
+Wants=veyld.service
+ConditionPathExists=/usr/share/veyl/shell/shell.qml
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+ExecStart=/usr/bin/qs -p /usr/share/veyl/shell
+Restart=always
+RestartSec=1
+# Programs started from the shell must survive a restart of the shell.
+KillMode=process
+Slice=session.slice
