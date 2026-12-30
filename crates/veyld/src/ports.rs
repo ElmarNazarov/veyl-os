@@ -13,6 +13,15 @@ pub use veyl_agent::AgentEvent;
 /// Carries out actions. Policy and the journal are the daemon's business.
 #[async_trait]
 pub trait ActionPort: Send + Sync + 'static {
+    /// Makes an action safe to show and carry out later: what it points to must
+    /// not change while the user decides. Ends with `release`.
+    async fn prepare(&self, action: Action) -> Result<Action, ErrorBody> {
+        Ok(action)
+    }
+
+    /// The prepared action was carried out or refused.
+    fn release(&self, _action: &Action) {}
+
     /// `project` is the project named by `project.open`, `None` for the rest.
     async fn execute(
         &self,

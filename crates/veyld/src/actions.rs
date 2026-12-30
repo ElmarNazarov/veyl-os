@@ -7,6 +7,7 @@ use veyl_proto::{Action, ActionOutcome, ErrorCode, JournalEntry, Policy, UndoDat
 
 use crate::daemon::Core;
 use crate::error::{Error, Result};
+use crate::ports::ActionPort;
 use crate::state::{StateHandle, check_size};
 
 /// Changes to one area happen one after another. Areas are independent, so a
@@ -26,10 +27,10 @@ impl Areas {
             Action::AppSearch(_)
             | Action::AppList(_)
             | Action::AppLaunch(_)
-            | Action::ProjectOpen(_) => return None,
-            Action::AppInstall(_) | Action::AppRemove(_) | Action::WindowsInstall(_) => {
-                &self.programs
-            }
+            | Action::ProjectOpen(_)
+            // Each has its own environment, and the user may take hours.
+            | Action::WindowsInstall(_) => return None,
+            Action::AppInstall(_) | Action::AppRemove(_) => &self.programs,
             Action::AppearanceSet(_) | Action::SettingsSet(_) => &self.settings,
             Action::ProjectCreate(_) => &self.projects,
             Action::SystemUpdate(_) | Action::SystemRollback(_) => &self.system,
@@ -62,6 +63,18 @@ impl Drop for Withdraw {
     }
 }
 
+/// Gives prepared files back on every way out.
+struct Prepared {
+    action: Action,
+    port: Arc<dyn ActionPort>,
+}
+
+impl Drop for Prepared {
+    fn drop(&mut self) {
+        self.port.release(&self.action);
+    }
+}
+
 impl Core {
     /// An action asked for by the user.
     pub async fn execute(
@@ -83,12 +96,22 @@ impl Core {
     pub async fn request(self: &Arc<Self>, token: String, action: Action) -> Result<ActionOutcome> {
         let run_id = self.state.call(move |s| s.authorize(&token)).await?;
         check_size(&action)?;
-        let action = match action.policy() {
-            Policy::Automatic => action,
-            Policy::Confirm => self.approved(&run_id, action).await?,
+        if action.policy() == Policy::Automatic {
+            return Ok(self.perform(Some(run_id), action).await?.1);
+        }
+        let prepared = Prepared {
+            action: self.actions.prepare(action).await?,
+            port: self.actions.clone(),
         };
-        let (_, outcome) = self.perform(Some(run_id), action).await?;
-        Ok(outcome)
+        let action = self.approved(&run_id, prepared.action.clone()).await?;
+        // Holds the prepared files even if the agent goes away meanwhile.
+        let core = self.clone();
+        let task = tokio::spawn(async move {
+            let done = core.perform(Some(run_id), action).await;
+            drop(prepared);
+            done
+        });
+        Ok(task.await.unwrap_or_else(|_| Err(stopped()))?.1)
     }
 
     /// Waits for the user and returns the stored action, which is what they saw.

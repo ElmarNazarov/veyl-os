@@ -1,16 +1,14 @@
 mod claude;
+mod executor;
 
-use async_trait::async_trait;
 use claude::ClaudeCode;
+use executor::Actions;
 use std::error::Error;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use tokio::signal::unix::{SignalKind, signal};
-use veyl_proto::{
-    Action, ActionOutcome, AppEntry, ErrorBody, ErrorCode, Language, Project, UndoData,
-};
-use veyld::ports::ActionPort;
+use veyl_proto::Language;
 use veyld::{Config, Prepared, notify};
 
 fn main() -> ExitCode {
@@ -45,7 +43,9 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
 
-    let daemon = Prepared::new(config)?.start(Arc::new(NoActions), Arc::new(ClaudeCode))?;
+    let prepared = Prepared::new(config)?;
+    let actions = Actions::new(prepared.state.clone())?;
+    let daemon = prepared.start(Arc::new(actions), Arc::new(ClaudeCode))?;
     notify::notify("READY=1");
     tokio::select! {
         _ = terminate.recv() => {}
@@ -60,29 +60,4 @@ fn folder(name: &str) -> Option<PathBuf> {
     std::env::var_os(name)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
-}
-
-fn missing(what: &str) -> ErrorBody {
-    ErrorBody::new(
-        ErrorCode::Unsupported,
-        format!("{what} is not built in yet"),
-    )
-}
-
-/// Stands in until `veyl-actions` is part of the build.
-struct NoActions;
-
-#[async_trait]
-impl ActionPort for NoActions {
-    async fn execute(&self, _: &Action, _: Option<&Project>) -> Result<ActionOutcome, ErrorBody> {
-        Err(missing("carrying out actions"))
-    }
-
-    async fn undo(&self, _: &Action, _: &UndoData) -> Result<(), ErrorBody> {
-        Err(missing("undo"))
-    }
-
-    async fn list_apps(&self) -> Vec<AppEntry> {
-        Vec::new()
-    }
 }
