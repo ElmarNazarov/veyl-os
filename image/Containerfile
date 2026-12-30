@@ -60,6 +60,22 @@ RUN set -eu; \
     dnf clean all; \
     claude --version
 
+# Codex from its official release. The sum is the one in codex-package_SHA256SUMS of
+# that release; change both together, and check the sandbox settings in
+# crates/veyl-agent/src/codex.rs with the new version. Voice is not used.
+ARG CODEX_VERSION=0.180.0
+ARG CODEX_SHA256=2cb8bcc392ab7d5a18e767bbd7350fbd88d499ada25d6ba7baaf33dc10b70cb2
+RUN set -eu; \
+    file="$(mktemp)"; \
+    curl -fsSL --proto '=https' --proto-redir '=https' -o "$file" \
+      "https://github.com/openai/codex/releases/download/rust-v$CODEX_VERSION/codex-package-x86_64-unknown-linux-musl.tar.gz"; \
+    echo "$CODEX_SHA256  $file" | sha256sum --check --strict; \
+    install -d /usr/lib/codex; \
+    tar -xzf "$file" -C /usr/lib/codex --no-same-owner --exclude='codex-resources/voice*'; \
+    rm "$file"; \
+    ln -s ../lib/codex/bin/codex /usr/bin/codex; \
+    test "$(CODEX_HOME=/nonexistent codex --version 2>/dev/null)" = "codex-cli $CODEX_VERSION"
+
 COPY image/files/ /
 COPY --from=build /out/ /usr/bin/
 COPY shell/ /usr/share/veyl/shell/
@@ -72,7 +88,7 @@ RUN set -eu; \
     printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
     chmod 0755 /usr/libexec/veyl/*; \
     chmod -R u=rwX,go=rX /usr/share/veyl; \
-    command -v nmcli busctl qs veyld veylctl claude bwrap wine; \
+    command -v nmcli busctl qs veyld veylctl claude codex bwrap wine; \
     test -f /etc/pam.d/login -o -f /usr/lib/pam.d/login; \
     wants=/usr/lib/systemd/user/graphical-session.target.wants; \
     install -d "$wants"; \
