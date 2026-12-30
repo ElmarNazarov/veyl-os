@@ -20,7 +20,8 @@ computer broken.
 4. The agent can really: install and remove programs, change appearance and
    settings, create a project and build it.
 5. Linux programs, Windows `.exe`/`.msi` programs and Steam all work from the desktop.
-6. Each change is recorded. Installs and appearance changes have "Undo".
+6. `veylctl update` and `veylctl rollback` switch the whole system image. **[call]**
+7. Each change is recorded. Installs and appearance changes have "Undo".
 
 ## Non-goals for M1
 
@@ -77,6 +78,7 @@ veylctl mcp ----/     |---> store (SQLite)
 | `windows.install` (run an `.exe`/`.msi`) | yes, always | delete the prefix |
 | `appearance.set` (theme, accent, glass level, wallpaper) | no | previous values |
 | `settings.set` (closed list of keys) | no | previous value |
+| `system.update`, `system.rollback` (active after a restart) | yes, plus system authorization | the other one |
 | `project.create`, `project.open` | no | archive, files are kept |
 | anything else the agent asks for | yes | - |
 

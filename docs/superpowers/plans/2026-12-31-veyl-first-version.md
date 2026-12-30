@@ -70,7 +70,7 @@ paths do not overlap. Then Task 5, then Task 8.
 **Consumes:** `Action`, `ActionOutcome`, `UndoData`.
 **Produces:** `trait CommandRunner { async fn run(&self, cmd: CommandSpec) -> io::Result<CommandOutput>; async fn spawn_detached(&self, cmd: CommandSpec) -> io::Result<()>; }` with `CommandSpec { program, args, env, cwd, timeout }`, real `SystemRunner`, test `FakeRunner`; `Executor::new(runner, Paths)`, `Executor::execute(&self, &Action) -> Result<ActionOutcome, ActionError>`, `Executor::undo(&self, &Action, &UndoData) -> Result<(), ActionError>`; `trait SettingsSink { fn get(&self, key) -> Option<Value>; fn set(&self, key, &Value) -> Result<()>; }`; `desktop::list_apps() -> Vec<AppEntry>`.
 
-Rules: Flatpak uses `flatpak --user` and remote `flathub` only, application IDs are validated. Launch goes through desktop entries. Windows programs use one prefix per program, run in bubblewrap with only the prefix, the chosen installer (read-only), Wayland/X11, audio and GPU; no home folder. New `.lnk`/Start Menu programs found in the prefix become desktop entries `veyl-win-<id>.desktop`. `project.create` makes `~/Projects/<slug>` with `git init`, never touches an existing folder. Undo of `project.create` only archives.
+Rules: Flatpak uses `flatpak --user` and remote `flathub` only, application IDs are validated. Launch goes through desktop entries. Windows programs use one prefix per program, run in bubblewrap with only the prefix, the chosen installer (read-only), Wayland/X11, audio and GPU; no home folder. New `.lnk`/Start Menu programs found in the prefix become desktop entries `veyl-win-<id>.desktop`. `project.create` makes `~/Projects/<slug>` with `git init`, never touches an existing folder. Undo of `project.create` only archives. `system.update` and `system.rollback` run `pkexec /usr/libexec/veyl/system-image upgrade|rollback`, and the helper from Task 7 accepts only those two words and calls `bootc`.
 
 - [ ] Tests with `FakeRunner` and temp folders: exact argv for each action; injection attempts (`--system`, `;rm`, `../`, newline in names) rejected; network failure maps to `NETWORK`; undo when the state changed since gives `CONFLICT`; removing keeps program data; a non-PE file named `.exe` is refused; sandbox argv contains no home path.
 - [ ] Implement by module (`flatpak.rs`, `windows.rs`, `appearance.rs`, `settings.rs`, `project.rs`, `desktop.rs`), one commit per module.
@@ -92,7 +92,7 @@ Sandbox: bubblewrap, `/usr` and `/etc` read-only, empty home, project folder wri
 
 **Files:** Create `crates/veyld/**`, `crates/veylctl/**`, `tests/daemon/**`
 
-**Consumes:** Tasks 1 to 4. **Produces:** binaries `veyld` (systemd `Type=notify`) and `veylctl` (`doctor`, `ask`, `approve`, `deny`, `undo`, `journal`, `status`, `open <file.exe>`, `mcp`, `--json`).
+**Consumes:** Tasks 1 to 4. **Produces:** binaries `veyld` (systemd `Type=notify`) and `veylctl` (`doctor`, `ask`, `approve`, `deny`, `undo`, `journal`, `status`, `update`, `rollback`, `open <file.exe>`, `mcp`, `--json`).
 
 - [ ] Tests over real sockets with fake agent and `FakeRunner`: each method in `docs/protocol.md`; an agent token used on `veyld.sock` methods refused; an agent cannot decide approvals; a confirmed action waits, runs after allow, is refused after deny, expiry and cancel; approval of changed arguments refused; two chats run independently; restart recovery; event replay after reconnect; wrong peer UID refused; 1 MiB message limit.
 - [ ] MCP server speaks stdio JSON-RPC (`initialize`, `tools/list`, `tools/call`), one tool per `Action` with a schema derived from `veyl_proto`.
@@ -118,7 +118,7 @@ Structure: `shell.qml`; `services/` (`Veyld.qml` socket client with reconnect an
 
 **Produces:** `image/Containerfile` (`FROM quay.io/fedora/fedora-bootc:45`, multi-stage Rust build), `image/build.sh` making `output/veyl.qcow2`, `image/boot-test.sh` booting it with KVM and saving `output/boot/*.png`.
 
-Contents: niri with a Veyl configuration, greetd with a Quickshell or tuigreet login, Quickshell, PipeWire, NetworkManager, BlueZ, portals, Flatpak with Flathub added per user on first login, Wine, bubblewrap, Firefox, Nautilus, a terminal, Claude Code from its official signed RPM repository, MIME handler for `.exe`/`.msi` running `veylctl open`, user units `veyld.service` and `veyl-shell.service` with restart limits. The test user exists only in the test disk, never in the image.
+Contents: niri with a Veyl configuration, greetd with a Quickshell or tuigreet login, Quickshell, PipeWire, NetworkManager, BlueZ, portals, Flatpak with Flathub added per user on first login, Wine, bubblewrap, Firefox, Nautilus, a terminal, Claude Code from its official signed RPM repository, MIME handler for `.exe`/`.msi` running `veylctl open`, the helper `/usr/libexec/veyl/system-image` with its polkit rule file, user units `veyld.service` and `veyl-shell.service` with restart limits. The test user exists only in the test disk, never in the image.
 
 - [ ] Until Tasks 5 and 6 land, build with the workspace as it is and skip missing binaries with a visible warning. Task 8 turns the warning into an error.
 - [ ] Boot test passes: login screen reached, no failed units, `bootc status` works, screenshot saved and looked at.
