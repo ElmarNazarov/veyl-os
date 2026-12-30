@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Windows program
+Name[ru]=Установить программу Windows
+Exec=/usr/bin/veylctl open %f
+Icon=application-x-ms-dos-executable
+NoDisplay=true
+MimeType=application/vnd.microsoft.portable-executable;application/x-ms-dos-executable;application/x-msdos-program;application/x-msdownload;application/x-msi;
