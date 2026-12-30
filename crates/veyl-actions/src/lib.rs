@@ -1,6 +1,7 @@
 //! Carries out Veyl actions and their undo. Arguments may come from a language
 //! model, so every module checks them before it uses them.
 
+pub mod desktop;
 mod error;
 mod paths;
 mod runner;
