@@ -1,0 +1,10 @@
+//! Carries out Veyl actions and their undo. Arguments may come from a language
+//! model, so every module checks them before it uses them.
+
+mod error;
+mod paths;
+mod runner;
+
+pub use error::{ActionError, Result};
+pub use paths::Paths;
+pub use runner::{CommandOutput, CommandRunner, CommandSpec, FakeRunner, SystemRunner};
