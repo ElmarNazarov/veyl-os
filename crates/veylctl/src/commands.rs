@@ -2,7 +2,7 @@
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use veyl_proto::{Action, AgentStatus, Approval, ApprovalState, Decision, JournalEntry};
+use veyl_proto::{Action, AgentStatus, AppArgs, Approval, ApprovalState, Decision, JournalEntry};
 
 use crate::client::{Connection, Failure, protocol};
 use crate::text::{safe, safe_line};
@@ -117,6 +117,19 @@ pub async fn decide(id: &str, decision: Decision, json_output: bool) -> Result<(
         println!("Allowed.");
     } else {
         println!("Refused.");
+    }
+    Ok(())
+}
+
+pub async fn launch(app_id: &str, json_output: bool) -> Result<(), Failure> {
+    let action = Action::AppLaunch(AppArgs {
+        app_id: app_id.to_owned(),
+    });
+    let mut connection = Connection::user().await?;
+    let params = json!({"action": action, "confirmed": false});
+    let result = connection.call("actions.execute", params).await?;
+    if json_output {
+        println!("{result}");
     }
     Ok(())
 }

@@ -71,6 +71,8 @@ enum Command {
         #[arg(long)]
         yes: bool,
     },
+    /// Start an installed program.
+    Launch { app_id: String },
     /// Serve MCP on stdin and stdout for the agent.
     Mcp,
 }
@@ -88,6 +90,7 @@ async fn run(cli: Cli) -> Result<(), Failure> {
         Command::Update { yes } => confirmed::update(yes, cli.json).await,
         Command::Rollback { yes } => confirmed::rollback(yes, cli.json).await,
         Command::Open { file, yes } => confirmed::open(&file, yes, cli.json).await,
+        Command::Launch { app_id } => commands::launch(&app_id, cli.json).await,
         Command::Mcp => mcp::serve().await,
     }
 }
