@@ -18,6 +18,8 @@ Singleton {
     property bool chatOpen: false
     property string chatId: ""       // empty means a new conversation
     property string chatProject: ""  // project of a new conversation
+    property string chatProvider: "claude" // and its agent
+    property bool chatWorktree: false      // and whether it gets its own branch
 
     property bool settingsOpen: false
     property string settingsPage: "appearance"
@@ -58,6 +60,8 @@ Singleton {
     function openChat(id: string): void {
         closeAll();
         root.chatId = id;
+        root.chatProvider = "claude";
+        root.chatWorktree = false;
         root.chatProject = Veyld.chat(id)?.project_id ?? "";
         root.chatOpen = true;
         raise("chat");

@@ -153,10 +153,7 @@ Singleton {
         }
         onStarted: worked = true
         // The terminal is used for signing in, so its end may change the agent's state.
-        onExited: Veyld.request("agent.status", {}, r => {
-            if (r)
-                Veyld.agent = r;
-        })
+        onExited: Veyld.providers.forEach(p => Veyld.checkAgent(p.id))
         onRunningChanged: if (!running && !worked) Qt.callLater(attempt)
     }
 }

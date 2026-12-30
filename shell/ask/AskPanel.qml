@@ -102,7 +102,7 @@ Popover {
         }
         root.sending = true;
         root.error = null;
-        Veyld.ask(root.draftChat, "", root.query, root.draftKey, (chatId, error) => {
+        Veyld.ask(root.draftChat, { provider: "claude" }, root.query, root.draftKey, (chatId, error) => {
             root.sending = false;
             root.draftChat = chatId;
             if (error)
