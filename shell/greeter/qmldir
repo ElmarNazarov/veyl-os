@@ -1,0 +1,5 @@
+module qs.greeter
+Footer 1.0 Footer.qml
+Greeter 1.0 Greeter.qml
+LoginView 1.0 LoginView.qml
+SetupView 1.0 SetupView.qml
