@@ -21,6 +21,9 @@ thiserror = "2"
 tokio = { version = "1", features = ["full"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
+# Newer ones of both hold back libc, and with it tokio.
+virt = "=0.4.3"
+virt-sys = "=0.3.1"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

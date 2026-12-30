@@ -5,7 +5,9 @@ mod action;
 mod entity;
 mod message;
 pub mod paths;
+mod vm;
 
 pub use action::*;
 pub use entity::*;
 pub use message::*;
+pub use vm::*;
