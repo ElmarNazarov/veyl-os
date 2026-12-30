@@ -2,7 +2,7 @@
 
 FROM registry.fedoraproject.org/fedora:45 AS build
 RUN dnf install -y --setopt=install_weak_deps=False \
-      cargo rust gcc pkgconf-pkg-config sqlite-devel \
+      cargo rust gcc pkgconf-pkg-config sqlite-devel libvirt-devel \
     && dnf clean all
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
@@ -36,6 +36,17 @@ RUN dnf install -y --setopt=install_weak_deps=False \
       wine-core.x86_64 wine-common wine-pulseaudio.x86_64 \
       wine-mono mingw32-wine-gecko mingw64-wine-gecko \
     && ! rpm -q wine-systemd wine-desktop \
+    && dnf clean all
+
+# Virtual machines. They run in libvirt's session mode, as the user, so none of its
+# system services is started. swtpm and the firmware with Secure Boot are for
+# Windows 11; the network goes through passt.
+RUN dnf install -y --setopt=install_weak_deps=False \
+      libvirt-daemon-driver-qemu qemu-kvm qemu-img edk2-ovmf \
+      swtpm swtpm-tools passt passt-selinux virt-viewer \
+    && for unit in $(systemctl list-unit-files --no-legend --state=enabled 'virt*' | cut -d' ' -f1); do \
+         systemctl disable "$unit"; \
+       done \
     && dnf clean all
 
 # Claude Code from its official signed repository. The repository file is removed
@@ -72,7 +83,8 @@ RUN set -eu; \
     printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
     chmod 0755 /usr/libexec/veyl/*; \
     chmod -R u=rwX,go=rX /usr/share/veyl; \
-    command -v nmcli busctl qs veyld veylctl claude bwrap wine; \
+    command -v nmcli busctl qs veyld veylctl claude bwrap wine \
+      virtqemud qemu-system-x86_64 qemu-img swtpm swtpm_setup passt virt-viewer; \
     test -f /etc/pam.d/login -o -f /usr/lib/pam.d/login; \
     wants=/usr/lib/systemd/user/graphical-session.target.wants; \
     install -d "$wants"; \
