@@ -1,0 +1,7 @@
+/target/
+/output/
+/.superpowers/
+/.worktrees/
+*.qcow2
+*.iso
+.env
