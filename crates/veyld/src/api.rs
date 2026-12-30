@@ -1,0 +1,266 @@
+//! The methods of both sockets.
+
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use std::path::Path;
+use std::sync::Arc;
+use veyl_proto::{Action, Decision, ErrorCode, Message};
+
+use crate::daemon::Core;
+use crate::error::{Error, Result};
+use crate::hub::Subscription;
+use crate::limits::{PAYLOAD_BYTES, fitting};
+use crate::state::check_size;
+use crate::system;
+
+const MAX_TITLE_CHARS: usize = 200;
+const MAX_KEY_BYTES: usize = 200;
+const HISTORY_STEP: u32 = 20;
+const MAX_LIST: u32 = 1000;
+
+pub enum Reply {
+    Value(Value),
+    Subscribed(Value, Subscription),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Nothing {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Subscribe {
+    after_seq: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateChat {
+    project_id: Option<String>,
+    title: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RenameChat {
+    chat_id: String,
+    title: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct History {
+    chat_id: String,
+    before_seq: Option<i64>,
+    limit: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StartRun {
+    chat_id: String,
+    prompt: String,
+    idempotency_key: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CancelRun {
+    run_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Decide {
+    approval_id: String,
+    args_hash: String,
+    decision: Decision,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Execute {
+    action: Action,
+    confirmed: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Propose {
+    action: Action,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Limit {
+    limit: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Undo {
+    entry_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentRequest {
+    token: String,
+    action: Action,
+}
+
+fn params<T: DeserializeOwned>(params: Value) -> Result<T> {
+    let params = if params.is_null() { json!({}) } else { params };
+    serde_json::from_value(params).map_err(|e| Error::invalid(e.to_string()))
+}
+
+fn title(title: String) -> Result<String> {
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > MAX_TITLE_CHARS {
+        return Err(Error::invalid("the title is empty or too long"));
+    }
+    Ok(title.into())
+}
+
+/// The agent can do one thing here: ask for an action.
+pub async fn agent(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply> {
+    if method != "actions.request" {
+        return Err(Error::new(
+            ErrorCode::Unauthorized,
+            "an agent may only request actions",
+        ));
+    }
+    let AgentRequest { token, action } = params(given)?;
+    let outcome = core.request(token, action).await?;
+    Ok(Reply::Value(json!(outcome)))
+}
+
+pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply> {
+    if method == "actions.request" || given.get("token").is_some() {
+        return Err(Error::new(
+            ErrorCode::Unauthorized,
+            "agents have their own socket",
+        ));
+    }
+    let state = &core.state;
+    let value = match method {
+        "state.snapshot" => {
+            params::<Nothing>(given)?;
+            state.call(|s| s.snapshot()).await?
+        }
+        "events.subscribe" => {
+            let Subscribe { after_seq } = params(given)?;
+            let (events, seq, resync) = state.call(move |s| Ok(s.hub.subscribe(after_seq))).await?;
+            let value = json!({"seq": seq, "resync": resync});
+            return Ok(Reply::Subscribed(value, events));
+        }
+        "chats.create" => {
+            let new: CreateChat = params(given)?;
+            let title = title(new.title)?;
+            let created = state.call(move |s| {
+                let chat = s.store.create_chat(new.project_id.as_deref(), &title)?;
+                s.hub.emit("chat.changed", &chat);
+                Ok(chat)
+            });
+            json!(created.await?)
+        }
+        "chats.rename" => {
+            let new: RenameChat = params(given)?;
+            let title = title(new.title)?;
+            let renamed = state.call(move |s| {
+                let chat = s.store.rename_chat(&new.chat_id, &title)?;
+                s.hub.emit("chat.changed", &chat);
+                Ok(chat)
+            });
+            json!(renamed.await?)
+        }
+        "chats.history" => json!({"messages": history(core, params(given)?).await?}),
+        "runs.start" => {
+            let new: StartRun = params(given)?;
+            if new.idempotency_key.len() > MAX_KEY_BYTES {
+                return Err(Error::invalid("the idempotency key is too long"));
+            }
+            let run = core.start_run(new.chat_id, new.prompt, new.idempotency_key);
+            json!(run.await?)
+        }
+        "runs.cancel" => {
+            let CancelRun { run_id } = params(given)?;
+            json!(state.call(move |s| s.cancel_run(&run_id)).await?)
+        }
+        "approvals.decide" => {
+            let d: Decide = params(given)?;
+            let decided = state.call(move |s| s.decide(&d.approval_id, &d.args_hash, d.decision));
+            json!(decided.await?)
+        }
+        "actions.execute" => {
+            let Execute { action, confirmed } = params(given)?;
+            let (entry, outcome) = core.execute(action, confirmed).await?;
+            json!({"entry": entry, "outcome": outcome})
+        }
+        "actions.propose" => {
+            let Propose { action } = params(given)?;
+            check_size(&action)?;
+            let proposed = state.call(move |s| {
+                if !s.hub.has_subscribers() {
+                    return Err(Error::new(
+                        ErrorCode::Unsupported,
+                        "the desktop is not running, so nobody can confirm",
+                    ));
+                }
+                s.hub.emit("action.proposed", json!({"action": action}));
+                Ok(())
+            });
+            proposed.await?;
+            json!({})
+        }
+        "actions.journal" => {
+            let Limit { limit } = params(given)?;
+            let entries = state.call(move |s| Ok(s.store.journal(limit.min(MAX_LIST))?));
+            let mut entries = entries.await?;
+            entries.truncate(fitting(&entries, PAYLOAD_BYTES));
+            json!({"entries": entries})
+        }
+        "actions.undo" => {
+            let Undo { entry_id } = params(given)?;
+            json!(core.undo(entry_id).await?)
+        }
+        "agent.status" => {
+            params::<Nothing>(given)?;
+            json!(core.probe_agent().await?)
+        }
+        "system.status" => {
+            params::<Nothing>(given)?;
+            tokio::task::spawn_blocking(|| system::status(Path::new("/")))
+                .await
+                .map_err(|e| Error::io("cannot read the system state", e))?
+        }
+        _ => return Err(Error::new(ErrorCode::Unsupported, "unknown method")),
+    };
+    Ok(Reply::Value(value))
+}
+
+/// Reads in small steps, because single messages can be large. Returns fewer
+/// messages than asked if they would not fit; `before_seq` gets the rest.
+async fn history(core: &Arc<Core>, asked: History) -> Result<Vec<Message>> {
+    let limit = asked.limit.min(MAX_LIST) as usize;
+    let mut before = asked.before_seq;
+    let mut newest_first: Vec<Message> = Vec::new();
+    loop {
+        let step = HISTORY_STEP.min((limit - newest_first.len()) as u32);
+        let id = asked.chat_id.clone();
+        let page = core
+            .state
+            .call(move |s| Ok(s.store.history(&id, before, step)?))
+            .await?;
+        let more = page.len() == HISTORY_STEP as usize;
+        newest_first.extend(page.into_iter().rev());
+        let fits = fitting(&newest_first, PAYLOAD_BYTES);
+        if fits < newest_first.len() || !more || newest_first.len() >= limit {
+            newest_first.truncate(fits);
+            newest_first.reverse();
+            return Ok(newest_first);
+        }
+        before = newest_first.last().map(|m| m.seq);
+    }
+}
