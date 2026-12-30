@@ -1,0 +1,11 @@
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+!tests
+!shell
+!image/files
+**/target
+shell/tests
+shell/assets/make_wallpaper.py
+shell/.qmllint.ini

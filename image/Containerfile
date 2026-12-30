@@ -1,0 +1,88 @@
+# The Veyl system image. Build it with image/build.sh from the repository root.
+
+FROM registry.fedoraproject.org/fedora:45 AS build
+RUN dnf install -y --setopt=install_weak_deps=False \
+      cargo rust gcc pkgconf-pkg-config sqlite-devel \
+    && dnf clean all
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates crates
+COPY tests tests
+RUN --mount=type=cache,target=/root/.cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked --bin veyld --bin veylctl \
+    && install -D -m 0755 -t /out target/release/veyld target/release/veylctl
+
+
+FROM quay.io/fedora/fedora-bootc:45
+
+RUN dnf install -y --setopt=install_weak_deps=False \
+      niri quickshell greetd tuigreet xwayland-satellite \
+      qt6-qtwayland qt6-qtsvg mesa-dri-drivers mesa-vulkan-drivers \
+      rsms-inter-fonts google-noto-sans-fonts google-noto-color-emoji-fonts \
+      jetbrains-mono-fonts adwaita-icon-theme \
+      pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit \
+      NetworkManager-wifi wpa_supplicant bluez upower power-profiles-daemon \
+      brightnessctl playerctl mate-polkit gnome-keyring gnome-keyring-pam \
+      xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs xdg-utils \
+      flatpak bubblewrap git-core \
+      firefox nautilus gvfs foot \
+    && dnf clean all
+
+# Only the 64-bit packages: they also run 32-bit Windows programs. wine-systemd is
+# left out on purpose. It lets the kernel start any .exe directly, which would go
+# around the approval and the sandbox.
+RUN dnf install -y --setopt=install_weak_deps=False \
+      wine-core.x86_64 wine-common wine-pulseaudio.x86_64 \
+      wine-mono mingw32-wine-gecko mingw64-wine-gecko \
+    && ! rpm -q wine-systemd wine-desktop \
+    && dnf clean all
+
+# Claude Code from its official signed repository. The repository file is removed
+# again: programs in the image change only with the image.
+RUN set -eu; \
+    expected=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE; \
+    key=/usr/share/veyl/keys/claude-code.asc; \
+    install -d /usr/share/veyl/keys; \
+    curl -fsSL --proto '=https' https://downloads.claude.ai/keys/claude-code.asc -o "$key"; \
+    export GNUPGHOME="$(mktemp -d)"; \
+    actual="$(gpg --batch --with-colons --show-keys "$key" | awk -F: '$1 == "fpr" { print $10 }')"; \
+    rm -rf "$GNUPGHOME"; \
+    if [ "$actual" != "$expected" ]; then \
+      echo "Claude Code key fingerprint is '$actual', expected '$expected'" >&2; exit 1; \
+    fi; \
+    printf '%s\n' '[claude-code]' 'name=Claude Code' \
+      'baseurl=https://downloads.claude.ai/claude-code/rpm/stable' \
+      'gpgcheck=1' 'repo_gpgcheck=1' "gpgkey=file://$key" \
+      > /etc/yum.repos.d/claude-code.repo; \
+    dnf install -y --setopt=install_weak_deps=False claude-code; \
+    rm /etc/yum.repos.d/claude-code.repo; \
+    dnf clean all; \
+    claude --version
+
+COPY image/files/ /
+COPY --from=build /out/ /usr/bin/
+COPY shell/ /usr/share/veyl/shell/
+
+# Keep ID=fedora: bootc tools and dnf choose their behavior by it.
+ARG VEYL_VERSION=0.1.0
+RUN set -eu; \
+    sed -i -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Veyl OS (Fedora 45)"/' \
+           -e '/^VARIANT/d' /usr/lib/os-release; \
+    printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
+    chmod 0755 /usr/libexec/veyl/*; \
+    chmod -R u=rwX,go=rX /usr/share/veyl; \
+    command -v nmcli busctl qs veyld veylctl claude bwrap wine; \
+    test -f /etc/pam.d/login -o -f /usr/lib/pam.d/login; \
+    wants=/usr/lib/systemd/user/graphical-session.target.wants; \
+    install -d "$wants"; \
+    for unit in veyld veyl-shell veyl-polkit-agent veyl-flathub; do \
+      ln -s "../$unit.service" "$wants/$unit.service"; \
+    done; \
+    systemctl enable greetd.service bluetooth.service; \
+    systemctl disable sshd.service; \
+    systemctl mask bootc-fetch-apply-updates.timer; \
+    niri validate --config /usr/share/veyl/niri/config.kdl; \
+    rm -rf /var/cache/* /var/log/* /var/lib/dnf /var/lib/greetd /tmp/*
+
+RUN bootc container lint
