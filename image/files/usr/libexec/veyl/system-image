@@ -1,0 +1,31 @@
+#!/bin/sh
+# The only administrator action of Veyl: switch the whole system image.
+# Started through pkexec, see org.veyl.system-image.policy.
+set -eu
+PATH=/usr/bin
+export PATH
+
+if [ "$#" -ne 1 ]; then
+    echo "usage: system-image upgrade|rollback" >&2
+    exit 64
+fi
+
+case "$1" in
+    upgrade)
+        exec bootc upgrade --quiet
+        ;;
+    rollback)
+        # An update that waits for a restart is not running yet, so undoing it means
+        # dropping it. `bootc rollback` would drop it and also go one version back.
+        staged="$(bootc status --format json | jq -r '.status | has("staged") and .staged != null')"
+        case "$staged" in
+            true) exec rpm-ostree cleanup --pending ;;
+            false) exec bootc rollback ;;
+            *) echo "cannot read the system image status, nothing was changed" >&2; exit 1 ;;
+        esac
+        ;;
+    *)
+        echo "usage: system-image upgrade|rollback" >&2
+        exit 64
+        ;;
+esac

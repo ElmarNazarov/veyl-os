@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Veyl</vendor>
+
+  <action id="org.veyl.system-image.upgrade">
+    <description>Update the system image</description>
+    <description xml:lang="ru">Обновить образ системы</description>
+    <message>Authentication is required to update the system. The update starts working after a restart.</message>
+    <message xml:lang="ru">Чтобы обновить систему, подтвердите права администратора. Обновление заработает после перезагрузки.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/veyl/system-image</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">upgrade</annotate>
+  </action>
+
+  <action id="org.veyl.system-image.rollback">
+    <description>Return to the previous system image</description>
+    <description xml:lang="ru">Вернуть предыдущий образ системы</description>
+    <message>Authentication is required to return to the previous system. It starts working after a restart.</message>
+    <message xml:lang="ru">Чтобы вернуть предыдущую систему, подтвердите права администратора. Она заработает после перезагрузки.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/veyl/system-image</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">rollback</annotate>
+  </action>
+</policyconfig>
