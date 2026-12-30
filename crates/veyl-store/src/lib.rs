@@ -2,6 +2,7 @@
 //!
 //! `Store` is `Send` but not `Sync`: one owner calls it.
 
+mod approvals;
 mod chats;
 mod codec;
 mod error;
@@ -20,6 +21,7 @@ use veyl_proto::ErrorCode;
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_chats.sql"),
     include_str!("../migrations/0002_runs.sql"),
+    include_str!("../migrations/0003_approvals.sql"),
 ];
 
 pub struct Store {

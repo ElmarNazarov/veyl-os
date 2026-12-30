@@ -98,6 +98,9 @@ impl Store {
             "UPDATE runs SET state = ?2, error = ?3, ended_at = ?4 WHERE id = ?1",
             params![run_id, name(&state)?, error, state.is_final().then_some(at)],
         )?;
+        if state.is_final() || state == RunState::Cancelling {
+            self.expire_approvals_of(run_id)?;
+        }
         self.run(run_id)
     }
 

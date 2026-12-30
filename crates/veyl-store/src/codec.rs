@@ -38,3 +38,14 @@ fn invalid(row: &Row, column: &str, error: serde_json::Error) -> rusqlite::Error
     let index = row.as_ref().column_index(column).unwrap_or(0);
     rusqlite::Error::FromSqlConversionFailure(index, Type::Text, Box::new(error))
 }
+
+pub(crate) fn json<T: Serialize>(value: &T) -> Result<String> {
+    serde_json::to_string(value)
+        .map_err(|e| StoreError::new(ErrorCode::Io, format!("cannot encode: {e}")))
+}
+
+/// Reads a column written by [`json`].
+pub(crate) fn from_json<T: DeserializeOwned>(row: &Row, column: &str) -> rusqlite::Result<T> {
+    let text: String = row.get(column)?;
+    serde_json::from_str(&text).map_err(|e| invalid(row, column, e))
+}
