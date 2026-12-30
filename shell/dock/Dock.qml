@@ -15,7 +15,7 @@ Scope {
     readonly property bool shown: !autohide || peek || focused || (Ui.panel === "dock-menu" && Ui.panelScreen === modelData.name)
     property bool peek: false
 
-    readonly property var pinned: Veyld.setting("dock_pinned", []).map(id => Apps.byId(id)).filter(a => a)
+    readonly property var pinned: Apps.pinnedIds().map(id => Apps.byId(id)).filter(a => a)
     readonly property var running: {
         const extra = [];
         for (const w of Niri.windows) {
