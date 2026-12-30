@@ -7,6 +7,7 @@ mod error;
 mod executor;
 pub mod flatpak;
 mod paths;
+pub mod platform;
 pub mod project;
 mod runner;
 pub mod settings;

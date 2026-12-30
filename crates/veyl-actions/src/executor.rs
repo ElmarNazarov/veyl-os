@@ -1,6 +1,6 @@
 use crate::{
     ActionError, CommandRunner, Paths, ProjectLookup, Result, SettingsSink, appearance, desktop,
-    flatpak, project, settings, system, windows,
+    flatpak, platform, project, settings, system, windows,
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -72,6 +72,7 @@ impl Executor {
                 Ok(outcome(data, Some(UndoData::InstallApp { app_id })))
             }
             Action::WindowsInstall(args) => {
+                platform::check_windows(platform::ARCH)?;
                 let program = windows::install(runner, paths, args).await?;
                 let apps: Vec<_> = program
                     .entries

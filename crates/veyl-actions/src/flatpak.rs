@@ -1,6 +1,8 @@
 //! Programs from Flathub, installed for the current user only.
 
-use crate::{ActionError, CommandOutput, CommandRunner, CommandSpec, Paths, Result, desktop};
+use crate::{
+    ActionError, CommandOutput, CommandRunner, CommandSpec, Paths, Result, desktop, platform,
+};
 use std::{collections::HashSet, time::Duration};
 use veyl_proto::{AppEntry, AppKind, ErrorCode};
 
@@ -45,7 +47,7 @@ pub async fn search(
     let catalogue = paths
         .flatpak()
         .join("appstream/flathub")
-        .join(std::env::consts::ARCH)
+        .join(platform::ARCH)
         .join("active");
     if !catalogue.exists() {
         let update = flatpak(&["update", "--user", "--appstream", "flathub"]).timeout(LONG);
@@ -101,9 +103,7 @@ pub async fn install(runner: &dyn CommandRunner, app_id: &str) -> Result<bool> {
         .timeout(LONG);
     let output = crate::runner::run(runner, cmd).await?;
     if !output.success() && output.stderr.contains("Nothing matches") {
-        return Err(ActionError::not_found(format!(
-            "{app_id} is not on Flathub"
-        )));
+        return Err(platform::not_on_flathub(platform::ARCH, app_id));
     }
     output.check("the program was not installed")?;
     Ok(true)

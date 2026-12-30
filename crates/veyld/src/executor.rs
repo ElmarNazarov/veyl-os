@@ -4,8 +4,8 @@ use async_trait::async_trait;
 use serde_json::Value;
 use std::sync::Arc;
 use veyl_actions::{
-    ActionError, Executor, Paths, ProjectLookup, SettingsSink, SystemRunner, desktop, project,
-    windows,
+    ActionError, Executor, Paths, ProjectLookup, SettingsSink, SystemRunner, desktop, platform,
+    project, windows,
 };
 use veyl_proto::{Action, ActionOutcome, AppEntry, ErrorBody, Project, UndoData};
 use veyld::StateHandle;
@@ -36,6 +36,7 @@ impl ActionPort for Actions {
     async fn prepare(&self, action: Action) -> Result<Action, ErrorBody> {
         Ok(match action {
             Action::WindowsInstall(args) => {
+                platform::check_windows(platform::ARCH)?;
                 Action::WindowsInstall(windows::stage(self.executor.paths(), &args).await?)
             }
             other => other,
