@@ -1,5 +1,12 @@
 #!/bin/sh
 # Start the Veyl desktop. niri-session passes this environment to the user services.
+
+# niri shows nothing at all without a graphics driver, so offer a terminal instead.
+if ! ls /dev/dri/renderD* >/dev/null 2>&1; then
+    /usr/libexec/veyl/no-graphics
+    exec bash --login
+fi
+
 export NIRI_CONFIG=/usr/share/veyl/niri/config.kdl
 export XDG_SESSION_TYPE=wayland
 # The portal configuration of the niri package is selected by this name.
