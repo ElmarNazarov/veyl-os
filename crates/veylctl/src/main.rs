@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use serde_json::json;
+use veyl_proto::Decision;
 
 use client::Failure;
 
@@ -27,12 +28,27 @@ enum Command {
     Doctor,
     /// Show the version, unfinished runs and open questions.
     Status,
+    /// Allow an action that waits for you.
+    Approve { id: String },
+    /// Refuse an action that waits for you.
+    Deny { id: String },
+    /// Undo a journal entry.
+    Undo { entry: String },
+    /// List what was done, newest first.
+    Journal {
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+    },
 }
 
 async fn run(cli: Cli) -> Result<(), Failure> {
     match cli.command {
         Command::Doctor => commands::doctor(cli.json).await,
         Command::Status => commands::status(cli.json).await,
+        Command::Approve { id } => commands::decide(&id, Decision::Allow, cli.json).await,
+        Command::Deny { id } => commands::decide(&id, Decision::Deny, cli.json).await,
+        Command::Undo { entry } => commands::undo(&entry, cli.json).await,
+        Command::Journal { limit } => commands::journal(limit, cli.json).await,
     }
 }
 
