@@ -1,0 +1,7 @@
+#!/bin/sh
+# Start the Veyl desktop. niri-session passes this environment to the user services.
+export NIRI_CONFIG=/usr/share/veyl/niri/config.kdl
+export XDG_SESSION_TYPE=wayland
+# The portal configuration of the niri package is selected by this name.
+export XDG_CURRENT_DESKTOP=niri
+exec /usr/bin/niri-session
