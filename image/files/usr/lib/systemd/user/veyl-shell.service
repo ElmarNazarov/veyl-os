@@ -8,6 +8,9 @@ StartLimitBurst=5
 
 [Service]
 Environment=QS_ICON_THEME=Adwaita
+# Qt only looks for icons in folders that exist when the shell starts. Without
+# this, the first installed program has no icon until the next login.
+ExecStartPre=/usr/bin/mkdir -p %h/.local/share/flatpak/exports/share/icons/hicolor
 ExecStart=/usr/bin/qs -p /usr/share/veyl/shell
 Restart=always
 RestartSec=1
