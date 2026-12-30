@@ -1,0 +1,199 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+/// Everything Veyl can do to the system. There is no "run a command" action.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", content = "args", deny_unknown_fields)]
+pub enum Action {
+    /// Search Flathub for programs.
+    #[serde(rename = "app.search")]
+    AppSearch(AppSearchArgs),
+    /// List installed programs, both Linux and Windows.
+    #[serde(rename = "app.list")]
+    AppList(NoArgs),
+    /// Start an installed program.
+    #[serde(rename = "app.launch")]
+    AppLaunch(AppArgs),
+    /// Install a program from Flathub for the current user.
+    #[serde(rename = "app.install")]
+    AppInstall(AppArgs),
+    /// Remove an installed program. Its data is kept.
+    #[serde(rename = "app.remove")]
+    AppRemove(AppArgs),
+    /// Run a Windows installer or program (.exe or .msi) in its own environment.
+    #[serde(rename = "windows.install")]
+    WindowsInstall(WindowsInstallArgs),
+    /// Change how the desktop looks. Omitted fields stay as they are.
+    #[serde(rename = "appearance.set")]
+    AppearanceSet(AppearanceArgs),
+    /// Change one desktop setting.
+    #[serde(rename = "settings.set")]
+    SettingsSet(Setting),
+    /// Create a project folder.
+    #[serde(rename = "project.create")]
+    ProjectCreate(ProjectCreateArgs),
+    /// Open a project.
+    #[serde(rename = "project.open")]
+    ProjectOpen(ProjectOpenArgs),
+    /// Download a new version of Veyl. It starts after a restart.
+    #[serde(rename = "system.update")]
+    SystemUpdate(NoArgs),
+    /// Go back to the previous version of Veyl. It starts after a restart.
+    #[serde(rename = "system.rollback")]
+    SystemRollback(NoArgs),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NoArgs {}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AppSearchArgs {
+    /// What to look for, for example "calculator".
+    pub query: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AppArgs {
+    /// Program identifier from `app.search` or `app.list`, for example "org.gnome.Calculator".
+    pub app_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WindowsInstallArgs {
+    /// Absolute path of the .exe or .msi file.
+    pub path: String,
+    /// Name shown to the user. Defaults to the file name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AppearanceArgs {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<Theme>,
+    /// Accent colour as "#RRGGBB".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glass: Option<Glass>,
+    /// Absolute path of an image file, or "default".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wallpaper: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    Dark,
+    Light,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Glass {
+    Solid,
+    Balanced,
+    Rich,
+}
+
+/// The closed list of settings an action may change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(
+    tag = "key",
+    content = "value",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+pub enum Setting {
+    DockLabels(DockLabels),
+    DockAutohide(bool),
+    DoNotDisturb(bool),
+    ReducedMotion(bool),
+    Language(Language),
+    /// Application identifiers in dock order.
+    DockPinned(Vec<String>),
+}
+
+impl Setting {
+    pub fn key(&self) -> &'static str {
+        match self {
+            Self::DockLabels(_) => "dock_labels",
+            Self::DockAutohide(_) => "dock_autohide",
+            Self::DoNotDisturb(_) => "do_not_disturb",
+            Self::ReducedMotion(_) => "reduced_motion",
+            Self::Language(_) => "language",
+            Self::DockPinned(_) => "dock_pinned",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DockLabels {
+    Never,
+    Active,
+    Always,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Language {
+    Ru,
+    En,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectCreateArgs {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectOpenArgs {
+    pub project_id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Policy {
+    /// Runs at once and is recorded.
+    Automatic,
+    /// Runs only after the user confirms these exact arguments.
+    Confirm,
+}
+
+impl Action {
+    pub fn policy(&self) -> Policy {
+        match self {
+            Self::AppSearch(_)
+            | Self::AppList(_)
+            | Self::AppLaunch(_)
+            | Self::AppInstall(_)
+            | Self::AppearanceSet(_)
+            | Self::SettingsSet(_)
+            | Self::ProjectCreate(_)
+            | Self::ProjectOpen(_) => Policy::Automatic,
+            Self::AppRemove(_)
+            | Self::WindowsInstall(_)
+            | Self::SystemUpdate(_)
+            | Self::SystemRollback(_) => Policy::Confirm,
+        }
+    }
+
+    /// Identifies the exact action a user confirmed.
+    pub fn hash(&self) -> String {
+        // Field order is fixed by the struct definitions, so this is stable.
+        let json = serde_json::to_vec(self).expect("an action always serialises");
+        Sha256::digest(json)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+}
