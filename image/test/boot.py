@@ -1,4 +1,7 @@
-"""Boot check, started by image/boot-test.sh inside the veyl-dev container."""
+"""Boot check, started by image/boot-test.sh inside the veyl-dev container.
+
+login: sign in as the test user. setup: remove that user and create the first one.
+"""
 import base64
 import json
 import os
@@ -9,12 +12,15 @@ import sys
 import time
 import zlib
 
-OUT = "/src/output/boot"
+MODE = sys.argv[1]
+USER = "elmar" if MODE == "setup" else "tester"
+OUT = f"/src/output/boot/{MODE}"
 KEY = "/tmp/key"
 SSH = ["ssh", "-i", KEY, "-p", "2222", "-o", "StrictHostKeyChecking=no",
        "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
        "-o", "ConnectTimeout=5", "root@127.0.0.1"]
-AS_TESTER = "runuser -u tester -- env XDG_RUNTIME_DIR=/run/user/$(id -u tester) "
+AS_USER = f"runuser -u {USER} -- env XDG_RUNTIME_DIR=/run/user/$(id -u {USER}) "
+GREETER = "test -e /run/user/$(id -u greetd)/veyl-greeter/ready"
 
 
 def guest(command):
@@ -32,7 +38,7 @@ def wait(what, command, seconds):
             pass
         time.sleep(2)
     screenshot("timeout")
-    sys.exit(f"FAILED: no {what} after {seconds} s, see output/boot/")
+    sys.exit(f"FAILED: no {what} after {seconds} s, see {OUT}/")
 
 
 def qmp(command, **arguments):
@@ -82,10 +88,49 @@ def screenshot(name):
                 + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
+def press(*keys):
+    qmp("send-key", keys=[{"type": "qcode", "data": key} for key in keys])
+    time.sleep(0.15)
+
+
 def type_line(text):
-    for key in [{"-": "minus"}.get(c, c) for c in text] + ["ret"]:
-        qmp("send-key", keys=[{"type": "qcode", "data": key}])
-        time.sleep(0.15)
+    for key in text:
+        press({"-": "minus", "'": "apostrophe"}.get(key, key))
+    press("ret")
+
+
+def set_up():
+    """The first start, by keyboard only. The test disk has a user, so it goes first."""
+    code, text = guest("systemctl stop greetd && userdel --remove tester && systemctl start greetd")
+    if code:
+        sys.exit(f"FAILED: the test user was not removed: {text}")
+    time.sleep(2)
+    wait("setup screen", GREETER, 60)
+    time.sleep(3)
+    screenshot("setup")
+    press("shift", "tab")
+    press("right")
+    press("tab")
+    press("alt", "shift")
+    type_line("'kmvfh")  # the same keys give a name in the Russian layout
+    press("alt", "shift")
+    type_line("")
+    type_line("veyl-test")
+    type_line("veyl-tset")
+    time.sleep(1)
+    screenshot("setup-mismatch")
+    press("ctrl", "a")
+    type_line("veyl-test")
+    wait("new user", f"id {USER}", 30)
+    time.sleep(3)
+    screenshot("setup-done")
+
+
+def log_in():
+    type_line("wrong")
+    time.sleep(5)
+    screenshot("wrong-password")
+    type_line("veyl-test")
 
 
 os.makedirs(OUT, exist_ok=True)
@@ -107,13 +152,13 @@ try:
     monitor.readline()
     qmp("qmp_capabilities")
 
-    wait("login screen", "systemctl is-active greetd && pgrep tuigreet", 240)
-    time.sleep(4)
+    wait("login screen", GREETER, 240)
+    time.sleep(3)
     screenshot("login")
-    type_line("tester")
-    time.sleep(2)
-    type_line("veyl-test")
-    wait("desktop", AS_TESTER + "systemctl --user is-active graphical-session.target", 60)
+    if MODE == "setup":
+        set_up()
+    log_in()
+    wait("desktop", AS_USER + "systemctl --user is-active graphical-session.target", 60)
     time.sleep(10)
     screenshot("desktop")
 
@@ -123,12 +168,15 @@ try:
 
     guest("systemctl is-system-running --wait")
     system = guest("systemctl --failed --no-legend --plain")[1]
-    user = guest(AS_TESTER + "systemctl --user --failed --no-legend --plain")[1]
+    user = guest(AS_USER + "systemctl --user --failed --no-legend --plain")[1]
     for title, command in [
         ("SELinux", "getenforce"),
         ("bootc status", "bootc status --format humanreadable"),
-        ("veylctl status", AS_TESTER + "veylctl status"),
-        ("veylctl doctor", AS_TESTER + "veylctl doctor"),
+        ("user", f"id {USER}; getent passwd {USER}; ls -Zd /var/home/{USER}; cat /etc/locale.conf; localectl status"),
+        ("session", AS_USER + "systemctl --user show-environment | grep -E 'LANG|XKB'"),
+        ("login screen log", "journalctl -b -q -o cat -t veyl-greeter -n 40 | grep -v DEBUG"),
+        ("veylctl status", AS_USER + "veylctl status"),
+        ("veylctl doctor", AS_USER + "veylctl doctor"),
         ("Veyl log", "journalctl -b -q -o cat -n 25 _SYSTEMD_USER_UNIT=veyld.service + _SYSTEMD_USER_UNIT=veyl-shell.service"),
         ("denials", "journalctl -b -q -t audit -g 'avc:.*denied' -n 10 -o cat || true"),
     ]:
@@ -136,7 +184,7 @@ try:
     print(f"== failed system units\n{system or 'none'}\n== failed user units\n{user or 'none'}")
     if system or user:
         sys.exit("FAILED: there are failed units")
-    print("OK: booted, logged in, no failed units. Now look at output/boot/*.png")
+    print(f"OK: booted, logged in, no failed units. Now look at {OUT}/*.png")
 finally:
     vm.terminate()
     vm.wait()

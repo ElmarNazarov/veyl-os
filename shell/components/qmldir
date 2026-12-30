@@ -2,6 +2,7 @@ module qs.components
 AgentMark 1.0 AgentMark.qml
 AppIcon 1.0 AppIcon.qml
 ApprovalCard 1.0 ApprovalCard.qml
+Backdrop 1.0 Backdrop.qml
 BluetoothList 1.0 BluetoothList.qml
 ChatRow 1.0 ChatRow.qml
 CountBadge 1.0 CountBadge.qml
@@ -11,6 +12,7 @@ Icon 1.0 Icon.qml
 IconButton 1.0 IconButton.qml
 Line 1.0 Line.qml
 PanelHead 1.0 PanelHead.qml
+PasswordPill 1.0 PasswordPill.qml
 Popover 1.0 Popover.qml
 Pressable 1.0 Pressable.qml
 Segmented 1.0 Segmented.qml

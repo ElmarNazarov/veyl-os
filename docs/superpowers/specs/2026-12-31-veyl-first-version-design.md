@@ -128,6 +128,17 @@ without transparency. All actions reachable from the keyboard. Super+Space opens
 the request field: local results first, "Ask the agent" as a separate row.
 The lock screen uses ext-session-lock and PAM and stays locked if it crashes.
 
+## Login and first start
+
+- greetd runs `/usr/libexec/veyl/greeter`: niri with the login screen
+  (`shell/greeter.qml`) as the unprivileged user greetd. If the screen does not
+  appear within 25 seconds or breaks, the text login (tuigreet) takes over.
+- While no normal user exists, the login screen asks for language, name and
+  password. `veyl-first-user.socket` accepts only greetd; its root service checks
+  everything again, creates one administrator and refuses once a user exists.
+- The language chosen at login is remembered for each user and becomes `LANG` of
+  the session. Russian adds the Russian keyboard layout, Alt+Shift switches.
+
 ## Acceptance
 
 1. The image builds and boots under KVM to the login screen, then to the desktop.
