@@ -1,0 +1,135 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import qs.components
+import qs.services
+
+WindowFrame {
+    id: root
+
+    title: I18n.t("settings.window")
+    implicitWidth: Math.min(940, (screen?.width ?? 1280) - 160)
+    implicitHeight: Math.min(660, (screen?.height ?? 720) - 190)
+    onDismissed: Ui.settingsOpen = false
+
+    readonly property var pages: [
+        { id: "appearance", icon: "droplet" },
+        { id: "desktop", icon: "monitor" },
+        { id: "agent", icon: "agent" },
+        { id: "programs", icon: "package" },
+        { id: "history", icon: "clock" },
+        { id: "system", icon: "info" }
+    ]
+
+    RowLayout {
+        anchors.fill: parent
+        spacing: 0
+        ColumnLayout {
+            Layout.preferredWidth: 208
+            Layout.fillWidth: false
+            Layout.fillHeight: true
+            Layout.margins: 12
+            spacing: 3
+            VText {
+                Layout.leftMargin: 9
+                Layout.topMargin: 5
+                Layout.bottomMargin: 10
+                text: I18n.t("settings.window")
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+                font.letterSpacing: -0.3
+            }
+            Repeater {
+                model: root.pages
+                Pressable {
+                    id: entry
+                    required property var modelData
+                    readonly property bool current: Ui.settingsPage === modelData.id
+                    Layout.fillWidth: true
+                    implicitHeight: 38
+                    radius: 12
+                    label: I18n.t("page." + modelData.id)
+                    fill: current ? Tokens.selected : "transparent"
+                    stroke: current ? Tokens.outlineStrong : "transparent"
+                    onClicked: Ui.settingsPage = modelData.id
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 8
+                        spacing: 10
+                        Icon {
+                            name: entry.modelData.icon
+                            size: 17
+                            color: entry.current ? Tokens.accent : Tokens.textSecondary
+                        }
+                        VText {
+                            Layout.fillWidth: true
+                            text: entry.label
+                            font.weight: entry.current ? Font.DemiBold : Font.Medium
+                        }
+                    }
+                }
+            }
+            Item {
+                Layout.fillHeight: true
+            }
+        }
+        Rectangle {
+            Layout.fillHeight: true
+            Layout.topMargin: 1
+            Layout.bottomMargin: 1
+            implicitWidth: 1
+            color: Tokens.outline
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
+            VText {
+                Layout.leftMargin: 28
+                Layout.topMargin: 22
+                Layout.bottomMargin: 12
+                text: I18n.t("page." + Ui.settingsPage)
+                font.pixelSize: 25
+                font.weight: Font.DemiBold
+                font.letterSpacing: -0.8
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+            }
+            VText {
+                Layout.fillWidth: true
+                Layout.leftMargin: 28
+                Layout.rightMargin: 28
+                Layout.bottomMargin: 10
+                visible: Veyld.unavailable
+                wrapMode: Text.Wrap
+                color: Tokens.warning
+                text: I18n.t("agent.daemon.title") + ". " + I18n.t("settings.offline")
+            }
+            Flickable {
+                id: scroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                contentHeight: page.height + 24
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                Loader {
+                    id: page
+                    x: 28
+                    width: scroll.width - 56
+                    enabled: Veyld.ready
+                    source: ({
+                            appearance: "AppearancePage.qml",
+                            desktop: "DesktopPage.qml",
+                            agent: "AgentPage.qml",
+                            programs: "ProgramsPage.qml",
+                            history: "HistoryPage.qml",
+                            system: "SystemPage.qml"
+                        })[Ui.settingsPage] ?? "AppearancePage.qml"
+                    onLoaded: scroll.contentY = 0
+                }
+            }
+        }
+    }
+}
