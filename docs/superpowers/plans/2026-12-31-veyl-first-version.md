@@ -33,8 +33,8 @@
 
 ## Order
 
-Task 1 first. Tasks 2, 3, 4, 6 and 7 run in parallel in separate worktrees, since their
-paths do not overlap. Then Task 5, then Task 8.
+Task 1 first. Tasks 2, 3, 4, 5b, 6 and 7 run in parallel in separate worktrees, since their
+paths do not overlap. Then Task 5a, then Task 8.
 
 ---
 
@@ -88,7 +88,7 @@ Sandbox: bubblewrap, `/usr` and `/etc` read-only, empty home, project folder wri
 - [ ] Verify flags once against the real CLI in a container without signing in, and record its output in the report.
 - [ ] Implement, commit per module.
 
-### Task 5: Daemon, CLI and MCP server
+### Task 5: Daemon, CLI and MCP server (5a daemon, 5b `crates/veylctl` which needs only Task 1)
 
 **Files:** Create `crates/veyld/**`, `crates/veylctl/**`, `tests/daemon/**`
 
