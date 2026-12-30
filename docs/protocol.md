@@ -19,10 +19,11 @@ For the shell and `veylctl`. Mode 0600, and the peer UID must match.
 
 | Method | Params | Result |
 |---|---|---|
-| `state.snapshot` | - | `{seq, agent, settings, projects, chats, runs, approvals, apps}`; `runs` holds unfinished runs only |
+| `state.snapshot` | - | `{seq, agents, settings, projects, chats, runs, approvals, apps}`; `agents` has an AgentStatus for each provider, `chats` no archived ones, and `runs` holds unfinished runs only |
 | `events.subscribe` | `{after_seq?}` | `{seq, resync}`; events follow on this connection. `resync:true` means take a new snapshot |
-| `chats.create` | `{project_id?, title}` | Chat |
+| `chats.create` | `{project_id?, title, provider?, worktree?}` | Chat; see "Providers" and "Worktrees" |
 | `chats.rename` | `{chat_id, title}` | Chat |
+| `chats.archive` | `{chat_id}` | `{chat, kept_folder}`; `BUSY` during a run. `kept_folder` is the worktree if it had to stay, else `null` |
 | `chats.history` | `{chat_id, before_seq?, limit}` | `{messages}`, oldest first |
 | `runs.start` | `{chat_id, prompt, idempotency_key}` | Run |
 | `runs.cancel` | `{run_id}` | Run |
@@ -31,10 +32,26 @@ For the shell and `veylctl`. Mode 0600, and the peer UID must match.
 | `actions.propose` | `{action}` | `{}`; asks the shell to show a confirmation, see `action.proposed`. `UNSUPPORTED` if nobody is subscribed to events |
 | `actions.journal` | `{limit}` | `{entries}`, newest first |
 | `actions.undo` | `{entry_id}` | JournalEntry |
-| `agent.status` | - | AgentStatus |
+| `agent.status` | `{provider?}` | AgentStatus: `{provider, installed, version, signed_in}` |
 | `system.status` | - | `{version, staged_version?, rollback_available}` |
 
 One chat has at most one unfinished run; a second `runs.start` gives `BUSY`.
+
+### Providers
+
+`claude` (the default) or `codex`, fixed when the chat is created. If the provider of
+a chat is missing or signed out, `runs.start` gives `AGENT_UNAVAILABLE` or
+`NOT_SIGNED_IN`; another provider is never used instead. `message.delta` is optional:
+Codex reports whole messages only.
+
+### Worktrees
+
+With `worktree: true`, a chat in a project gets its own Git worktree on a new branch
+that starts at the last commit of the project. The Chat then has
+`worktree: {path, branch}`, otherwise `null`. `UNSUPPORTED` means that the project
+folder is not a Git repository, `CONFLICT` that it has no commits yet. Veyl never
+merges, resets or deletes a branch. Archiving removes the folder only if it has no
+changed, new or ignored files and the branch is checked out.
 
 ## Agent socket: `$XDG_RUNTIME_DIR/veyl/agent/agent.sock`
 

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::io::Write;
 
 use serde_json::{Value, json};
-use veyl_proto::{Approval, ApprovalState, Chat, Message, Role, Run, RunState};
+use veyl_proto::{Approval, ApprovalState, Chat, Message, Provider, Role, Run, RunState};
 
 use crate::client::{Connection, Failure};
 use crate::commands::{describe, parse};
@@ -12,7 +12,7 @@ use crate::text::{safe, safe_line};
 
 const TITLE_CHARS: usize = 60;
 
-pub async fn ask(prompt: &str, json_output: bool) -> Result<(), Failure> {
+pub async fn ask(provider: Provider, prompt: &str, json_output: bool) -> Result<(), Failure> {
     if prompt.trim().is_empty() {
         return Err(Failure::Usage("the request is empty".into()));
     }
@@ -26,7 +26,10 @@ pub async fn ask(prompt: &str, json_output: bool) -> Result<(), Failure> {
         .collect();
     let chat: Chat = parse(
         commands
-            .call("chats.create", json!({"title": title}))
+            .call(
+                "chats.create",
+                json!({"title": title, "provider": provider}),
+            )
             .await?,
     )?;
     // Subscribe before the run starts, so that no event is missed.

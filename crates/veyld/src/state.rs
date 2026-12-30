@@ -11,8 +11,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::{Notify, oneshot};
 use veyl_proto::{
     Action, ActionOutcome, AgentStatus, AppEntry, Approval, ApprovalState, Chat, Decision,
-    ErrorCode, JournalEntry, JournalState, Language, Project, Role, Run, RunState, Timestamp,
-    UndoData,
+    ErrorCode, JournalEntry, JournalState, Language, Project, Provider, Role, Run, RunState,
+    Timestamp, UndoData,
 };
 use veyl_store::Store;
 
@@ -58,7 +58,10 @@ impl StateHandle {
             live: BTreeMap::new(),
             waiting: HashMap::new(),
             apps: Vec::new(),
-            agent: AgentStatus::default(),
+            agents: Provider::ALL.map(|provider| AgentStatus {
+                provider,
+                ..AgentStatus::default()
+            }),
             executing: 0,
             closing: false,
         };
@@ -165,7 +168,8 @@ pub struct State {
     live: BTreeMap<String, Live>,
     waiting: HashMap<String, Waiting>,
     apps: Vec<AppEntry>,
-    agent: AgentStatus,
+    /// One for each provider.
+    agents: [AgentStatus; Provider::ALL.len()],
     executing: usize,
     closing: bool,
 }
@@ -186,6 +190,16 @@ impl State {
         chat.ok_or_else(|| Error::new(ErrorCode::NotFound, "chat not found"))
     }
 
+    pub fn archive_chat(&mut self, id: &str) -> Result<Chat> {
+        self.chat(id)?;
+        if self.live.values().any(|l| l.run.chat_id == id) {
+            return Err(Error::new(ErrorCode::Busy, "the agent is still working"));
+        }
+        let chat = self.store.archive_chat(id)?;
+        self.hub.emit("chat.changed", &chat);
+        Ok(chat)
+    }
+
     pub fn project(&self, id: &str) -> Result<Project> {
         let all = self.store.list_projects()?;
         let project = all.into_iter().find(|p| p.id == id);
@@ -199,7 +213,7 @@ impl State {
         let chats = self.store.list_chats()?;
         let mut snapshot = json!({
             "seq": self.hub.seq(),
-            "agent": self.agent,
+            "agents": self.agents,
             "settings": settings,
             "projects": self.store.list_projects()?,
             "chats": [],
@@ -214,14 +228,17 @@ impl State {
     }
 
     pub fn set_agent(&mut self, status: AgentStatus) {
-        if self.agent != status {
-            self.hub.emit("agent.changed", &status);
-            self.agent = status;
+        for known in &mut self.agents {
+            if known.provider == status.provider && *known != status {
+                self.hub.emit("agent.changed", &status);
+                *known = status.clone();
+            }
         }
     }
 
-    pub fn agent(&self) -> &AgentStatus {
-        &self.agent
+    pub fn agent(&self, provider: Provider) -> AgentStatus {
+        let known = self.agents.iter().find(|a| a.provider == provider);
+        known.cloned().unwrap_or_default()
     }
 
     pub fn set_apps(&mut self, apps: Vec<AppEntry>) {

@@ -1,6 +1,6 @@
 //! Watches one agent process from its start to its end.
 
-use crate::event::Parser;
+use crate::event::Reader;
 use crate::lines::Lines;
 use crate::{AgentError, AgentEvent};
 use rustix::process::{Pid, Signal, kill_process, kill_process_group};
@@ -52,6 +52,7 @@ impl Canceller {
 
 pub(crate) struct Process {
     pub command: Command,
+    pub reader: Box<dyn Reader>,
     /// Whether `command` is bubblewrap with the agent inside.
     pub sandboxed: bool,
     pub prompt: String,
@@ -141,7 +142,7 @@ async fn watch(
     let stderr = tokio::spawn(read_tail(stderr));
 
     let mut lines = Lines::new(BufReader::new(stdout), MAX_LINE_BYTES);
-    let mut parser = Parser::default();
+    let mut reader = process.reader;
     let mut waiting = VecDeque::new();
     let mut cancelled = false;
     let mut stop = Stop::No;
@@ -150,8 +151,8 @@ async fn watch(
         tokio::select! {
             line = lines.next(), if waiting.is_empty() => {
                 let Ok(Some(line)) = line else { break };
-                waiting.extend(parser.line(&line));
-                if parser.has_result() && deadline.is_none() {
+                waiting.extend(reader.line(&line));
+                if reader.has_result() && deadline.is_none() {
                     deadline = Some(Instant::now() + EXIT_TIME);
                 }
             }
@@ -208,8 +209,8 @@ async fn watch(
             message: "the run was cancelled".into(),
         }
     } else {
-        parser
-            .into_result()
+        reader
+            .into_result(&last_words)
             .unwrap_or_else(|| no_result(status, &last_words))
     };
     let _ = events.send(end).await;
@@ -249,7 +250,10 @@ async fn read_tail(mut input: impl AsyncRead + Unpin) -> String {
 fn without_secrets(text: &str, token: &str) -> String {
     text.split_whitespace()
         .map(|word| {
-            let secret = word.contains("sk-ant-") || (!token.is_empty() && word.contains(token));
+            let api_key = word
+                .split(|c: char| !c.is_ascii_alphanumeric() && c != '-')
+                .any(|part| part.starts_with("sk-"));
+            let secret = api_key || (!token.is_empty() && word.contains(token));
             if secret { "[hidden]" } else { word }
         })
         .collect::<Vec<_>>()
@@ -301,6 +305,7 @@ mod tests {
         command.args(["-c", script]);
         start(Process {
             command,
+            reader: Box::new(crate::event::ClaudeReader::default()),
             sandboxed: false,
             prompt: "hello".into(),
             token: "run-token".into(),

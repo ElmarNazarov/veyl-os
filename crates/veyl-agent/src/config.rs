@@ -62,7 +62,7 @@ pub(crate) fn transcripts(folder: &Path, name: &str) -> PathBuf {
 pub(crate) fn transcripts_name(chat: &ChatKind) -> String {
     match chat {
         ChatKind::Assistant => "assistant".into(),
-        ChatKind::Project { path } => {
+        ChatKind::Project { path, .. } => {
             let hash = Sha256::digest(path.as_os_str().as_bytes());
             let hash: String = hash[..12].iter().map(|b| format!("{b:02x}")).collect();
             format!("project-{hash}")

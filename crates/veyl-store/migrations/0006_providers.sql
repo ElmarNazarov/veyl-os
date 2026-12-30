@@ -1,0 +1,4 @@
+ALTER TABLE chats ADD COLUMN provider TEXT NOT NULL DEFAULT 'claude';
+ALTER TABLE chats ADD COLUMN worktree_path TEXT;
+ALTER TABLE chats ADD COLUMN worktree_branch TEXT;
+ALTER TABLE chats ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;

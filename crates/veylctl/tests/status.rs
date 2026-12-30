@@ -9,10 +9,11 @@ fn daemon(installed: bool, signed_in: bool) -> Fake {
         let result = match request.method.as_str() {
             "system.status" => json!({"version": "0.1.0", "rollback_available": false}),
             "agent.status" => {
-                json!({"installed": installed, "version": "2.0", "signed_in": signed_in})
+                json!({"provider": request.params["provider"], "installed": installed,
+                       "version": "2.0", "signed_in": signed_in})
             }
             "state.snapshot" => json!({
-                "seq": 1, "agent": {}, "settings": {}, "projects": [], "chats": [],
+                "seq": 1, "agents": [], "settings": {}, "projects": [], "chats": [],
                 "runs": [], "approvals": [], "apps": []
             }),
             other => panic!("unexpected {other}"),
@@ -34,7 +35,7 @@ fn doctor_fails_with_the_sign_in_step() {
     let output = daemon(true, false).run(&["doctor"]);
     assert_eq!(code(&output), 1);
     assert!(stdout(&output).contains("not signed in"));
-    assert!(stdout(&output).contains("veylctl login"));
+    assert!(stdout(&output).contains("veylctl login codex"));
     let output = daemon(false, false).run(&["doctor"]);
     assert_eq!(code(&output), 1);
     assert!(stdout(&output).contains("not installed"));
@@ -46,7 +47,7 @@ fn status_prints_json() {
     assert_eq!(code(&output), 0, "{}", stderr(&output));
     let value: Value = serde_json::from_str(&stdout(&output)).unwrap();
     assert_eq!(value["system"]["version"], "0.1.0");
-    assert_eq!(value["agent"]["signed_in"], true);
+    assert_eq!(value["agents"][1]["signed_in"], true);
     assert_eq!(value["runs"], json!([]));
 }
 

@@ -28,6 +28,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0003_approvals.sql"),
     include_str!("../migrations/0004_journal.sql"),
     include_str!("../migrations/0005_settings.sql"),
+    include_str!("../migrations/0006_providers.sql"),
 ];
 
 pub struct Store {

@@ -9,7 +9,7 @@ use tokio::net::UnixStream;
 use tokio::sync::{Notify, mpsc};
 use tokio::time::timeout;
 use veyl_proto::{
-    Action, ActionOutcome, AgentStatus, AppEntry, ErrorBody, Project, UndoData, paths,
+    Action, ActionOutcome, AgentStatus, AppEntry, ErrorBody, Project, Provider, UndoData, paths,
 };
 use veyld::ports::{ActionPort, AgentEvent, AgentHandle, AgentPort, AgentRun};
 use veyld::{Config, Daemon, Prepared};
@@ -68,11 +68,13 @@ impl Started {
 
 #[async_trait]
 impl AgentPort for FakeAgent {
-    async fn probe(&self) -> AgentStatus {
+    /// Only Claude is signed in.
+    async fn probe(&self, provider: Provider) -> AgentStatus {
         AgentStatus {
+            provider,
             installed: true,
             version: None,
-            signed_in: true,
+            signed_in: provider == Provider::Claude,
         }
     }
 
