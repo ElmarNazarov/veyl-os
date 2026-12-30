@@ -8,8 +8,12 @@ publish.workspace = true
 
 [dependencies]
 veyl-proto.workspace = true
+rustix = { version = "1", features = ["process"] }
+serde_json.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 
 [lints]
 workspace = true
