@@ -13,7 +13,6 @@ input {
         tap
         natural-scroll
     }
-    focus-follows-mouse max-scroll-amount="0%"
 }
 
 prefer-no-csd
@@ -52,9 +51,13 @@ window-rule {
     clip-to-geometry true
 }
 
+// Room for content; other windows choose their own size.
 window-rule {
-    match app-id=r#"firefox$"# title="^Picture-in-Picture$"
-    open-floating true
+    match app-id=r#"firefox$"#
+    match app-id=r#"^org\.gnome\.Nautilus$"#
+    exclude title="^Picture-in-Picture$"
+    default-column-width { proportion 0.75; }
+    default-window-height { proportion 0.8; }
 }
 
 binds {
