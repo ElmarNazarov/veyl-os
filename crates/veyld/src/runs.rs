@@ -81,7 +81,7 @@ impl Core {
         if self.state.call(move |s| s.run_starting(&id)).await.is_err() {
             return; // Cancelled before it began.
         }
-        let session = new.chat.agent_session.clone().filter(|s| !s.is_empty());
+        let session = new.chat.agent_session.clone();
         let resumed = session.is_some();
         let mut result = self.drive(&new, new.token.clone(), session).await;
         if resumed && matches!(&result, Err(e) if e.0.code == ErrorCode::NotFound) {
@@ -202,7 +202,7 @@ impl Follower<'_> {
                 self.core
                     .state
                     .call(move |s| {
-                        let chat = s.store.set_chat_agent_session(&chat_id, &session)?;
+                        let chat = s.store.set_chat_agent_session(&chat_id, Some(&session))?;
                         s.hub.emit("chat.changed", &chat);
                         Ok(())
                     })

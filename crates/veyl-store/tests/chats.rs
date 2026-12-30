@@ -34,7 +34,7 @@ fn creates_renames_and_sets_the_session_of_a_chat() {
     let chat = store.create_chat(Some(&project.id), "a").unwrap();
     assert_eq!(chat.project_id.as_deref(), Some(project.id.as_str()));
     assert_eq!(store.rename_chat(&chat.id, "b").unwrap().title, "b");
-    let updated = store.set_chat_agent_session(&chat.id, "s1").unwrap();
+    let updated = store.set_chat_agent_session(&chat.id, Some("s1")).unwrap();
     assert_eq!(updated.agent_session.as_deref(), Some("s1"));
     assert_eq!(store.list_chats().unwrap(), vec![updated]);
 
@@ -42,7 +42,7 @@ fn creates_renames_and_sets_the_session_of_a_chat() {
     assert_eq!(missing.code, ErrorCode::NotFound);
     let missing = store.rename_chat("nope", "x").unwrap_err();
     assert_eq!(missing.code, ErrorCode::NotFound);
-    let missing = store.set_chat_agent_session("nope", "x").unwrap_err();
+    let missing = store.set_chat_agent_session("nope", Some("x")).unwrap_err();
     assert_eq!(missing.code, ErrorCode::NotFound);
 }
 

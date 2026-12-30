@@ -56,7 +56,8 @@ impl Store {
         self.chat(chat_id)
     }
 
-    pub fn set_chat_agent_session(&self, chat_id: &str, session_id: &str) -> Result<Chat> {
+    /// `None` forgets the session, so that the next run starts a new one.
+    pub fn set_chat_agent_session(&self, chat_id: &str, session_id: Option<&str>) -> Result<Chat> {
         self.conn.execute(
             "UPDATE chats SET agent_session = ?2 WHERE id = ?1",
             params![chat_id, session_id],

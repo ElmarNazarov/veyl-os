@@ -363,8 +363,7 @@ impl State {
         }
         let token = Token::random();
         live.token = Some(token.clone());
-        // The store cannot write NULL here; an empty name means no session.
-        let chat = self.store.set_chat_agent_session(&live.run.chat_id, "")?;
+        let chat = self.store.set_chat_agent_session(&live.run.chat_id, None)?;
         self.hub.emit("chat.changed", &chat);
         Ok(Some(token))
     }
@@ -582,9 +581,7 @@ impl State {
     }
 
     pub fn journal_entry(&self, id: &str) -> Result<JournalEntry> {
-        let all = self.store.journal(u32::MAX)?;
-        let entry = all.into_iter().find(|e| e.id == id);
-        entry.ok_or_else(|| Error::new(ErrorCode::NotFound, "journal entry not found"))
+        Ok(self.store.journal_entry(id)?)
     }
 
     pub fn begin_undo(&mut self, id: &str) -> Result<(Action, UndoData)> {

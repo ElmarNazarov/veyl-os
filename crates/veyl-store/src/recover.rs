@@ -43,7 +43,7 @@ impl Store {
                 )?;
                 journal
                     .iter()
-                    .map(|id| self.entry(id))
+                    .map(|id| self.journal_entry(id))
                     .collect::<Result<_>>()?
             },
         };

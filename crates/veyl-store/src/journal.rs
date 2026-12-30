@@ -38,7 +38,7 @@ impl Store {
                 now()
             ],
         )?;
-        let created = self.entry(&id)?;
+        let created = self.journal_entry(&id)?;
         tx.commit()?;
         Ok(created)
     }
@@ -98,7 +98,7 @@ impl Store {
         change: impl FnOnce(&rusqlite::Connection) -> Result<()>,
     ) -> Result<JournalEntry> {
         let tx = self.transaction()?;
-        let state = self.entry(id)?.state;
+        let state = self.journal_entry(id)?.state;
         if state != from {
             return Err(StoreError::new(
                 ErrorCode::Conflict,
@@ -106,12 +106,12 @@ impl Store {
             ));
         }
         change(&tx)?;
-        let changed = self.entry(id)?;
+        let changed = self.journal_entry(id)?;
         tx.commit()?;
         Ok(changed)
     }
 
-    pub(crate) fn entry(&self, id: &str) -> Result<JournalEntry> {
+    pub fn journal_entry(&self, id: &str) -> Result<JournalEntry> {
         self.conn
             .query_row("SELECT * FROM journal WHERE id = ?1", [id], entry)
             .optional()?
