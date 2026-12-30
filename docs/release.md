@@ -1,0 +1,65 @@
+# Releases
+
+One run of `.github/workflows/release.yml` builds, signs and publishes a version: two
+images on ghcr.io and a GitHub release with both installers. It starts only by hand.
+It has never been run so far.
+
+## Once, before the first release
+
+1. **Create the signing key** on your own computer, not in the repository. In an empty
+   folder:
+
+   ```sh
+   skopeo generate-sigstore-key --output-prefix veyl-os
+   ```
+
+   It asks for a password and writes `veyl-os.pub` and `veyl-os.private`. Without skopeo:
+   `docker run --rm -it -v "${PWD}:/k" -w /k quay.io/skopeo/stable generate-sigstore-key --output-prefix veyl-os`.
+2. **Keep `veyl-os.private` and its password in a safe place**, for example a password
+   manager. Whoever has both can publish updates that every Veyl computer accepts. If the
+   key is lost, installed systems cannot be updated any more and must be installed again.
+3. Commit the public part as `image/files/usr/share/veyl/keys/veyl-os.pub`. Until then,
+   installed systems refuse all updates.
+4. On GitHub: Settings, Environments, new environment `release`. Allow only the branch
+   `main`, add yourself as a required reviewer if your plan offers it, and add two
+   environment secrets: `VEYL_SIGNING_KEY` (the text of `veyl-os.private`) and
+   `VEYL_SIGNING_PASSWORD`.
+5. After the first release make the packages `veyl-os` and `veyl-os-nvidia` public
+   (Package settings, Change visibility). Installed systems download without an account.
+
+The images contain programs of others (NVIDIA driver, Claude Code, Wine). Check that you
+may pass them on before you make anything public.
+
+## Each release
+
+1. Set the version in `Cargo.toml` under `[workspace.package]`. It is the only place.
+   Run `bash dev/run.sh cargo check`, so that `Cargo.lock` follows.
+2. Add a section `## <version> (<date>)` to `CHANGELOG.md`.
+3. Merge to `main`. Install the new ISO in a virtual machine: `image/install-test.sh`.
+4. Actions, `release`, Run workflow, and type the version to confirm.
+
+The workflow stops if the version is not confirmed, is already released, has no
+changelog, or if the NVIDIA modules do not match the kernel. The last one means that one
+of the two sources is some hours behind; start it again later.
+
+The tag `latest` moves only after both variants are built and signed. Installed systems
+get it with `veylctl update` and go back with `veylctl rollback`.
+
+**A bad release:** installed systems that already have it use `veylctl rollback`. For the
+others, point `latest` back; the old image keeps its signature:
+
+```sh
+skopeo copy --preserve-digests docker://ghcr.io/elmarnazarov/veyl-os:0.1.0 docker://ghcr.io/elmarnazarov/veyl-os:latest
+```
+
+## How installed systems check updates
+
+- `/etc/containers/policy.json` accepts `veyl-os` and `veyl-os-nvidia` from ghcr.io only
+  with a signature of the key above, and rejects unknown sources by default.
+- The installer records which of the two images the system follows.
+
+## Another processor architecture
+
+An aarch64 image would become a third line of the build matrix with its own runner and
+image name. Parts of `image/Containerfile` that exist only for x86 are separate steps
+with a comment: Wine, the PC firmware and the NVIDIA variant.
