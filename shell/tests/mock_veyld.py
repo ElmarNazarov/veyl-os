@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pretends to be veyld for looking at the shell. Speaks docs/protocol.md.
 
-Usage: mock_veyld.py [--state busy|empty|signed-out] [--set key=json ...]
+Usage: mock_veyld.py [--state busy|empty|signed-out] [--set key=json ...] [--fail action ...]
 """
 
 import argparse
@@ -218,6 +218,8 @@ class Client(socketserver.StreamRequestHandler):
 
     def actions_execute(self, action, confirmed):
         kind, args = action["type"], action["args"]
+        if kind in FAIL or args.get("key") in FAIL:
+            raise Failure("IO")
         if kind in CONFIRM and not confirmed:
             raise Failure("CONFLICT")
         if kind == "windows.install":
@@ -269,7 +271,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--state", choices=["busy", "empty", "signed-out"], default="busy")
     parser.add_argument("--set", action="append", metavar="KEY=JSON")
-    STATE = State(parser.parse_args())
+    parser.add_argument("--fail", action="append", default=[], metavar="ACTION", help="action type or settings key that fails")
+    options = parser.parse_args()
+    FAIL = options.fail
+    STATE = State(options)
     path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "veyl", "veyld.sock")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path):
