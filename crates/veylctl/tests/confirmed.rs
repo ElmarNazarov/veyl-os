@@ -2,6 +2,7 @@ mod common;
 
 use common::*;
 use serde_json::{Value, json};
+use veyl_proto::ErrorCode;
 
 fn daemon() -> Fake {
     Fake::user(|request, stream| {
@@ -59,14 +60,31 @@ fn open_sends_the_absolute_path() {
 }
 
 #[test]
-fn open_without_a_terminal_explains_itself() {
-    let fake = daemon();
+fn open_without_a_terminal_lets_the_desktop_ask() {
+    let fake = Fake::user(|request, stream| ok(stream, request, json!({})));
     let file = fake.runtime.path().join("setup.msi");
     std::fs::write(&file, b"x").unwrap();
     let output = fake.run(&["open", file.to_str().unwrap()]);
-    assert_eq!(code(&output), 2);
-    assert!(stderr(&output).contains("desktop cannot ask you yet"));
-    assert!(fake.methods().is_empty());
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    assert_eq!(fake.methods(), ["actions.propose"]);
+    let path = file.canonicalize().unwrap();
+    assert_eq!(
+        fake.params("actions.propose"),
+        json!({"action": {"type": "windows.install", "args": {"path": path}}})
+    );
+}
+
+#[test]
+fn open_without_a_terminal_or_shell_says_what_to_do() {
+    let fake = Fake::user(|request, stream| {
+        err(stream, request, ErrorCode::Unsupported, "no shell");
+    });
+    let file = fake.runtime.path().join("setup.exe");
+    std::fs::write(&file, b"x").unwrap();
+    let output = fake.run(&["open", file.to_str().unwrap()]);
+    assert_eq!(code(&output), 1);
+    assert!(stderr(&output).contains("desktop is not running"));
+    assert_eq!(fake.methods(), ["actions.propose"]);
 }
 
 #[test]

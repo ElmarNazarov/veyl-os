@@ -4,7 +4,7 @@ use std::io::{BufRead, IsTerminal, Write};
 use std::path::Path;
 
 use serde_json::json;
-use veyl_proto::{Action, NoArgs, WindowsInstallArgs};
+use veyl_proto::{Action, ErrorCode, NoArgs, WindowsInstallArgs};
 
 use crate::client::{Connection, Failure};
 use crate::commands::describe;
@@ -35,16 +35,34 @@ pub async fn open(file: &Path, yes: bool, json_output: bool) -> Result<(), Failu
         .into_os_string()
         .into_string()
         .map_err(|_| Failure::Failed("the file path is not valid UTF-8".into()))?;
-    if !yes && !std::io::stdin().is_terminal() {
-        // The file manager ends up here. The protocol has no method yet to ask the desktop.
-        return Err(Failure::Usage(
-            "the desktop cannot ask you yet, so the program was not started. \
-             Run `veylctl open <file>` in a terminal"
-                .into(),
-        ));
-    }
     let action = Action::WindowsInstall(WindowsInstallArgs { path, name: None });
+    if !yes && !std::io::stdin().is_terminal() {
+        // Started by the file manager.
+        return propose(action, json_output).await;
+    }
     execute(action, yes, json_output).await
+}
+
+/// Hands the action to the desktop shell, which asks the user and runs it.
+async fn propose(action: Action, json_output: bool) -> Result<(), Failure> {
+    let mut connection = Connection::user().await?;
+    let result = connection
+        .call("actions.propose", json!({"action": action}))
+        .await
+        .map_err(|failure| match failure {
+            Failure::Daemon(error) if error.code == ErrorCode::Unsupported => Failure::Failed(
+                "the Veyl desktop is not running, so nobody can confirm this. \
+                 Run `veylctl open <file>` in a terminal"
+                    .into(),
+            ),
+            other => other,
+        })?;
+    if json_output {
+        println!("{result}");
+    } else {
+        println!("Confirm it on the desktop.");
+    }
+    Ok(())
 }
 
 async fn execute(action: Action, yes: bool, json_output: bool) -> Result<(), Failure> {
