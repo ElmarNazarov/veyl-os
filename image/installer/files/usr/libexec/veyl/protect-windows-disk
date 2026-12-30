@@ -1,0 +1,13 @@
+#!/bin/sh
+# Make the whole disk of this partition read-only if Windows starts from it. The kernel
+# then refuses every write, and Anaconda does not offer the disk.
+# A data disk that was only formatted by Windows has no EFI partition and stays usable.
+PATH=/usr/sbin:/usr/bin
+grep -qw veyl.allow-windows-disks /proc/cmdline && exit 0
+
+disk="$(basename "$(dirname "$(readlink -f "/sys/class/block/$1")")")"
+[ -b "/dev/$disk" ] && [ "$(cat "/sys/class/block/$disk/ro")" = 0 ] || exit 0
+if sfdisk --dump "/dev/$disk" | grep -qi 'type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B'; then
+    blockdev --setro "/dev/$disk"
+    echo "$disk has Windows and is write-protected" | systemd-cat -t veyl-installer
+fi

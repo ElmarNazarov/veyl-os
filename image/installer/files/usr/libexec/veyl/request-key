@@ -1,0 +1,9 @@
+#!/bin/sh
+# request-key <installed system>: the key is part of the NVIDIA image only.
+set -eu
+key="$1/usr/share/veyl/nvidia/secure-boot.der"
+[ -e "$key" ] || exit 0
+mokutil --sb-state | grep -q 'SecureBoot enabled' || exit 0
+# The password only shows that the person at the blue screen is the one who installed.
+# It is in docs/install.md.
+printf 'veyl\nveyl\n' | mokutil --import "$key"
