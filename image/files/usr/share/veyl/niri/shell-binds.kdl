@@ -3,4 +3,41 @@ binds {
     Mod+Space repeat=false hotkey-overlay-title="Search and ask" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "ask" "toggle"; }
     Mod+C repeat=false hotkey-overlay-title="Chat" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "chat" "open"; }
     Mod+L repeat=false hotkey-overlay-title="Lock" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "lock" "lock"; }
+
+    // Windows
+    Mod+Up repeat=false hotkey-overlay-title="Maximize" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "window" "up"; }
+    Mod+F repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "window" "up"; }
+    Mod+Down repeat=false hotkey-overlay-title="Restore, then minimize" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "window" "down"; }
+    Mod+Left repeat=false hotkey-overlay-title="Snap left" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "window" "left"; }
+    Mod+Right repeat=false hotkey-overlay-title="Snap right" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "window" "right"; }
+    Mod+M repeat=false hotkey-overlay-title="Minimize" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "window" "minimize"; }
+    Mod+D repeat=false hotkey-overlay-title="Show the desktop" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "bare"; }
+
+    // Desktops. The shell counts them, because minimised windows wait on a hidden one.
+    Mod+Page_Up hotkey-overlay-title="Previous desktop" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "previous"; }
+    Mod+Page_Down hotkey-overlay-title="Next desktop" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "next"; }
+    Mod+WheelScrollUp cooldown-ms=150 hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "previous"; }
+    Mod+WheelScrollDown cooldown-ms=150 hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "next"; }
+    Mod+1 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "go" "1"; }
+    Mod+2 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "go" "2"; }
+    Mod+3 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "go" "3"; }
+    Mod+4 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "go" "4"; }
+    Mod+5 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "go" "5"; }
+    Mod+6 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "go" "6"; }
+    Mod+7 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "go" "7"; }
+    Mod+8 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "go" "8"; }
+    Mod+9 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "go" "9"; }
+    Mod+Shift+1 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "send" "1"; }
+    Mod+Shift+2 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "send" "2"; }
+    Mod+Shift+3 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "send" "3"; }
+    Mod+Shift+4 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "send" "4"; }
+    Mod+Shift+5 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "send" "5"; }
+    Mod+Shift+6 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "send" "6"; }
+    Mod+Shift+7 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "send" "7"; }
+    Mod+Shift+8 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "send" "8"; }
+    Mod+Shift+9 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "send" "9"; }
+
+    Mod+I repeat=false hotkey-overlay-title="Settings" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "settings" "open"; }
+    Mod+A repeat=false hotkey-overlay-title="Network, sound and power" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "panel" "quick"; }
+    Mod+N repeat=false hotkey-overlay-title="Notifications" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "panel" "notifications"; }
 }

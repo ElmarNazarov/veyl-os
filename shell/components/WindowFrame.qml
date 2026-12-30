@@ -12,6 +12,15 @@ FloatingWindow {
 
     signal dismissed
 
+    readonly property var self: Niri.windows.find(w => w.app_id === "org.quickshell" && w.title === title) ?? null
+    readonly property bool large: Niri.placement(self) === "max"
+    function toggleLarge(): void {
+        if (self)
+            Niri.toggleMaximized(self.id);
+        else
+            maximized = !maximized;
+    }
+
     color: "transparent"
     implicitWidth: Math.min(1060, (screen?.width ?? 1280) - 120)
     implicitHeight: Math.min(720, (screen?.height ?? 720) - 190)
@@ -27,7 +36,7 @@ FloatingWindow {
             width: parent.width
             height: 52
             onPressed: root.startSystemMove()
-            onDoubleClicked: root.maximized = !root.maximized
+            onDoubleClicked: root.toggleLarge()
         }
         FocusScope {
             id: body
@@ -40,11 +49,19 @@ FloatingWindow {
             y: 11
             spacing: 2
             IconButton {
-                icon: "maximize"
+                visible: root.self !== null
+                icon: "minus"
+                iconSize: 16
+                iconColor: Tokens.textSecondary
+                label: I18n.t("window.minimize")
+                onClicked: Niri.minimize(root.self.id)
+            }
+            IconButton {
+                icon: root.large ? "restore" : "maximize"
                 iconSize: 15
                 iconColor: Tokens.textSecondary
-                label: I18n.t(root.maximized ? "window.restore" : "window.maximize")
-                onClicked: root.maximized = !root.maximized
+                label: I18n.t(root.large ? "window.restore" : "window.maximize")
+                onClicked: root.toggleLarge()
             }
             IconButton {
                 icon: "close"

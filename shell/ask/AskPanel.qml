@@ -27,6 +27,13 @@ Popover {
     readonly property var commands: [
         { id: "appearance", icon: "droplet", page: "appearance" },
         { id: "desktop", icon: "monitor", page: "desktop" },
+        { id: "displays", icon: "sun", page: "displays" },
+        { id: "sound", icon: "volume", page: "sound" },
+        { id: "network", icon: "wifi", page: "network" },
+        { id: "bluetooth", icon: "bluetooth", page: "bluetooth" },
+        { id: "keyboard", icon: "keyboard", page: "keyboard" },
+        { id: "power", icon: "power", page: "power" },
+        { id: "performance", icon: "gauge", page: "performance" },
         { id: "agent", icon: "agent", page: "agent" },
         { id: "programs", icon: "package", page: "programs" },
         { id: "history", icon: "clock", page: "history" },

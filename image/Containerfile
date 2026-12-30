@@ -17,13 +17,13 @@ RUN --mount=type=cache,target=/root/.cargo/registry \
 FROM quay.io/fedora/fedora-bootc:45
 
 RUN dnf install -y --setopt=install_weak_deps=False \
-      niri quickshell greetd tuigreet xwayland-satellite \
+      niri quickshell greetd tuigreet xwayland-satellite zram-generator \
       qt6-qtwayland qt6-qtsvg mesa-dri-drivers mesa-vulkan-drivers \
       rsms-inter-fonts google-noto-sans-fonts google-noto-color-emoji-fonts \
       jetbrains-mono-fonts adwaita-icon-theme \
       pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit \
       NetworkManager-wifi wpa_supplicant bluez upower power-profiles-daemon \
-      brightnessctl playerctl mate-polkit gnome-keyring gnome-keyring-pam \
+      brightnessctl playerctl gammastep libnotify mate-polkit gnome-keyring gnome-keyring-pam \
       xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs xdg-utils \
       flatpak bubblewrap git-core \
       firefox nautilus gvfs foot \

@@ -1,9 +1,13 @@
 module qs.services
 singleton Apps 1.0 Apps.qml
+singleton Hardware 1.0 Hardware.qml
 singleton I18n 1.0 I18n.qml
 singleton Labels 1.0 Labels.qml
+singleton Memory 1.0 Memory.qml
+singleton NightLight 1.0 NightLight.qml
 singleton Niri 1.0 Niri.qml
 singleton Notifs 1.0 Notifs.qml
+singleton Screens 1.0 Screens.qml
 singleton Sys 1.0 Sys.qml
 singleton Tokens 1.0 Tokens.qml
 singleton Ui 1.0 Ui.qml

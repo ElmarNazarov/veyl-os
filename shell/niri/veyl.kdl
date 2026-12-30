@@ -1,8 +1,6 @@
 // What the Veyl shell needs from niri 26.04. Include it from the main configuration:
 //     include "/usr/share/veyl/shell/niri/veyl.kdl"
 
-prefer-no-csd
-
 blur {
     passes 4
     offset 4.0

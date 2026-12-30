@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pretends to be veyld for looking at the shell. Speaks docs/protocol.md.
 
-Usage: mock_veyld.py [--state busy|empty|signed-out] [--set key=json ...]
+Usage: mock_veyld.py [--state busy|empty|signed-out] [--set key=json ...] [--fail action ...]
 """
 
 import argparse
@@ -47,7 +47,7 @@ class State:
             dict(provider="codex", installed=True, version="0.180.0", signed_in=False),
         ]
         self.settings = dict(
-            theme="dark", accent=None, glass="balanced", wallpaper="default", dock_labels="active",
+            theme="dark", accent=None, glass=None, wallpaper="default", dock_labels="active",
             dock_autohide=False, do_not_disturb=False, reduced_motion=False, language="ru",
             dock_pinned=[a["id"] for a in APPS[:6]],
         )
@@ -235,6 +235,8 @@ class Client(socketserver.StreamRequestHandler):
 
     def actions_execute(self, action, confirmed):
         kind, args = action["type"], action["args"]
+        if kind in FAIL or args.get("key") in FAIL:
+            raise Failure("IO")
         if kind in CONFIRM and not confirmed:
             raise Failure("CONFLICT")
         if kind == "windows.install":
@@ -286,7 +288,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--state", choices=["busy", "empty", "signed-out"], default="busy")
     parser.add_argument("--set", action="append", metavar="KEY=JSON")
-    STATE = State(parser.parse_args())
+    parser.add_argument("--fail", action="append", default=[], metavar="ACTION", help="action type or settings key that fails")
+    options = parser.parse_args()
+    FAIL = options.fail
+    STATE = State(options)
     path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "veyl", "veyld.sock")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path):

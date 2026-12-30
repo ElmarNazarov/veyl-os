@@ -15,7 +15,7 @@ Popover {
     readonly property bool known: Apps.byId(app.id) !== null
 
     padding: 8
-    contentWidth: 250
+    contentWidth: windows.length ? 356 : 250
 
     component Entry: Pressable {
         id: entry
@@ -42,6 +42,80 @@ Popover {
         }
     }
 
+    // One window: press to show it, or use the buttons on the right.
+    component WindowRow: Pressable {
+        id: row
+        required property var modelData
+        readonly property string place: Niri.placement(modelData)
+        readonly property bool minimized: Niri.isMinimized(modelData)
+        function act(what: var): void {
+            const id = modelData.id;
+            Ui.closeAll();
+            Niri.focusWindow(id);
+            what(id);
+        }
+        width: root.contentWidth
+        implicitHeight: 38
+        radius: 14
+        label: (modelData.title || root.app.name) + (minimized ? ", " + I18n.t("window.minimized") : "")
+        onClicked: act(() => {})
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 10
+            anchors.rightMargin: 4
+            spacing: 0
+            VText {
+                Layout.fillWidth: true
+                Layout.rightMargin: 8
+                text: row.modelData.title || root.app.name
+                secondary: row.minimized
+                font.weight: row.modelData.is_focused ? Font.DemiBold : Font.Normal
+            }
+            Tool {
+                visible: !row.minimized
+                icon: "minus"
+                label: I18n.t("window.minimize")
+                onClicked: {
+                    Ui.closeAll();
+                    Niri.minimize(row.modelData.id);
+                }
+            }
+            Tool {
+                icon: "side-left"
+                label: I18n.t("window.left")
+                lit: row.place === "left"
+                onClicked: row.act(id => Niri.place(id, "left"))
+            }
+            Tool {
+                icon: "side-right"
+                label: I18n.t("window.right")
+                lit: row.place === "right"
+                onClicked: row.act(id => Niri.place(id, "right"))
+            }
+            Tool {
+                icon: row.place === "max" ? "restore" : "maximize"
+                label: I18n.t(row.place === "max" ? "window.restore" : "window.maximize")
+                onClicked: row.act(id => Niri.toggleMaximized(id))
+            }
+            Tool {
+                icon: "close"
+                label: I18n.t("window.close")
+                onClicked: {
+                    if (root.windows.length === 1)
+                        Ui.closeAll();
+                    Niri.closeWindow(row.modelData.id);
+                }
+            }
+        }
+    }
+    component Tool: IconButton {
+        property bool lit: false
+        implicitWidth: 30
+        implicitHeight: 30
+        iconSize: 16
+        iconColor: lit ? Tokens.accent : Tokens.textSecondary
+    }
+
     Column {
         width: root.contentWidth
         VText {
@@ -54,15 +128,7 @@ Popover {
         }
         Repeater {
             model: root.windows
-            Entry {
-                required property var modelData
-                icon: "monitor"
-                text: modelData.title || root.app.name
-                onClicked: {
-                    Ui.closeAll();
-                    Niri.focusWindow(modelData.id);
-                }
-            }
+            WindowRow {}
         }
         Rectangle {
             visible: root.windows.length > 0
@@ -98,9 +164,9 @@ Popover {
             }
         }
         Entry {
-            visible: root.windows.length > 0
+            visible: root.windows.length > 1
             icon: "close"
-            text: root.windows.length > 1 ? I18n.t("dock.close_all") : I18n.t("window.close")
+            text: I18n.t("dock.close_all")
             onClicked: {
                 for (const w of root.windows)
                     Niri.closeWindow(w.id);

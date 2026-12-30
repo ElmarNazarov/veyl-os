@@ -109,10 +109,15 @@ while the user decides. A refusal or expiry gives `DENIED`. Any other method giv
 
 ## Settings keys
 
-`theme` (`dark`, `light`), `accent` (`#RRGGBB`), `glass` (`solid`, `balanced`, `rich`),
+`theme` (`dark`, `light`), `accent` (`#RRGGBB`), `glass` (`auto`, `solid`, `reduced`, `balanced`, `rich`),
 `wallpaper` (path or `default`), `dock_labels` (`never`, `active`, `always`),
 `dock_autohide`, `do_not_disturb`, `reduced_motion` (booleans), `language` (`ru`, `en`),
-`dock_pinned` (list of program identifiers).
+`dock_pinned` (list of program identifiers),
+`idle_lock_minutes`, `idle_screen_off_minutes` (0 to 240, 0 means never), `idle_keep_awake` (boolean),
+`night_light` (`off`, `on`, `schedule`), `night_light_from`, `night_light_to` (`HH:MM`),
+`night_light_kelvin` (2500 to 6000), `displays` (list of `{name, scale, mode?}`, scale in percent,
+mode like `1920x1080@60.000`), `keyboard_layouts` (one to four XKB codes),
+`keyboard_switch` (`alt_shift`, `ctrl_shift`, `caps`).
 
 ## Actions
 
