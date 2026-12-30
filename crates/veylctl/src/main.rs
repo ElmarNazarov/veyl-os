@@ -3,8 +3,10 @@
 mod ask;
 mod client;
 mod commands;
+mod confirmed;
 mod text;
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -45,6 +47,25 @@ enum Command {
         #[arg(long, default_value_t = 20)]
         limit: u32,
     },
+    /// Download a new version of Veyl.
+    Update {
+        /// Do not ask for confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Go back to the previous version of Veyl.
+    Rollback {
+        /// Do not ask for confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Install or run a Windows program (.exe or .msi).
+    Open {
+        file: PathBuf,
+        /// Do not ask for confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 async fn run(cli: Cli) -> Result<(), Failure> {
@@ -56,6 +77,9 @@ async fn run(cli: Cli) -> Result<(), Failure> {
         Command::Deny { id } => commands::decide(&id, Decision::Deny, cli.json).await,
         Command::Undo { entry } => commands::undo(&entry, cli.json).await,
         Command::Journal { limit } => commands::journal(limit, cli.json).await,
+        Command::Update { yes } => confirmed::update(yes, cli.json).await,
+        Command::Rollback { yes } => confirmed::rollback(yes, cli.json).await,
+        Command::Open { file, yes } => confirmed::open(&file, yes, cli.json).await,
     }
 }
 

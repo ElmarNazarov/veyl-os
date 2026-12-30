@@ -19,6 +19,8 @@ pub enum Failure {
     Daemon(ErrorBody),
     Failed(String),
     Usage(String),
+    /// The user did not confirm.
+    Refused(String),
 }
 
 impl Failure {
@@ -27,6 +29,7 @@ impl Failure {
             Self::Failed(_) => 1,
             Self::Usage(_) => 2,
             Self::Unreachable(_) => 3,
+            Self::Refused(_) => 4,
             Self::Daemon(error) if error.code == ErrorCode::Denied => 4,
             Self::Daemon(_) => 1,
         }
@@ -35,7 +38,7 @@ impl Failure {
     pub fn message(&self) -> String {
         match self {
             Self::Daemon(error) => format!("{} ({})", error.message, error.code),
-            Self::Unreachable(m) | Self::Failed(m) | Self::Usage(m) => m.clone(),
+            Self::Unreachable(m) | Self::Failed(m) | Self::Usage(m) | Self::Refused(m) => m.clone(),
         }
     }
 }
