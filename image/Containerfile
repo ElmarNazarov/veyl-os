@@ -65,6 +65,14 @@ RUN set -eu; \
     dnf clean all; \
     claude --version
 
+# Hardware support that the base image leaves out: Intel Wi-Fi and Bluetooth, laptop
+# sound and cameras, video decoding on Intel graphics. Only for x86 computers.
+RUN dnf install -y --setopt=install_weak_deps=False \
+      iwlwifi-mvm-firmware iwlwifi-mld-firmware iwlbluetooth-firmware \
+      alsa-sof-firmware alsa-ucm intel-vsc-firmware libva-intel-media-driver \
+      thermald \
+    && dnf clean all
+
 
 FROM programs AS variant-standard
 
