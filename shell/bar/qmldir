@@ -1,0 +1,7 @@
+module qs.bar
+ActivityPanel 1.0 ActivityPanel.qml
+Bar 1.0 Bar.qml
+BatteryIcon 1.0 BatteryIcon.qml
+CalendarPanel 1.0 CalendarPanel.qml
+QuickPanel 1.0 QuickPanel.qml
+Wallpaper 1.0 Wallpaper.qml
