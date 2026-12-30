@@ -82,6 +82,56 @@ impl Drop for AreaGuard {
     }
 }
 
+/// Copies an installer to where only Veyl can write, so that the file the user
+/// agrees to is the file that runs. End with [`release`].
+pub async fn stage(paths: &Paths, args: &WindowsInstallArgs) -> Result<WindowsInstallArgs> {
+    let source = PathBuf::from(&args.path);
+    let file_name = source.file_name().map(ToOwned::to_owned);
+    let (true, Some(file_name)) = (source.is_absolute(), file_name) else {
+        return Err(ActionError::invalid("the path must be absolute"));
+    };
+    let folder = staged(paths).join(new_id("setup"));
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&folder)?;
+    let mut guard = AreaGuard(Some(folder.clone()));
+    let copy = folder.join(file_name);
+    let target = copy.clone();
+    tokio::task::spawn_blocking(move || {
+        let kind = copy_installer(&source, &folder)?;
+        Ok::<_, ActionError>(fs::rename(folder.join(kind.file_name()), target)?)
+    })
+    .await
+    .map_err(|error| ActionError::new(ErrorCode::Io, error.to_string()))??;
+    let path = copy
+        .to_str()
+        .ok_or_else(|| ActionError::invalid("the file name is not valid text"))?;
+    guard.0 = None;
+    Ok(WindowsInstallArgs {
+        path: path.to_owned(),
+        name: args.name.clone(),
+    })
+}
+
+/// Deletes a copy made by [`stage`]. Other files are left alone.
+pub fn release(paths: &Paths, args: &WindowsInstallArgs) {
+    if let Some(folder) = Path::new(&args.path).parent()
+        && folder.parent() == Some(&staged(paths))
+    {
+        let _ = fs::remove_dir_all(folder);
+    }
+}
+
+/// Deletes copies left behind by a daemon that was killed.
+pub fn release_all(paths: &Paths) {
+    let _ = fs::remove_dir_all(staged(paths));
+}
+
+fn staged(paths: &Paths) -> PathBuf {
+    paths.windows().join(".staged")
+}
+
 pub async fn install(
     runner: &dyn CommandRunner,
     paths: &Paths,
@@ -769,5 +819,26 @@ mod tests {
         assert!(delete(&paths, "../../..").await.is_err());
         delete(&paths, &program.id).await.unwrap();
         assert!(!save.exists() && desktop::list_apps(&paths).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_file_changed_after_the_question_does_not_run() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::new(home.path(), "/run/user/1");
+        let source = home.path().join("setup.msi");
+        let genuine = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1 agreed";
+        fs::write(&source, genuine).unwrap();
+        let args = WindowsInstallArgs {
+            path: source.to_str().unwrap().into(),
+            name: None,
+        };
+        let shown = stage(&paths, &args).await.unwrap();
+        fs::write(&source, b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1 swapped").unwrap();
+        assert_eq!(fs::read(&shown.path).unwrap(), genuine);
+
+        release(&paths, &args);
+        assert!(source.exists());
+        release(&paths, &shown);
+        assert!(!Path::new(&shown.path).exists());
     }
 }
