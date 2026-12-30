@@ -4,6 +4,7 @@
 pub mod appearance;
 pub mod desktop;
 mod error;
+mod executor;
 pub mod flatpak;
 mod paths;
 pub mod project;
@@ -13,6 +14,7 @@ pub mod system;
 pub mod windows;
 
 pub use error::{ActionError, Result};
+pub use executor::Executor;
 pub use paths::Paths;
 pub use project::ProjectLookup;
 pub use runner::{CommandOutput, CommandRunner, CommandSpec, FakeRunner, SystemRunner};
