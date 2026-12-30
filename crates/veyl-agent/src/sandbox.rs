@@ -1,6 +1,6 @@
 //! Builds the bubblewrap command line around the agent.
 
-use crate::AgentError;
+use crate::{AgentError, config};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use veyl_proto::ErrorCode;
@@ -15,6 +15,13 @@ pub struct Sandbox {
     pub home: PathBuf,
     /// Writable, and the working directory. Checked by [`check_project`].
     pub project: Option<PathBuf>,
+    /// Veyl's Claude configuration folder. Empty inside, except for the next
+    /// two and the credentials.
+    pub config: PathBuf,
+    /// Folder below `config` that keeps the transcripts of this run.
+    pub transcripts: PathBuf,
+    /// This run's own copy of the state file.
+    pub state_file: PathBuf,
     pub agent_socket: PathBuf,
     /// File on the host that becomes [`MCP_CONFIG`].
     pub mcp_config: PathBuf,
@@ -52,8 +59,14 @@ pub fn command(sandbox: &Sandbox, program: &Path, args: Vec<OsString>) -> Comman
     );
 
     argv.word("--tmpfs").path(&sandbox.home);
-    argv.same("--bind-try", &sandbox.home.join(".claude"));
-    argv.same("--bind-try", &sandbox.home.join(".claude.json"));
+    argv.word("--tmpfs").path(&sandbox.config);
+    argv.same("--bind", &config::credentials(&sandbox.config));
+    argv.word("--tmpfs")
+        .path(&config::store_plugins(&sandbox.config));
+    argv.same("--bind", &sandbox.transcripts);
+    argv.word("--bind")
+        .path(&sandbox.state_file)
+        .path(&config::state_file(&sandbox.config));
     if !program.starts_with("/usr") {
         argv.same("--ro-bind", program);
     }
@@ -75,8 +88,8 @@ pub fn command(sandbox: &Sandbox, program: &Path, args: Vec<OsString>) -> Comman
 }
 
 /// Resolves links in a project path and refuses folders whose binding would
-/// open more than a project: the home folder, anything above it, or the
-/// agent's own settings.
+/// open more than a project: the home folder, anything above it, or a
+/// configuration of Claude Code.
 pub fn check_project(home: &Path, project: &Path) -> Result<PathBuf, AgentError> {
     if !project.is_absolute() {
         return Err(AgentError::new(
@@ -90,8 +103,14 @@ pub fn check_project(home: &Path, project: &Path) -> Result<PathBuf, AgentError>
         .filter(|path| path.is_dir())
         .ok_or_else(|| AgentError::new(ErrorCode::NotFound, "the project folder is missing"))?;
     let real_home = home.canonicalize().unwrap_or_else(|_| home.to_owned());
-    let settings = real_home.join(".claude");
-    if real_home.starts_with(&real) || real.starts_with(&settings) || real.starts_with("/run") {
+    let settings = config::claude_config_dir(&real_home);
+    let settings = settings.canonicalize().unwrap_or(settings);
+    let opens_too_much = real_home.starts_with(&real)
+        || settings.starts_with(&real)
+        || real.starts_with(&settings)
+        || real.starts_with(real_home.join(".claude"))
+        || real.starts_with("/run");
+    if opens_too_much {
         return Err(AgentError::new(
             ErrorCode::InvalidArgument,
             "this folder cannot be a project",
@@ -134,11 +153,18 @@ mod tests {
         let project = home.join("Projects/web");
         std::fs::create_dir_all(&project).unwrap();
         std::fs::create_dir_all(home.join(".claude")).unwrap();
+        std::fs::create_dir_all(config::claude_config_dir(&home)).unwrap();
         let link = home.join("Projects/link");
         std::os::unix::fs::symlink(&home, &link).unwrap();
 
         assert!(check_project(&home, &project).is_ok());
-        for path in [Path::new("/"), &home, &home.join(".claude"), &link] {
+        for path in [
+            Path::new("/"),
+            &home,
+            &home.join(".claude"),
+            &home.join(".local"),
+            &link,
+        ] {
             assert!(check_project(&home, path).is_err(), "{path:?}");
         }
     }

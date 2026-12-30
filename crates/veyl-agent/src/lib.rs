@@ -3,12 +3,14 @@
 //! that the agent reaches nothing but its project and `agent.sock`.
 
 mod claude;
+mod config;
 mod event;
 mod lines;
 mod probe;
 mod run;
 pub mod sandbox;
 
+pub use config::{claude_config_dir, claude_config_env};
 pub use event::AgentEvent;
 pub use run::{Canceller, RunHandle};
 pub use veyl_proto::AgentStatus;
@@ -82,6 +84,22 @@ pub fn start(spec: RunSpec) -> Result<RunHandle, AgentError> {
     Agent::system()?.start(spec)
 }
 
+/// The official sign-in, for a terminal of the user. It is not sandboxed.
+pub fn login_command() -> Result<std::process::Command, AgentError> {
+    let agent = Agent::system()?;
+    config::prepare(&agent.home)?;
+    let mut command = std::process::Command::new(&agent.claude);
+    command
+        .args(["auth", "login"])
+        .envs(claude_config_env(&agent.home))
+        .env_remove("ANTHROPIC_API_KEY")
+        .env_remove("ANTHROPIC_AUTH_TOKEN")
+        .env_remove("CLAUDE_CODE_OAUTH_TOKEN")
+        // Not in a project, whose settings would be loaded.
+        .current_dir("/");
+    Ok(command)
+}
+
 impl Agent {
     pub fn system() -> Result<Self, AgentError> {
         let home = std::env::home_dir()
@@ -96,31 +114,52 @@ impl Agent {
     }
 
     pub async fn probe(&self) -> AgentStatus {
+        // Without it the question about the account fails, and that is the answer.
+        let _ = config::prepare(&self.home);
         probe::probe(|| self.command(&self.claude)).await
     }
 
     pub fn start(&self, spec: RunSpec) -> Result<RunHandle, AgentError> {
         self.check(&spec)?;
+        let config = config::prepare(&self.home)?;
         let project = match &spec.chat_kind {
             ChatKind::Assistant => None,
             ChatKind::Project { path } => Some(sandbox::check_project(&self.home, path)?),
         };
-        let config = private_file(&claude::mcp_config(&spec)).map_err(|e| {
-            AgentError::new(
-                ErrorCode::Io,
-                format!("cannot write the agent settings: {e}"),
-            )
-        })?;
+        let transcripts = config::transcripts_name(&match &project {
+            Some(path) => ChatKind::Project { path: path.clone() },
+            None => ChatKind::Assistant,
+        });
+        let (mcp_config, state_file) = config::prepare_transcripts(&config, &transcripts)
+            .and_then(|()| {
+                let state = config::read_state(&config)?;
+                Ok((
+                    private_file(&claude::mcp_config(&spec))?,
+                    private_file(&state)?,
+                ))
+            })
+            .map_err(|e| {
+                AgentError::new(
+                    ErrorCode::Io,
+                    format!("cannot write the agent settings: {e}"),
+                )
+            })?;
         let sandbox = sandbox::Sandbox {
             bwrap: self.bwrap.clone(),
             home: self.home.clone(),
             project,
+            transcripts: config::transcripts(&config, &transcripts),
+            config,
+            state_file: state_file.path().to_owned(),
             agent_socket: spec.agent_socket.clone(),
-            mcp_config: config.path().to_owned(),
+            mcp_config: mcp_config.path().to_owned(),
         };
         let line = sandbox::command(&sandbox, &self.claude, claude::args(&spec));
         let mut command = self.command(&line.program);
-        command.args(line.args).current_dir("/");
+        command
+            .args(line.args)
+            .env("CLAUDE_CODE_PROJECT_DIR_NAME", transcripts)
+            .current_dir("/");
         tracing::info!(run_id = %spec.run_id, "starting the agent");
         run::start(run::Process {
             command,
@@ -128,7 +167,7 @@ impl Agent {
             prompt: spec.prompt,
             token: spec.token,
             grace: self.grace,
-            config: Some(config),
+            files: vec![mcp_config, state_file],
         })
     }
 
@@ -176,7 +215,7 @@ fn private_file(content: &str) -> std::io::Result<tempfile::NamedTempFile> {
         .filter(|folder| folder.is_dir())
         .unwrap_or_else(std::env::temp_dir);
     let mut file = tempfile::Builder::new()
-        .prefix(".veyl-mcp-")
+        .prefix(".veyl-agent-")
         .tempfile_in(folder)?;
     file.write_all(content.as_bytes())?;
     Ok(file)

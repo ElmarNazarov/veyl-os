@@ -60,7 +60,7 @@ pub(crate) struct Process {
     /// Time between SIGINT, SIGTERM and SIGKILL.
     pub grace: Duration,
     /// Deleted when the run ends.
-    pub config: Option<tempfile::NamedTempFile>,
+    pub files: Vec<tempfile::NamedTempFile>,
 }
 
 pub(crate) fn start(mut process: Process) -> Result<RunHandle, AgentError> {
@@ -197,7 +197,7 @@ async fn watch(
         Ok(Ok(tail)) => without_secrets(&tail, &process.token),
         _ => String::new(),
     };
-    drop(process.config);
+    drop(process.files);
 
     for event in waiting {
         let _ = events.send(event).await;
@@ -305,7 +305,7 @@ mod tests {
             prompt: "hello".into(),
             token: "run-token".into(),
             grace: Duration::from_millis(300),
-            config: None,
+            files: Vec::new(),
         })
         .unwrap()
     }

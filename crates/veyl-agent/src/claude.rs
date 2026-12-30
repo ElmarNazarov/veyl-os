@@ -1,6 +1,6 @@
 //! Arguments, environment, MCP configuration and instructions for Claude Code.
 
-use crate::{ChatKind, RunSpec, sandbox};
+use crate::{ChatKind, RunSpec, config, sandbox};
 use serde_json::json;
 use std::ffi::OsString;
 use std::path::Path;
@@ -50,6 +50,10 @@ pub(crate) fn args(spec: &RunSpec) -> Vec<OsString> {
         sandbox::MCP_CONFIG,
         "--permission-mode",
         "dontAsk",
+        // No settings, hooks, skills or instructions from files. An earlier run
+        // could have written them.
+        "--setting-sources",
+        "",
         "--append-system-prompt",
         &instructions,
         "--tools",
@@ -79,7 +83,9 @@ pub(crate) fn env(
         ("MCP_TOOL_TIMEOUT".into(), "3600000".into()),
         // Otherwise a run stays open for as long as a server it has started.
         ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS".into(), "1".into()),
+        ("CLAUDE_CODE_DISABLE_AUTO_MEMORY".into(), "1".into()),
     ]);
+    env.extend(config::claude_config_env(home));
     env
 }
 
@@ -111,7 +117,8 @@ fn instructions(spec: &RunSpec) -> String {
         ChatKind::Project { .. } => {
             "This chat belongs to the project in the working directory. You work in a sandbox: \
              only the project folder is writable and kept, the system is read-only, and the \
-             user's other files are not visible. To change the computer itself, use the Veyl \
+             user's other files are not visible. If the project has a CLAUDE.md or AGENTS.md, \
+             read it before you change anything. To change the computer itself, use the Veyl \
              tools, not the shell."
         }
     };
