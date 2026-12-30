@@ -15,6 +15,7 @@ use tokio::{
     process::Command,
     task::JoinHandle,
 };
+use veyl_proto::ErrorCode;
 
 const MAX_OUTPUT: usize = 4 * 1024 * 1024;
 
@@ -97,6 +98,21 @@ pub trait CommandRunner: Send + Sync {
     async fn run(&self, cmd: CommandSpec) -> io::Result<CommandOutput>;
     /// Starts a program that lives on by itself.
     async fn spawn_detached(&self, cmd: CommandSpec) -> io::Result<()>;
+}
+
+/// Runs a command and names the missing tool if it is not installed.
+pub async fn run(runner: &dyn CommandRunner, cmd: CommandSpec) -> Result<CommandOutput> {
+    let program = cmd.program.to_string_lossy().into_owned();
+    runner.run(cmd).await.map_err(|error| match error.kind() {
+        io::ErrorKind::NotFound => ActionError::new(
+            ErrorCode::Unsupported,
+            format!("{program} is not installed"),
+        ),
+        io::ErrorKind::TimedOut => {
+            ActionError::new(ErrorCode::Timeout, format!("{program} took too long"))
+        }
+        _ => ActionError::from(error),
+    })
 }
 
 pub struct SystemRunner;

@@ -3,6 +3,7 @@
 
 pub mod desktop;
 mod error;
+pub mod flatpak;
 mod paths;
 mod runner;
 
