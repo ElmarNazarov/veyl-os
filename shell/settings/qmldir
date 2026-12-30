@@ -1,0 +1,9 @@
+module qs.settings
+AgentPage 1.0 AgentPage.qml
+AppearancePage 1.0 AppearancePage.qml
+DesktopPage 1.0 DesktopPage.qml
+HistoryPage 1.0 HistoryPage.qml
+ProgramsPage 1.0 ProgramsPage.qml
+SettingRow 1.0 SettingRow.qml
+SettingsWindow 1.0 SettingsWindow.qml
+SystemPage 1.0 SystemPage.qml

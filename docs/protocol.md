@@ -28,6 +28,7 @@ For the shell and `veylctl`. Mode 0600, and the peer UID must match.
 | `runs.cancel` | `{run_id}` | Run |
 | `approvals.decide` | `{approval_id, args_hash, decision}`, `allow` or `deny` | Approval |
 | `actions.execute` | `{action, confirmed}` | `{entry, outcome}`; `CONFLICT` if the action needs confirmation and `confirmed` is false |
+| `actions.propose` | `{action}` | `{}`; asks the shell to show a confirmation, see `action.proposed`. `UNSUPPORTED` if nobody is subscribed to events |
 | `actions.journal` | `{limit}` | `{entries}`, newest first |
 | `actions.undo` | `{entry_id}` | JournalEntry |
 | `agent.status` | - | AgentStatus |
@@ -57,6 +58,7 @@ while the user decides. A refusal or expiry gives `DENIED`. Any other method giv
 | `run.changed` | Run |
 | `run.tool` | `{chat_id, run_id, name, summary, state}`, state is `started`, `ok` or `failed` |
 | `approval.changed` | Approval |
+| `action.proposed` | `{action}`; the shell shows it and, if the user agrees, sends `actions.execute` with `confirmed: true` |
 | `journal.changed` | JournalEntry |
 | `project.changed` | Project |
 | `settings.changed` | `{key, value}` |

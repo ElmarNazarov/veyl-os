@@ -1,0 +1,82 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Shapes
+import qs.services
+
+// Line icons drawn for Veyl on a 24x24 grid.
+Item {
+    id: root
+
+    property string name
+    property real size: 18
+    property color color: Tokens.text
+    property real weight: 1.7
+
+    readonly property var paths: ({
+        "agent": "M18.6 7.4A8 8 0 1 0 20 12 M12 9.6a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 1 0 0 -4.8",
+        "alert": "M12 4.5l8.5 15h-17z M12 10.5v4 M12 17v.01",
+        "arrow-right": "M5 12h14 M13 6l6 6l-6 6",
+        "arrow-up": "M12 19V5 M6 11l6 -6l6 6",
+        "bell": "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z M10 20.5a2.2 2.2 0 0 0 4 0",
+        "bell-off": "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z M10 20.5a2.2 2.2 0 0 0 4 0 M4 4l16 16",
+        "bluetooth": "M7 7.5l10 9L12 21V3l5 4.5l-10 9",
+        "chat": "M4.5 5.5h15v11h-8l-4 3.5v-3.5h-3z",
+        "check": "M5 12.5l4.5 4.5L19 7.5",
+        "chevron-down": "M6 9.5l6 6l6 -6",
+        "chevron-left": "M14.5 6l-6 6l6 6",
+        "chevron-right": "M9.5 6l6 6l-6 6",
+        "clock": "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0 -16 M12 7.8V12l3 2",
+        "close": "M6.5 6.5l11 11 M17.5 6.5l-11 11",
+        "download": "M12 4.5v10.5 M7.5 11l4.5 4.5l4.5 -4.5 M5 19.5h14",
+        "droplet": "M12 3.5c3.5 4 6 7 6 10.2a6 6 0 0 1 -12 0C6 10.5 8.5 7.5 12 3.5z",
+        "ethernet": "M4.5 5h15v10.5h-4.5v3.5h-6v-3.5h-4.5z M8.7 8.5v2.6 M12 8.5v2.6 M15.3 8.5v2.6",
+        "folder": "M3.5 7a2 2 0 0 1 2 -2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1 -2 2h-13a2 2 0 0 1 -2 -2z",
+        "globe": "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0 -16 M4 12h16 M12 4c4.6 4.8 4.6 11.2 0 16 M12 4c-4.6 4.8 -4.6 11.2 0 16",
+        "grid": "M5.5 5.5v.01 M12 5.5v.01 M18.5 5.5v.01 M5.5 12v.01 M12 12v.01 M18.5 12v.01 M5.5 18.5v.01 M12 18.5v.01 M18.5 18.5v.01",
+        "info": "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0 -16 M12 11.5v4.5 M12 8.2v.01",
+        "lock": "M6 11h12v9h-12z M8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+        "logout": "M14 4.5h-8v15h8 M11 12h9.5 M17 8.5l3.5 3.5l-3.5 3.5",
+        "maximize": "M7.5 5.5h9a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-9a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2z",
+        "monitor": "M4 5h16v11h-16z M9 19.5h6 M12 16v3.5",
+        "moon": "M19.5 14.2A8 8 0 1 1 9.8 4.5a6.4 6.4 0 0 0 9.7 9.7z",
+        "mute": "M4 9.5h3.5l4.5 -4v13l-4.5 -4h-3.5z M16 9.8l4.5 4.5 M20.5 9.8l-4.5 4.5",
+        "overview": "M4 5h8.5v14h-8.5z M16 5h4v5.5h-4z M16 13.5h4v5.5h-4z",
+        "package": "M12 3.5l7.5 4v9l-7.5 4l-7.5 -4v-9z M4.5 7.5l7.5 4l7.5 -4 M12 11.5v9",
+        "pin": "M9 4h6l-1 6l3 3h-10l3 -3z M12 13v7",
+        "plus": "M12 5v14 M5 12h14",
+        "power": "M12 3.5v8 M7.2 6.5a8 8 0 1 0 9.6 0",
+        "restart": "M19.5 12a7.5 7.5 0 1 1 -2.2 -5.3L19.5 9 M19.5 4.5V9H15",
+        "search": "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0 -13 M15.4 15.4L20 20",
+        "sliders": "M4 8h9 M17 8h3 M15 5.8v4.4 M4 16h3 M11 16h9 M9 13.8v4.4",
+        "stop": "M7 7h10v10h-10z",
+        "sun": "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0 -8 M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6l1.4 1.4 M17 17l1.4 1.4 M18.4 5.6l-1.4 1.4 M7 17l-1.4 1.4",
+        "trash": "M5 7h14 M9.5 7V4.5h5V7 M7 7l.8 12.5h8.4L17 7",
+        "undo": "M8.5 5L4.5 9l4 4 M4.5 9H14a5.5 5.5 0 0 1 0 11H9",
+        "veyl": "M3.5 5.5c3.4 0 6 4.6 8.5 13.5c2.5 -8.9 5.1 -13.5 8.5 -13.5 M8.6 5.5c1.5 .9 2.6 3 3.4 5.8c.8 -2.8 1.9 -4.9 3.4 -5.8",
+        "volume": "M4 9.5h3.5l4.5 -4v13l-4.5 -4h-3.5z M15.5 9a4.2 4.2 0 0 1 0 6 M18 6.4a8 8 0 0 1 0 11.2",
+        "wifi": "M3 9.5a13 13 0 0 1 18 0 M6.2 13a8.4 8.4 0 0 1 11.6 0 M9.3 16.3a4 4 0 0 1 5.4 0 M12 19.4v.01",
+        "windows": "M4.5 4.5h6.2v6.2h-6.2z M13.3 4.5h6.2v6.2h-6.2z M4.5 13.3h6.2v6.2h-6.2z M13.3 13.3h6.2v6.2h-6.2z"
+    })
+
+    implicitWidth: size
+    implicitHeight: size
+
+    Shape {
+        width: 24
+        height: 24
+        scale: root.size / 24
+        transformOrigin: Item.TopLeft
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            strokeColor: root.color
+            strokeWidth: root.name === "grid" ? 3.4 : root.weight * Math.max(1, 18.4 / root.size)
+            fillColor: root.name === "stop" ? root.color : "transparent"
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+            PathSvg {
+                path: root.paths[root.name] ?? ""
+            }
+        }
+    }
+}

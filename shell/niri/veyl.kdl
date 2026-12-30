@@ -1,0 +1,81 @@
+// What the Veyl shell needs from niri 26.04. Include it from the main configuration:
+//     include "/usr/share/veyl/shell/niri/veyl.kdl"
+
+prefer-no-csd
+
+blur {
+    passes 4
+    offset 4.0
+    noise 0.025
+    saturation 1.25
+}
+
+// The blur shows the wallpaper only ("xray"): cheap, and it keeps text on glass
+// readable no matter which window is underneath.
+layer-rule {
+    match namespace="^veyl-bar$"
+    geometry-corner-radius 21
+    background-effect { blur true; }
+    shadow {
+        on
+        softness 18
+        spread 0
+        offset x=0 y=5
+        color "#00132138"
+    }
+}
+
+layer-rule {
+    match namespace="^veyl-dock$"
+    geometry-corner-radius 25
+    background-effect { blur true; }
+    shadow {
+        on
+        softness 34
+        spread 0
+        offset x=0 y=12
+        color "#00112350"
+    }
+}
+
+layer-rule {
+    match namespace="^veyl-panel$"
+    geometry-corner-radius 22
+    background-effect { blur true; }
+    shadow {
+        on
+        softness 48
+        spread 2
+        offset x=0 y=16
+        color "#00102060"
+    }
+}
+
+// The wallpaper stays in place in the overview and between desktops.
+layout {
+    background-color "transparent"
+}
+
+layer-rule {
+    match namespace="^veyl-wallpaper$"
+    place-within-backdrop true
+}
+
+// Chat and settings are ordinary windows that open floating.
+window-rule {
+    match app-id="^org\\.quickshell$"
+    open-floating true
+    geometry-corner-radius 26
+    clip-to-geometry true
+    draw-border-with-background false
+    background-effect { blur true; }
+    focus-ring { off; }
+    border { off; }
+    shadow {
+        on
+        softness 60
+        spread 2
+        offset x=0 y=20
+        color "#00102068"
+    }
+}

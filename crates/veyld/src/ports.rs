@@ -1,0 +1,61 @@
+//! What the daemon needs from the outside world. Tests put fakes here.
+
+use async_trait::async_trait;
+use std::path::PathBuf;
+use tokio::sync::mpsc;
+use veyl_proto::{
+    Action, ActionOutcome, AgentStatus, AppEntry, ErrorBody, Language, Project, UndoData,
+};
+
+use crate::token::Token;
+pub use veyl_agent::AgentEvent;
+
+/// Carries out actions. Policy and the journal are the daemon's business.
+#[async_trait]
+pub trait ActionPort: Send + Sync + 'static {
+    /// Makes an action safe to show and carry out later: what it points to must
+    /// not change while the user decides. Ends with `release`.
+    async fn prepare(&self, action: Action) -> Result<Action, ErrorBody> {
+        Ok(action)
+    }
+
+    /// The prepared action was carried out or refused.
+    fn release(&self, _action: &Action) {}
+
+    /// `project` is the project named by `project.open`, `None` for the rest.
+    async fn execute(
+        &self,
+        action: &Action,
+        project: Option<&Project>,
+    ) -> Result<ActionOutcome, ErrorBody>;
+
+    async fn undo(&self, action: &Action, undo: &UndoData) -> Result<(), ErrorBody>;
+
+    async fn list_apps(&self) -> Vec<AppEntry>;
+}
+
+#[async_trait]
+pub trait AgentPort: Send + Sync + 'static {
+    async fn probe(&self) -> AgentStatus;
+
+    async fn start(&self, run: AgentRun) -> Result<AgentHandle, ErrorBody>;
+}
+
+#[derive(Debug, Clone)]
+pub struct AgentRun {
+    pub run_id: String,
+    /// `None` for an assistant chat.
+    pub project: Option<PathBuf>,
+    pub prompt: String,
+    pub resume_session: Option<String>,
+    pub agent_socket: PathBuf,
+    pub token: Token,
+    pub language: Language,
+}
+
+pub struct AgentHandle {
+    /// Closes when the agent process is gone. Dropping it stops the agent.
+    pub events: mpsc::Receiver<AgentEvent>,
+    /// Asks the agent to stop. The end is seen on `events`.
+    pub cancel: Box<dyn Fn() + Send + Sync>,
+}

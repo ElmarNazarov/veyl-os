@@ -1,0 +1,178 @@
+//! The subcommands that send a request and print the answer.
+
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use veyl_proto::{Action, AgentStatus, AppArgs, Approval, ApprovalState, Decision, JournalEntry};
+
+use crate::client::{Connection, Failure, protocol};
+use crate::text::{safe, safe_line};
+
+pub fn parse<T: DeserializeOwned>(value: Value) -> Result<T, Failure> {
+    serde_json::from_value(value).map_err(protocol)
+}
+
+fn agent_line(agent: &AgentStatus) -> String {
+    let version = safe_line(agent.version.as_deref().unwrap_or("unknown version"));
+    if !agent.installed {
+        "Claude Code is not installed".into()
+    } else if !agent.signed_in {
+        format!("Claude Code {version} is not signed in: run `veylctl login`")
+    } else {
+        format!("Claude Code {version}, signed in")
+    }
+}
+
+pub async fn doctor(json_output: bool) -> Result<(), Failure> {
+    let mut connection = Connection::user().await?;
+    let system = connection.call("system.status", json!({})).await?;
+    let agent: AgentStatus = parse(connection.call("agent.status", json!({})).await?)?;
+    let ok = agent.installed && agent.signed_in;
+    if json_output {
+        println!("{}", json!({"ok": ok, "system": system, "agent": agent}));
+    } else {
+        println!("veyld: running, version {}", version(&system));
+        println!("agent: {}", agent_line(&agent));
+    }
+    if ok {
+        Ok(())
+    } else {
+        Err(Failure::Failed("the agent is not ready".into()))
+    }
+}
+
+fn version(system: &Value) -> String {
+    safe_line(system["version"].as_str().unwrap_or("unknown"))
+}
+
+pub async fn status(json_output: bool) -> Result<(), Failure> {
+    let mut connection = Connection::user().await?;
+    let system = connection.call("system.status", json!({})).await?;
+    let agent: AgentStatus = parse(connection.call("agent.status", json!({})).await?)?;
+    let snapshot = connection.call("state.snapshot", json!({})).await?;
+    let (runs, approvals) = (&snapshot["runs"], &snapshot["approvals"]);
+    if json_output {
+        println!(
+            "{}",
+            json!({"system": system, "agent": agent, "runs": runs, "approvals": approvals})
+        );
+        return Ok(());
+    }
+    println!("Veyl {}", version(&system));
+    if let Some(staged) = system["staged_version"].as_str() {
+        println!("Version {} starts after a restart", safe_line(staged));
+    }
+    println!("Agent: {}", agent_line(&agent));
+    println!("Unfinished runs: {}", runs.as_array().map_or(0, Vec::len));
+    for approval in approvals.as_array().into_iter().flatten() {
+        if approval["state"] == "pending" {
+            println!(
+                "Waiting for you: {} (veylctl approve {})",
+                safe_line(approval["action"]["type"].as_str().unwrap_or("unknown")),
+                safe_line(approval["id"].as_str().unwrap_or("?")),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The type and exact arguments of an action, safe to print.
+pub fn describe(action: &Action) -> String {
+    let json = serde_json::to_value(action).unwrap_or_default();
+    let args = serde_json::to_string_pretty(&json["args"]).unwrap_or_default();
+    let kind = json["type"].as_str().unwrap_or("unknown");
+    format!("{kind} {}", safe(&args))
+}
+
+fn kind(action: &Action) -> String {
+    let json = serde_json::to_value(action).unwrap_or_default();
+    json["type"].as_str().unwrap_or("unknown").into()
+}
+
+pub async fn decide(id: &str, decision: Decision, json_output: bool) -> Result<(), Failure> {
+    let mut connection = Connection::user().await?;
+    let mut snapshot = connection.call("state.snapshot", json!({})).await?;
+    let approvals: Vec<Approval> = parse(snapshot["approvals"].take())?;
+    let approval = approvals
+        .into_iter()
+        .find(|a| a.id == id && a.state == ApprovalState::Pending)
+        .ok_or_else(|| Failure::Failed(format!("no action with id {id} is waiting")))?;
+    // Never confirm something other than what is on the screen.
+    if approval.action.hash() != approval.args_hash {
+        return Err(Failure::Failed(
+            "the action does not match its hash, so it was not answered".into(),
+        ));
+    }
+    if !json_output {
+        println!("{}", describe(&approval.action));
+    }
+    let result = connection
+        .call(
+            "approvals.decide",
+            json!({"approval_id": id, "args_hash": approval.args_hash, "decision": decision}),
+        )
+        .await?;
+    if json_output {
+        println!("{result}");
+    } else if decision == Decision::Allow {
+        println!("Allowed.");
+    } else {
+        println!("Refused.");
+    }
+    Ok(())
+}
+
+pub async fn launch(app_id: &str, json_output: bool) -> Result<(), Failure> {
+    let action = Action::AppLaunch(AppArgs {
+        app_id: app_id.to_owned(),
+    });
+    let mut connection = Connection::user().await?;
+    let params = json!({"action": action, "confirmed": false});
+    let result = connection.call("actions.execute", params).await?;
+    if json_output {
+        println!("{result}");
+    }
+    Ok(())
+}
+
+pub async fn undo(entry: &str, json_output: bool) -> Result<(), Failure> {
+    let mut connection = Connection::user().await?;
+    let result = connection
+        .call("actions.undo", json!({"entry_id": entry}))
+        .await?;
+    if json_output {
+        println!("{result}");
+    } else {
+        let entry: JournalEntry = parse(result)?;
+        println!("Undone: {}", describe(&entry.action));
+    }
+    Ok(())
+}
+
+pub async fn journal(limit: u32, json_output: bool) -> Result<(), Failure> {
+    let mut connection = Connection::user().await?;
+    let mut result = connection
+        .call("actions.journal", json!({"limit": limit}))
+        .await?;
+    if json_output {
+        println!("{result}");
+        return Ok(());
+    }
+    let entries: Vec<JournalEntry> = parse(result["entries"].take())?;
+    if entries.is_empty() {
+        println!("Nothing has been done yet.");
+    }
+    for entry in entries {
+        let state = serde_json::to_value(entry.state).unwrap_or_default();
+        let args = serde_json::to_value(&entry.action).unwrap_or_default();
+        let error = entry.error.map(|e| format!("  {e}")).unwrap_or_default();
+        println!(
+            "{}  {:9}  {} {}{}",
+            safe_line(&entry.id),
+            state.as_str().unwrap_or("unknown"),
+            kind(&entry.action),
+            safe_line(&args["args"].to_string()),
+            safe_line(&error),
+        );
+    }
+    Ok(())
+}

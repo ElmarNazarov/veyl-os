@@ -1,0 +1,315 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import qs.components
+import qs.services
+
+// Messages, what the agent did, requests, and the field to write in.
+FocusScope {
+    id: root
+
+    readonly property string chatId: Ui.chatId
+    readonly property var chat: Veyld.chat(chatId)
+    readonly property var project: Veyld.project(chatId === "" ? Ui.chatProject : chat?.project_id)
+    readonly property var run: Veyld.run(chatId)
+    readonly property bool busy: run !== null && !Veyld.isFinal(run.state)
+    property bool sending: false
+    property var error: null
+    property string draftKey: Veyld.newKey()
+
+    // Newest first: the list grows upwards from the field.
+    readonly property var items: {
+        const messages = Veyld.messages[chatId] ?? [];
+        const runIds = {};
+        for (const m of messages)
+            if (m.run_id)
+                runIds[m.run_id] = true;
+        if (run)
+            runIds[run.id] = true;
+        const out = messages.map(m => ({ key: "m" + m.id, kind: m.role === "system" ? "note" : m.role, data: m, at: m.created_at, order: m.seq }));
+        for (const e of Veyld.journal)
+            if (e.run_id && runIds[e.run_id] && !["app.search", "app.list"].includes(e.action.type))
+                out.push({ key: "j" + e.id, kind: "change", data: e, at: e.created_at, order: 1e9 });
+        out.sort((a, b) => a.at - b.at || a.order - b.order);
+        if (busy)
+            (Veyld.tools[chatId] ?? []).slice(-4).forEach((t, i) => out.push({ key: "t" + i + t.name + t.state, kind: "tool", data: t }));
+        const live = Veyld.live[chatId] ?? "";
+        if (live !== "")
+            out.push({ key: "live", kind: "live", data: null });
+        for (const a of Veyld.approvals)
+            if (a.chat_id === chatId)
+                out.push({ key: "a" + a.id, kind: "approval", data: a });
+        if (busy && live === "" && run.state !== "waiting_approval")
+            out.push({ key: "wait", kind: "wait", data: null });
+        if (run && ["failed", "interrupted", "cancelled"].includes(run.state))
+            out.push({ key: "end" + run.id, kind: "end", data: run });
+        return out.reverse();
+    }
+
+    onChatIdChanged: {
+        error = null;
+        editor.text = "";
+        draftKey = Veyld.newKey();
+        load();
+        editor.forceActiveFocus();
+    }
+    Component.onCompleted: load()
+    Connections {
+        target: Veyld
+        function onLoadedChanged(): void {
+            root.load();
+        }
+    }
+    function load(): void {
+        if (chatId !== "" && Veyld.ready)
+            Veyld.loadHistory(chatId, false);
+    }
+
+    function send(): void {
+        const prompt = editor.text.trim();
+        if (prompt === "" || root.sending || root.busy || !Veyld.agentUsable)
+            return;
+        root.sending = true;
+        root.error = null;
+        Veyld.ask(root.chatId, Ui.chatProject, prompt, root.draftKey, (id, error) => {
+            root.sending = false;
+            if (error) {
+                root.error = error;
+                return;
+            }
+            root.draftKey = Veyld.newKey();
+            editor.text = "";
+            if (Ui.chatId !== id)
+                Ui.chatId = id;
+        });
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 24
+            Layout.rightMargin: 96
+            Layout.topMargin: 14
+            Layout.bottomMargin: 10
+            spacing: 2
+            VText {
+                Layout.fillWidth: true
+                text: root.chat?.title ?? I18n.t("chat.new")
+                font.pixelSize: 18
+                font.weight: Font.DemiBold
+                font.letterSpacing: -0.4
+            }
+            VText {
+                Layout.fillWidth: true
+                secondary: true
+                font.pixelSize: 12
+                text: [root.project?.name ?? I18n.t("chat.assistant"), root.run ? I18n.t("run." + root.run.state) : ""].filter(s => s).join(" · ")
+            }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: Tokens.outline
+        }
+
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            ListView {
+                id: list
+                anchors.fill: parent
+                clip: true
+                verticalLayoutDirection: ListView.BottomToTop
+                boundsBehavior: Flickable.StopAtBounds
+                spacing: 16
+                topMargin: 18
+                bottomMargin: 14
+                cacheBuffer: 600
+                onAtYBeginningChanged: if (atYBeginning && root.chatId !== "" && Veyld.complete[root.chatId] === false) Veyld.loadHistory(root.chatId, true)
+                model: ScriptModel {
+                    values: root.items
+                    objectProp: "key"
+                }
+                delegate: Item {
+                    id: slot
+                    required property var modelData
+                    width: list.width
+                    height: loader.height
+                    Loader {
+                        id: loader
+                        readonly property real room: Math.min(760, slot.width - 48)
+                        x: (slot.width - room) / 2
+                        width: room
+                        sourceComponent: slot.modelData.kind === "approval" ? approvalPart : slot.modelData.kind === "user" || slot.modelData.kind === "assistant" || slot.modelData.kind === "live" ? messagePart : linePart
+                    }
+                    Component {
+                        id: messagePart
+                        ChatBubble {
+                            mine: slot.modelData.kind === "user"
+                            text: slot.modelData.kind === "live" ? Veyld.live[root.chatId] ?? "" : slot.modelData.data.text
+                        }
+                    }
+                    Component {
+                        id: linePart
+                        ChatLine {
+                            kind: slot.modelData.kind
+                            entry: slot.modelData.kind === "change" ? Veyld.journal.find(e => e.id === slot.modelData.data.id) ?? slot.modelData.data : slot.modelData.data
+                        }
+                    }
+                    Component {
+                        id: approvalPart
+                        Rectangle {
+                            implicitHeight: card.implicitHeight + 28
+                            radius: 16
+                            color: Tokens.warningFill
+                            border.width: 1
+                            border.color: Tokens.alpha(Tokens.warning, 0.24)
+                            ApprovalCard {
+                                id: card
+                                x: 14
+                                y: 14
+                                width: parent.width - 28
+                                approval: slot.modelData.data
+                            }
+                        }
+                    }
+                }
+            }
+
+            ColumnLayout {
+                anchors.centerIn: parent
+                width: Math.min(420, parent.width - 48)
+                visible: root.items.length === 0
+                spacing: 14
+                SignIn {
+                    id: signIn
+                    Layout.fillWidth: true
+                }
+                VText {
+                    Layout.fillWidth: true
+                    visible: Veyld.agentUsable && root.chatId === ""
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    text: root.project ? I18n.t("chat.empty_project", { name: root.project.name }) : I18n.t("chat.empty")
+                    font.pixelSize: 19
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: -0.4
+                }
+                VText {
+                    Layout.fillWidth: true
+                    visible: Veyld.agentUsable && root.chatId === ""
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    secondary: true
+                    lineHeight: 1.3
+                    text: I18n.t(root.project ? "chat.scope_project" : "chat.scope")
+                }
+            }
+        }
+
+        SignIn {
+            Layout.fillWidth: true
+            Layout.leftMargin: 24
+            Layout.rightMargin: 24
+            Layout.bottomMargin: 6
+            visible: reason !== "" && root.items.length > 0
+        }
+        VText {
+            Layout.fillWidth: true
+            Layout.leftMargin: 26
+            Layout.rightMargin: 26
+            Layout.bottomMargin: 6
+            visible: root.error !== null
+            wrapMode: Text.Wrap
+            color: Tokens.danger
+            text: I18n.error(root.error)
+        }
+
+        Rectangle {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: Math.min(784, root.width - 32)
+            Layout.bottomMargin: 16
+            implicitHeight: Math.min(150, Math.max(50, editor.implicitHeight + 24))
+            radius: 18
+            color: Tokens.well
+            border.width: 1
+            border.color: editor.activeFocus ? Tokens.alpha(Tokens.accent, 0.5) : Tokens.outlineStrong
+
+            Flickable {
+                id: scroll
+                anchors.fill: parent
+                anchors.margins: 12
+                anchors.leftMargin: 17
+                anchors.rightMargin: 54
+                contentHeight: editor.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                TextEdit {
+                    id: editor
+                    width: scroll.width
+                    height: Math.max(implicitHeight, scroll.height)
+                    focus: true
+                    activeFocusOnTab: true
+                    readOnly: root.sending
+                    verticalAlignment: TextEdit.AlignVCenter
+                    wrapMode: TextEdit.Wrap
+                    textFormat: TextEdit.PlainText
+                    color: Tokens.text
+                    selectionColor: Tokens.accent
+                    selectedTextColor: Tokens.inkOnAccent
+                    font.family: Tokens.font
+                    font.pixelSize: 14
+                    Accessible.role: Accessible.EditableText
+                    Accessible.name: I18n.t("chat.placeholder")
+                    onCursorRectangleChanged: {
+                        if (cursorRectangle.y < scroll.contentY)
+                            scroll.contentY = cursorRectangle.y;
+                        else if (cursorRectangle.y + cursorRectangle.height > scroll.contentY + scroll.height)
+                            scroll.contentY = cursorRectangle.y + cursorRectangle.height - scroll.height;
+                    }
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Tab) {
+                            sendButton.forceActiveFocus();
+                        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
+                            if (!event.isAutoRepeat)
+                                root.send();
+                        } else {
+                            return;
+                        }
+                        event.accepted = true;
+                    }
+                }
+                VText {
+                    anchors.fill: editor
+                    visible: editor.text === ""
+                    text: I18n.t("chat.placeholder")
+                    color: Tokens.textTertiary
+                    font.pixelSize: 14
+                }
+            }
+            IconButton {
+                id: sendButton
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 8
+                implicitWidth: 34
+                implicitHeight: 34
+                radius: 12
+                icon: root.busy ? "stop" : "arrow-up"
+                iconSize: 17
+                iconColor: root.busy ? Tokens.text : Tokens.inkOnAccent
+                fill: root.busy ? Tokens.selected : Tokens.accent
+                hoverFill: Qt.rgba(1, 1, 1, 0.2)
+                label: I18n.t(root.busy ? "chat.stop" : "chat.send")
+                enabled: root.busy ? root.run.state !== "cancelling" : editor.text.trim() !== "" && !root.sending && Veyld.agentUsable
+                onClicked: root.busy ? Veyld.request("runs.cancel", { run_id: root.run.id }, (r, e) => root.error = e) : root.send()
+            }
+        }
+    }
+}
