@@ -8,6 +8,7 @@ pub mod flatpak;
 mod paths;
 mod runner;
 pub mod settings;
+pub mod windows;
 
 pub use error::{ActionError, Result};
 pub use paths::Paths;

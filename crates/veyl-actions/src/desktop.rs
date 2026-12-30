@@ -1,9 +1,9 @@
 //! Finds and starts installed programs through their desktop entries.
 
-use crate::{ActionError, CommandRunner, CommandSpec, Paths, Result};
+use crate::{ActionError, CommandRunner, CommandSpec, Paths, Result, windows};
 use std::{
     collections::{HashMap, HashSet},
-    fs,
+    fs, io,
     path::Path,
 };
 use veyl_proto::{AppEntry, AppKind, ErrorCode};
@@ -44,6 +44,9 @@ pub async fn launch(runner: &dyn CommandRunner, paths: &Paths, app_id: &str) -> 
     check_id(app_id)?;
     let app = find(paths, app_id)
         .ok_or_else(|| ActionError::not_found(format!("{app_id} is not installed")))?;
+    if app.entry.kind == AppKind::Windows {
+        return windows::launch(runner, paths, app_id).await;
+    }
     if app.terminal {
         return Err(ActionError::new(
             ErrorCode::Unsupported,
@@ -89,7 +92,7 @@ fn scan(paths: &Paths) -> Vec<DesktopApp> {
     apps
 }
 
-fn read_entry(path: &Path, id: &str, kind: AppKind) -> Option<DesktopApp> {
+fn read_entry(path: &Path, id: &str, mut kind: AppKind) -> Option<DesktopApp> {
     let text = fs::read_to_string(path).ok()?;
     let keys: HashMap<&str, &str> = text
         .lines()
@@ -107,6 +110,9 @@ fn read_entry(path: &Path, id: &str, kind: AppKind) -> Option<DesktopApp> {
         || keys.contains_key("OnlyShowIn")
     {
         return None;
+    }
+    if keys.contains_key(windows::DESKTOP_KEY) && windows::program_id(id).is_some() {
+        kind = AppKind::Windows;
     }
     let text = |key| keys.get(key).map(|value| unescape(value));
     Some(DesktopApp {
@@ -171,6 +177,14 @@ fn split_exec(exec: &str) -> Option<Vec<String>> {
     }
     args.extend(current);
     (!quoted && !args.is_empty()).then_some(args)
+}
+
+/// Writes a file in one step, so readers never see half of it.
+pub(crate) fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".new");
+    fs::write(&temporary, text)?;
+    fs::rename(&temporary, path)
 }
 
 #[cfg(test)]
