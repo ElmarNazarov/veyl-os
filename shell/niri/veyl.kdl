@@ -61,10 +61,14 @@ layer-rule {
     place-within-backdrop true
 }
 
-// Chat and settings are ordinary windows that open floating.
+// Every window opens floating, and a click brings it to the front. niri always
+// draws floating windows above tiled ones, so a mix would leave some stuck below.
+window-rule {
+    open-floating true
+}
+
 window-rule {
     match app-id="^org\\.quickshell$"
-    open-floating true
     geometry-corner-radius 26
     clip-to-geometry true
     draw-border-with-background false
