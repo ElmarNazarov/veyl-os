@@ -82,13 +82,17 @@ veylctl mcp ----/     |---> store (SQLite)
 
 - An approval belongs to one run and to the hash of the exact arguments. Changed
   arguments, a different run or an expired approval (15 minutes) are refused.
-- Only a shell client may answer an approval, never the agent's connection. The
-  agent's connection is identified by a per-run token created by veyld.
+- Only the user's side may answer an approval. The agent sandbox sees a second
+  socket, `agent.sock`, which accepts nothing but action requests carrying a
+  per-run token. `veyld.sock` is never visible inside the sandbox.
+- Veyl does not use Claude Code's `--permission-prompt-tool`: its response format is
+  not documented. A Veyl tool call simply waits in veyld until the user decides.
 - Every executed action has a journal row with arguments, result and undo data.
 
 ## Agent runs
 
 - **Assistant chat** (no project): only Veyl actions, no shell and no file tools.
+  It runs in the same sandbox, without any project folder.
 - **Project chat**: file and shell tools, inside a bubblewrap sandbox. The project
   folder is writable, the system is read-only, the rest of the home folder is not
   visible except the agent's own credentials folder.
