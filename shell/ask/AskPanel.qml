@@ -33,6 +33,7 @@ Popover {
         { id: "bluetooth", icon: "bluetooth", page: "bluetooth" },
         { id: "keyboard", icon: "keyboard", page: "keyboard" },
         { id: "power", icon: "power", page: "power" },
+        { id: "performance", icon: "gauge", page: "performance" },
         { id: "agent", icon: "agent", page: "agent" },
         { id: "programs", icon: "package", page: "programs" },
         { id: "history", icon: "clock", page: "history" },

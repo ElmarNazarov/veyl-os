@@ -8,8 +8,12 @@ Singleton {
     id: root
 
     readonly property bool dark: Veyld.setting("theme", "dark") !== "light"
-    readonly property string glass: Veyld.setting("glass", "balanced")
+    // The user's choice always wins; "auto" means what fits the hardware.
+    readonly property string glassChoice: Veyld.setting("glass", "auto")
+    readonly property string glass: glassChoice === "auto" ? Hardware.effects : glassChoice
     readonly property bool solid: glass === "solid"
+    // Glass without blur behind it: cheaper to draw, and less of the wallpaper shows.
+    readonly property bool flat: glass === "reduced"
     readonly property bool reducedMotion: Veyld.setting("reduced_motion", false) === true
 
     readonly property color text: dark ? "#EDF5FA" : "#172D3B"
@@ -37,7 +41,7 @@ Singleton {
         if (solid)
             return surfaceSolid;
         const base = Qt.color(dark ? "#10253A" : "#E4EFF6");
-        const floor = (dark ? 0.60 : 0.64) - (glass === "rich" ? 0.08 : 0);
+        const floor = flat ? 0.88 : (dark ? 0.60 : 0.64) - (glass === "rich" ? 0.08 : 0);
         let alpha = floor;
         for (const c of wallpaperColors.colors) {
             for (let a = floor; a <= 1; a += 0.02) {

@@ -70,6 +70,8 @@ Column {
         id: night
         title: I18n.t("night.title")
         note: NightLight.failed ? "" : I18n.t("night.note")
+        changed: NightLight.mode !== "off"
+        onReset: Veyld.setSetting("night_light", "off", night.result)
         error: NightLight.failed ? ({ code: "NO_GAMMA" }) : null
         Segmented {
             width: 330
@@ -84,6 +86,11 @@ Column {
         visible: NightLight.mode === "schedule"
         height: visible ? implicitHeight : 0
         title: I18n.t("night.hours")
+        changed: NightLight.from !== "21:00" || NightLight.to !== "07:00"
+        onReset: {
+            Veyld.setSetting("night_light_from", "21:00", hours.result);
+            Veyld.setSetting("night_light_to", "07:00", hours.result);
+        }
         Time {
             key: "night_light_from"
             now: NightLight.from
@@ -105,9 +112,13 @@ Column {
         height: visible ? implicitHeight : 0
         last: true
         title: I18n.t("night.warmth")
+        changed: NightLight.kelvin !== 4000
+        onReset: Veyld.setSetting("night_light_kelvin", 4000, warmth.result)
         VSlider {
             id: slider
             property real chosen: (6000 - NightLight.kelvin) / 3500
+            readonly property int saved: NightLight.kelvin
+            onSavedChanged: chosen = (6000 - saved) / 3500
             width: 220
             label: warmth.title
             value: chosen

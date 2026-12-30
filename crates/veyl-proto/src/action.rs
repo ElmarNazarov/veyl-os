@@ -97,7 +97,11 @@ pub enum Theme {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Glass {
+    /// The shell picks by hardware and says what it picked.
+    Auto,
     Solid,
+    /// Without blur.
+    Reduced,
     Balanced,
     Rich,
 }

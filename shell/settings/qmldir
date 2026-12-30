@@ -7,6 +7,7 @@ DisplaysPage 1.0 DisplaysPage.qml
 HistoryPage 1.0 HistoryPage.qml
 KeyboardPage 1.0 KeyboardPage.qml
 NetworkPage 1.0 NetworkPage.qml
+PerformancePage 1.0 PerformancePage.qml
 PickRow 1.0 PickRow.qml
 PowerPage 1.0 PowerPage.qml
 ProgramsPage 1.0 ProgramsPage.qml

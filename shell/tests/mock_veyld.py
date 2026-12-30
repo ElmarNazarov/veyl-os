@@ -43,7 +43,7 @@ class State:
         self.keys = {}
         self.agent = dict(installed=True, version="2.1.90", signed_in=options.state != "signed-out")
         self.settings = dict(
-            theme="dark", accent=None, glass="balanced", wallpaper="default", dock_labels="active",
+            theme="dark", accent=None, glass=None, wallpaper="default", dock_labels="active",
             dock_autohide=False, do_not_disturb=False, reduced_motion=False, language="ru",
             dock_pinned=[a["id"] for a in APPS[:6]],
         )

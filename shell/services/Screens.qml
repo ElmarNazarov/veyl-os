@@ -4,8 +4,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Size and resolution of the screens and the keyboard layouts. Chosen values live in
-// the settings of the daemon; niri reads them from ~/.config/veyl/niri.kdl.
+// Size and resolution of the screens, keyboard layouts and the effects niri draws. Chosen
+// values live in the settings of the daemon; niri reads them from ~/.config/veyl/niri.kdl.
 Singleton {
     id: root
 
@@ -117,6 +117,13 @@ Singleton {
             lines.push('output "' + d.name + '" {', d.mode ? '    mode "' + d.mode + '"' : "", "    scale " + d.scale / 100, "}");
         const keys = { alt_shift: "grp:alt_shift_toggle", ctrl_shift: "grp:ctrl_shift_toggle", caps: "grp:caps_toggle" };
         lines.push("input {", "    keyboard {", "        xkb {", '            layout "' + root.layouts.join(",") + '"', '            options "' + (keys[root.layoutSwitch] ?? keys.alt_shift) + '"', "        }", "    }", "}");
+        if (Tokens.solid || Tokens.flat) {
+            const shadow = Tokens.solid ? "    shadow { off; }" : "";
+            lines.push('layer-rule {', '    match namespace="^veyl-(bar|dock|panel)$"', "    background-effect { blur false; }", shadow, "}");
+            lines.push('window-rule {', '    match app-id="^org\\\\.quickshell$"', "    background-effect { blur false; }", shadow, "}");
+        }
+        if (Tokens.reducedMotion)
+            lines.push("animations { off; }");
         return lines.filter(l => l).join("\n") + "\n";
     }
     onConfigChanged: write.restart()

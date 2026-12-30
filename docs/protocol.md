@@ -67,7 +67,7 @@ while the user decides. A refusal or expiry gives `DENIED`. Any other method giv
 
 ## Settings keys
 
-`theme` (`dark`, `light`), `accent` (`#RRGGBB`), `glass` (`solid`, `balanced`, `rich`),
+`theme` (`dark`, `light`), `accent` (`#RRGGBB`), `glass` (`auto`, `solid`, `reduced`, `balanced`, `rich`),
 `wallpaper` (path or `default`), `dock_labels` (`never`, `active`, `always`),
 `dock_autohide`, `do_not_disturb`, `reduced_motion` (booleans), `language` (`ru`, `en`),
 `dock_pinned` (list of program identifiers),
