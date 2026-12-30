@@ -267,6 +267,10 @@
   "value.wallpaper.default": "стандартные",
   "wallpaper.default": "Стандартные обои",
   "window.close": "Закрыть",
+  "window.left": "Прижать влево",
   "window.maximize": "Развернуть",
-  "window.restore": "Вернуть размер"
+  "window.minimize": "Свернуть",
+  "window.minimized": "свёрнуто",
+  "window.restore": "Вернуть размер",
+  "window.right": "Прижать вправо"
 }

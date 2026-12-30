@@ -66,6 +66,9 @@ Singleton {
     readonly property int edge: 16
     readonly property int dockHeight: 65
     readonly property int dockBottom: 15
+    // What the bar and the dock keep free of windows.
+    readonly property int reservedTop: barTop + barHeight + 8
+    readonly property int reservedBottom: Veyld.setting("dock_autohide", false) === true ? 0 : dockHeight + dockBottom + 8
     readonly property int panelRadius: 22
     readonly property int windowRadius: 26
 

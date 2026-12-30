@@ -39,7 +39,7 @@ Scope {
         screen: root.modelData
         color: "transparent"
         implicitHeight: 1
-        exclusiveZone: Tokens.barTop + Tokens.barHeight + 8
+        exclusiveZone: Tokens.reservedTop
         WlrLayershell.layer: WlrLayer.Top
         WlrLayershell.namespace: "veyl-reserve"
         mask: Region {}
@@ -76,6 +76,7 @@ Scope {
                     id: desk
                     required property int modelData
                     readonly property var workspace: Niri.workspaces.find(w => w.id === modelData) ?? null
+                    readonly property int number: Niri.on(root.output).findIndex(w => w.id === modelData) + 1
                     readonly property bool current: workspace?.is_active ?? false
                     readonly property bool used: Niri.windows.some(w => w.workspace_id === modelData)
                     implicitWidth: 32
@@ -83,12 +84,12 @@ Scope {
                     radius: 13
                     fill: current ? Tokens.selected : "transparent"
                     stroke: current ? Tokens.outlineStrong : "transparent"
-                    label: I18n.t("bar.desktop", { n: workspace?.idx ?? "" })
+                    label: I18n.t("bar.desktop", { n: number })
                     tip: workspace?.name ?? ""
                     onClicked: Niri.focusWorkspace(modelData)
                     VText {
                         anchors.centerIn: parent
-                        text: desk.workspace?.idx ?? ""
+                        text: desk.number
                         color: desk.current || desk.used ? Tokens.text : Tokens.textTertiary
                         font.weight: desk.current ? Font.Bold : Font.Medium
                     }

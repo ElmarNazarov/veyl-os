@@ -209,6 +209,54 @@ ShellRoot {
             Ui.barFocused = true;
         }
     }
+    // Acts on the focused window. niri has no such actions of its own.
+    IpcHandler {
+        target: "window"
+        function minimize(): void {
+            if (Niri.focusedWindow)
+                Niri.minimize(Niri.focusedWindow.id);
+        }
+        function up(): void {
+            if (Niri.focusedWindow)
+                Niri.place(Niri.focusedWindow.id, "max");
+        }
+        function down(): void {
+            const w = Niri.focusedWindow;
+            if (w && Niri.placement(w) !== "")
+                Niri.restoreSize(w.id);
+            else if (w)
+                Niri.minimize(w.id);
+        }
+        function left(): void {
+            if (Niri.focusedWindow)
+                Niri.place(Niri.focusedWindow.id, "left");
+        }
+        function right(): void {
+            if (Niri.focusedWindow)
+                Niri.place(Niri.focusedWindow.id, "right");
+        }
+    }
+    IpcHandler {
+        target: "desktop"
+        function bare(): void {
+            Niri.toggleDesktop();
+        }
+        function go(n: int): void {
+            const to = Niri.desktop(n);
+            if (to)
+                Niri.focusWorkspace(to.id);
+        }
+        function next(): void {
+            Niri.stepDesktop(1);
+        }
+        function previous(): void {
+            Niri.stepDesktop(-1);
+        }
+        function send(n: int): void {
+            if (Niri.focusedWindow)
+                Niri.moveToDesktop(Niri.focusedWindow.id, Niri.desktop(n));
+        }
+    }
     IpcHandler {
         target: "lock"
         function lock(): void {

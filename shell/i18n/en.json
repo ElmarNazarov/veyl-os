@@ -262,6 +262,10 @@
   "value.wallpaper.default": "default",
   "wallpaper.default": "Default wallpaper",
   "window.close": "Close",
+  "window.left": "Snap left",
   "window.maximize": "Maximize",
-  "window.restore": "Restore size"
+  "window.minimize": "Minimize",
+  "window.minimized": "minimized",
+  "window.restore": "Restore size",
+  "window.right": "Snap right"
 }
