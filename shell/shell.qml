@@ -17,6 +17,7 @@ import qs.lock
 import qs.notifications
 import qs.services
 import qs.settings
+import qs.systems
 
 ShellRoot {
     id: root
@@ -149,6 +150,10 @@ ShellRoot {
         active: Ui.settingsOpen
         SettingsWindow {}
     }
+    LazyLoader {
+        active: Ui.systemsOpen
+        SystemsWindow {}
+    }
 
     Lock {}
 
@@ -178,6 +183,12 @@ ShellRoot {
         }
         function page(name: string): void {
             Ui.openSettings(name);
+        }
+    }
+    IpcHandler {
+        target: "systems"
+        function open(): void {
+            Ui.openSystems();
         }
     }
     IpcHandler {

@@ -35,6 +35,9 @@ Singleton {
     readonly property var workingRuns: activeRuns.filter(r => r.state !== "waiting_approval")
     readonly property int requestCount: approvals.length + proposals.filter(p => p.state !== "done").length
 
+    // Events that another service of the shell handles.
+    signal otherEvent(type: string, payload: var)
+
     property int lastId: 0
     property var pending: ({})
     property var deltaBuffer: ({})
@@ -280,6 +283,8 @@ Singleton {
         case "agent.changed":
             root.agent = p;
             break;
+        default:
+            root.otherEvent(type, p);
         }
     }
 

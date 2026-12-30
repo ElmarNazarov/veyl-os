@@ -8,3 +8,4 @@ singleton Sys 1.0 Sys.qml
 singleton Tokens 1.0 Tokens.qml
 singleton Ui 1.0 Ui.qml
 singleton Veyld 1.0 Veyld.qml
+singleton Vms 1.0 Vms.qml
