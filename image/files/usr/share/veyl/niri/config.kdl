@@ -127,5 +127,6 @@ binds {
     Mod+Shift+E { quit; }
 }
 
-// Key bindings that call the shell (Super+Space, lock, settings).
+// What the shell needs: blur, shadows, floating windows, and its own key bindings.
+include "/usr/share/veyl/shell/niri/veyl.kdl"
 include "shell-binds.kdl"

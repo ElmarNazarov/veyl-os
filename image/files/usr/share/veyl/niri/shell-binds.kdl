@@ -1,6 +1,6 @@
-// Placeholder. The shell's own key bindings go here once its IPC names are fixed,
-// so that no key is bound to a command that does not exist. Shape of an entry:
-//
-// binds {
-//     Mod+Space repeat=false { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "<target>" "<function>"; }
-// }
+// Key bindings that call the shell.
+binds {
+    Mod+Space repeat=false hotkey-overlay-title="Search and ask" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "ask" "toggle"; }
+    Mod+C repeat=false hotkey-overlay-title="Chat" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "chat" "open"; }
+    Mod+L repeat=false hotkey-overlay-title="Lock" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "lock" "lock"; }
+}

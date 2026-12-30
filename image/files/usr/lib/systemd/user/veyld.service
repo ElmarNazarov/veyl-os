@@ -2,7 +2,6 @@
 Description=Veyl daemon
 PartOf=graphical-session.target
 After=graphical-session.target
-ConditionPathExists=/usr/bin/veyld
 StartLimitIntervalSec=60
 StartLimitBurst=5
 

@@ -3,11 +3,11 @@ Description=Veyl shell
 PartOf=graphical-session.target
 After=graphical-session.target veyld.service
 Wants=veyld.service
-ConditionPathExists=/usr/share/veyl/shell/shell.qml
 StartLimitIntervalSec=60
 StartLimitBurst=5
 
 [Service]
+Environment=QS_ICON_THEME=Adwaita
 ExecStart=/usr/bin/qs -p /usr/share/veyl/shell
 Restart=always
 RestartSec=1
