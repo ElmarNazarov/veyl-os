@@ -1,0 +1,37 @@
+#!/bin/sh
+# Started by greetd as its own user: the graphical login screen, or the text one if
+# the graphical one does not appear or breaks. Log: journalctl -t veyl-greeter
+
+graphical() {
+    [ -d "${XDG_RUNTIME_DIR:-}" ] || return 1
+    export VEYL_GREETER_DIR="$XDG_RUNTIME_DIR/veyl-greeter"
+    rm -rf "$VEYL_GREETER_DIR"
+    mkdir -p "$VEYL_GREETER_DIR" || return 1
+
+    systemd-cat -t veyl-greeter niri --config /usr/share/veyl/niri/greeter.kdl &
+    niri=$!
+    trap 'kill "$niri"; exit 0' TERM HUP INT
+
+    # niri keeps running without a usable graphics card, with nothing on the screen.
+    left=25
+    while [ ! -e "$VEYL_GREETER_DIR/ready" ] && kill -0 "$niri" 2>/dev/null; do
+        left=$((left - 1))
+        if [ "$left" -eq 0 ]; then
+            echo "the login screen did not appear" | systemd-cat -t veyl-greeter -p err
+            kill "$niri"
+            sleep 3
+            kill -9 "$niri" 2>/dev/null
+        fi
+        sleep 1
+    done
+    wait "$niri"
+    trap - TERM HUP INT
+    [ "$(cat "$VEYL_GREETER_DIR/exit" 2>/dev/null)" = 0 ]
+}
+
+graphical && exit 0
+
+echo "starting the text login" | systemd-cat -t veyl-greeter -p warning
+[ "$(/usr/libexec/veyl/users)" = end ] && /usr/libexec/veyl/first-user-text
+# The console font has no Cyrillic. The session still gets its language from the system.
+LANG=C.UTF-8 LC_ALL=C.UTF-8 exec tuigreet --time --remember --asterisks --greeting Veyl --cmd /usr/libexec/veyl/session

@@ -26,7 +26,8 @@ RUN dnf install -y --setopt=install_weak_deps=False \
       brightnessctl playerctl mate-polkit gnome-keyring gnome-keyring-pam \
       xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs xdg-utils \
       flatpak bubblewrap git-core \
-      firefox nautilus gvfs foot \
+      firefox firefox-langpacks nautilus gvfs foot \
+      glibc-langpack-en glibc-langpack-ru \
     && dnf clean all
 
 # Only the 64-bit packages: they also run 32-bit Windows programs. wine-systemd is
@@ -72,17 +73,18 @@ RUN set -eu; \
     printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
     chmod 0755 /usr/libexec/veyl/*; \
     chmod -R u=rwX,go=rX /usr/share/veyl; \
-    command -v nmcli busctl qs veyld veylctl claude bwrap wine; \
+    command -v nmcli busctl qs veyld veylctl claude bwrap wine python3 localectl; \
     test -f /etc/pam.d/login -o -f /usr/lib/pam.d/login; \
     wants=/usr/lib/systemd/user/graphical-session.target.wants; \
     install -d "$wants"; \
     for unit in veyld veyl-shell veyl-polkit-agent veyl-flathub; do \
       ln -s "../$unit.service" "$wants/$unit.service"; \
     done; \
-    systemctl enable greetd.service bluetooth.service; \
+    systemctl enable greetd.service veyl-first-user.socket bluetooth.service; \
     systemctl disable sshd.service; \
     systemctl mask bootc-fetch-apply-updates.timer; \
     niri validate --config /usr/share/veyl/niri/config.kdl; \
+    niri validate --config /usr/share/veyl/niri/greeter.kdl; \
     rm -rf /var/cache/* /var/log/* /var/lib/dnf /var/lib/greetd /tmp/*
 
 RUN bootc container lint
