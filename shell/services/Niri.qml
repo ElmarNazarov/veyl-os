@@ -174,6 +174,23 @@ Singleton {
         put(id, t);
     }
 
+    // After a change of the screen: no window may be larger than the free space.
+    function fitWindows(): void {
+        for (const w of root.windows) {
+            const a = area(w);
+            const at = w.layout.tile_pos_in_workspace_view;
+            if (!a || !w.is_floating || !at || isMinimized(w))
+                continue;
+            const side = placement(w);
+            const [width, height] = w.layout.tile_size;
+            const y = at[1] - Tokens.reservedTop;
+            if (side === "" && (at[0] < 0 || y < 0 || at[0] + width > a.w || y + height > a.h)) {
+                const t = { w: Math.min(width, a.w - 16), h: Math.min(height, a.h) };
+                put(w.id, Object.assign(t, { x: Math.max(8, Math.min(at[0], a.w - t.w - 8)), y: Math.max(0, Math.min(y, a.h - t.h)) }));
+            }
+        }
+    }
+
     function restoreSize(id: int): void {
         const w = window(id);
         const a = w ? area(w) : null;
@@ -341,8 +358,7 @@ Singleton {
             root.layout = e.idx;
             break;
         case "ScreenshotCaptured":
-            if (e.path)
-                root.screenshotTaken(e.path);
+            root.screenshotTaken(e.path ?? "");
             break;
         }
     }
