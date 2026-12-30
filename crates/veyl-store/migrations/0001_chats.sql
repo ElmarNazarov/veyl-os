@@ -1,10 +1,13 @@
 CREATE TABLE projects (
     id         TEXT PRIMARY KEY,
     name       TEXT NOT NULL,
-    path       TEXT NOT NULL UNIQUE,
+    path       TEXT NOT NULL,
     archived   INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
 );
+
+-- An archived project does not block a new one in the same folder.
+CREATE UNIQUE INDEX one_active_project_per_path ON projects (path) WHERE archived = 0;
 
 CREATE TABLE chats (
     id            TEXT PRIMARY KEY,
