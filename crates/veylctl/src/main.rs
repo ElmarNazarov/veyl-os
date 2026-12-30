@@ -4,6 +4,7 @@ mod ask;
 mod client;
 mod commands;
 mod confirmed;
+mod login;
 mod mcp;
 mod text;
 mod tools;
@@ -31,6 +32,8 @@ struct Cli {
 enum Command {
     /// Check that Veyl and its agent are ready.
     Doctor,
+    /// Sign in to Claude Code for Veyl.
+    Login,
     /// Ask the agent and follow its work.
     Ask {
         #[arg(required = true)]
@@ -75,6 +78,7 @@ enum Command {
 async fn run(cli: Cli) -> Result<(), Failure> {
     match cli.command {
         Command::Doctor => commands::doctor(cli.json).await,
+        Command::Login => login::login().map(|never| match never {}),
         Command::Ask { text } => ask::ask(&text.join(" "), cli.json).await,
         Command::Status => commands::status(cli.json).await,
         Command::Approve { id } => commands::decide(&id, Decision::Allow, cli.json).await,

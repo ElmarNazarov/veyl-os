@@ -34,6 +34,7 @@ fn doctor_fails_with_the_sign_in_step() {
     let output = daemon(true, false).run(&["doctor"]);
     assert_eq!(code(&output), 1);
     assert!(stdout(&output).contains("not signed in"));
+    assert!(stdout(&output).contains("veylctl login"));
     let output = daemon(false, false).run(&["doctor"]);
     assert_eq!(code(&output), 1);
     assert!(stdout(&output).contains("not installed"));

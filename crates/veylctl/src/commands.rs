@@ -16,7 +16,7 @@ fn agent_line(agent: &AgentStatus) -> String {
     if !agent.installed {
         "Claude Code is not installed".into()
     } else if !agent.signed_in {
-        format!("Claude Code {version} is not signed in: run `claude` in a terminal and sign in")
+        format!("Claude Code {version} is not signed in: run `veylctl login`")
     } else {
         format!("Claude Code {version}, signed in")
     }
