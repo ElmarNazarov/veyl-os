@@ -9,6 +9,7 @@ mod error;
 mod journal;
 mod projects;
 mod runs;
+mod settings;
 
 pub use error::{Result, StoreError};
 
@@ -24,6 +25,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_runs.sql"),
     include_str!("../migrations/0003_approvals.sql"),
     include_str!("../migrations/0004_journal.sql"),
+    include_str!("../migrations/0005_settings.sql"),
 ];
 
 pub struct Store {
