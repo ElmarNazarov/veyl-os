@@ -711,6 +711,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+ "veyl-agent",
  "veyl-proto",
  "veyl-store",
 ]

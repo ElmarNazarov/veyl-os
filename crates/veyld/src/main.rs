@@ -1,13 +1,16 @@
+mod claude;
+
 use async_trait::async_trait;
+use claude::ClaudeCode;
 use std::error::Error;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use tokio::signal::unix::{SignalKind, signal};
 use veyl_proto::{
-    Action, ActionOutcome, AgentStatus, AppEntry, ErrorBody, ErrorCode, Language, Project, UndoData,
+    Action, ActionOutcome, AppEntry, ErrorBody, ErrorCode, Language, Project, UndoData,
 };
-use veyld::ports::{ActionPort, AgentHandle, AgentPort, AgentRun};
+use veyld::ports::ActionPort;
 use veyld::{Config, Prepared, notify};
 
 fn main() -> ExitCode {
@@ -42,7 +45,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
 
-    let daemon = Prepared::new(config)?.start(Arc::new(NoActions), Arc::new(NoAgent))?;
+    let daemon = Prepared::new(config)?.start(Arc::new(NoActions), Arc::new(ClaudeCode))?;
     notify::notify("READY=1");
     tokio::select! {
         _ = terminate.recv() => {}
@@ -81,19 +84,5 @@ impl ActionPort for NoActions {
 
     async fn list_apps(&self) -> Vec<AppEntry> {
         Vec::new()
-    }
-}
-
-/// Stands in until `veyl-agent` is part of the build.
-struct NoAgent;
-
-#[async_trait]
-impl AgentPort for NoAgent {
-    async fn probe(&self) -> AgentStatus {
-        AgentStatus::default()
-    }
-
-    async fn start(&self, _: AgentRun) -> Result<AgentHandle, ErrorBody> {
-        Err(missing("the agent"))
     }
 }

@@ -130,7 +130,7 @@ impl Core {
             chat_id: new.chat.id.clone(),
             run_id: new.run_id.clone(),
             delta: String::new(),
-            tool: None,
+            tools: Vec::new(),
             spoke: false,
         };
         let mut result = None;
@@ -181,8 +181,8 @@ struct Follower<'a> {
     chat_id: String,
     run_id: String,
     delta: String,
-    /// Name and summary of the tool in use.
-    tool: Option<(String, String)>,
+    /// Names and summaries of the tools in use.
+    tools: Vec<(String, String)>,
     /// The agent has said something in this run.
     spoke: bool,
 }
@@ -213,18 +213,16 @@ impl Follower<'_> {
                 self.flush().await?;
                 let summary = cut(&summary, 4096).to_owned();
                 self.tool_state(&name, &summary, "started").await?;
-                self.tool = Some((name, summary));
+                self.tools.push((name, summary));
             }
             AgentEvent::ToolFinished { name, ok } => {
                 self.flush().await?;
-                let summary = match self.tool.take() {
-                    Some((started, summary)) if started == name => summary,
-                    _ => String::new(),
-                };
+                let started = self.tools.iter().position(|(tool, _)| *tool == name);
+                let summary = started.map_or_else(String::new, |at| self.tools.remove(at).1);
                 let state = if ok { "ok" } else { "failed" };
                 self.tool_state(&name, &summary, state).await?;
             }
-            AgentEvent::Finished { ok, text } => {
+            AgentEvent::Finished { ok, text, .. } => {
                 self.retire().await?;
                 if !ok {
                     return Ok(Some(Err(Error::new(ErrorCode::AgentUnavailable, text))));
@@ -235,9 +233,9 @@ impl Follower<'_> {
                 }
                 return Ok(Some(Ok(())));
             }
-            AgentEvent::Failed { code, message } => {
+            AgentEvent::Failed { kind, message } => {
                 self.retire().await?;
-                return Ok(Some(Err(Error::new(code, message))));
+                return Ok(Some(Err(Error::new(kind, message))));
             }
         }
         Ok(None)

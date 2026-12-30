@@ -45,6 +45,7 @@ async fn a_run_goes_from_the_request_to_the_answer() {
         .say(AgentEvent::Finished {
             ok: true,
             text: "Done".into(),
+            cost_usd: None,
         })
         .await;
     let late = agent.request(&app(Action::AppInstall));

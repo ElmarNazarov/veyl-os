@@ -4,10 +4,11 @@ use async_trait::async_trait;
 use std::path::PathBuf;
 use tokio::sync::mpsc;
 use veyl_proto::{
-    Action, ActionOutcome, AgentStatus, AppEntry, ErrorBody, ErrorCode, Language, Project, UndoData,
+    Action, ActionOutcome, AgentStatus, AppEntry, ErrorBody, Language, Project, UndoData,
 };
 
 use crate::token::Token;
+pub use veyl_agent::AgentEvent;
 
 /// Carries out actions. Policy and the journal are the daemon's business.
 #[async_trait]
@@ -44,19 +45,8 @@ pub struct AgentRun {
 }
 
 pub struct AgentHandle {
-    /// Closes when the agent process is gone.
+    /// Closes when the agent process is gone. Dropping it stops the agent.
     pub events: mpsc::Receiver<AgentEvent>,
     /// Asks the agent to stop. The end is seen on `events`.
     pub cancel: Box<dyn Fn() + Send + Sync>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AgentEvent {
-    SessionId(String),
-    TextDelta(String),
-    Text(String),
-    ToolStarted { name: String, summary: String },
-    ToolFinished { name: String, ok: bool },
-    Finished { ok: bool, text: String },
-    Failed { code: ErrorCode, message: String },
 }
