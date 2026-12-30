@@ -6,6 +6,7 @@ mod approvals;
 mod chats;
 mod codec;
 mod error;
+mod journal;
 mod projects;
 mod runs;
 
@@ -22,6 +23,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_chats.sql"),
     include_str!("../migrations/0002_runs.sql"),
     include_str!("../migrations/0003_approvals.sql"),
+    include_str!("../migrations/0004_journal.sql"),
 ];
 
 pub struct Store {
