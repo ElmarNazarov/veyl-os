@@ -1,0 +1,135 @@
+# Veyl first version (M1): design
+
+Status: started at the owner's request without a separate review round.
+Items marked **[call]** were chosen by the implementer and can be changed.
+Long-term vision: `docs/vision/master-specification.md`. Where the two differ,
+this document wins for M1.
+
+## Why
+
+People who are tired of Windows, and programmers, want a computer that does what
+they ask. They type a request in plain words and an agent installs a program,
+changes how the system looks, or builds a project. Nothing it does may leave the
+computer broken.
+
+## Goals
+
+1. A bootable image that runs in a virtual machine and reaches a graphical desktop.
+2. A native shell in the Glass IV style: top bar, dock, launcher, settings, lock.
+3. One request field. Claude Code is the first agent.
+4. The agent can really: install and remove programs, change appearance and
+   settings, create a project and build it.
+5. Linux programs, Windows `.exe`/`.msi` programs and Steam all work from the desktop.
+6. Each change is recorded. Installs and appearance changes have "Undo".
+
+## Non-goals for M1
+
+Own compositor, seamless guest windows, GPU passthrough, virtual machine manager,
+Alex and Codex adapters, disk installer, Secure Boot signing, an NVIDIA image.
+All stay on the roadmap below.
+
+## Anti-goals
+
+- Fake progress, fake "connected" states, buttons that do nothing.
+- An agent that can change the system without a record.
+- Claiming that every Windows program works.
+
+## Decisions
+
+| Topic | Decision | Reason |
+|---|---|---|
+| Base | Fedora bootc 45 **[call]** | whole-image updates and rollback, SELinux |
+| Compositor | niri 26.04 from Fedora **[call]** | own compositor comes later |
+| Shell | Quickshell (Qt 6 / QML) **[call]** | matches the Qt/QML choice of the vision |
+| Services | Rust, one user daemon `veyld` | typed contracts, independent of the UI |
+| State | SQLite in WAL mode, `~/.local/share/veyl/state.db` | local first |
+| Linux programs | Flatpak from Flathub, per user | removable, no root |
+| Windows programs | Wine, one prefix per program | direct launch, removable |
+| Steam | Flatpak `com.valvesoftware.Steam` | brings Proton for games |
+| Build | Linux containers only | the product targets Linux only |
+
+The code depends on systemd, D-Bus, Wayland and Flatpak, never on the package
+manager of the base, so the base can be changed later.
+
+## Parts
+
+```
+shell (QML) ----\
+veylctl ---------> veyld --> actions --> flatpak / wine / settings / projects
+veylctl mcp ----/     |---> store (SQLite)
+      ^               \---> agent supervisor --> claude (one process per run)
+      \--------------------------------------------/
+```
+
+- **veyld** listens on `$XDG_RUNTIME_DIR/veyl/veyld.sock` (mode 0600, peer UID
+  checked). Messages are one JSON object per line.
+- **veylctl mcp** is the MCP server given to the agent. It only forwards typed
+  actions to veyld. Policy is enforced in veyld, never in the MCP server or the UI.
+- **shell** holds no state of its own. It renders snapshots and events.
+
+## Actions and policy
+
+| Action | Needs confirmation | Undo |
+|---|---|---|
+| `app.search`, `app.list`, `app.launch` (installed programs) | no | - |
+| `app.install` from Flathub | no, if the user asked in this chat | remove |
+| `app.remove` | yes | reinstall, program data is kept |
+| `windows.install` (run an `.exe`/`.msi`) | yes, always | delete the prefix |
+| `appearance.set` (theme, accent, glass level, wallpaper) | no | previous values |
+| `settings.set` (closed list of keys) | no | previous value |
+| `project.create`, `project.open` | no | archive, files are kept |
+| anything else the agent asks for | yes | - |
+
+- An approval belongs to one run and to the hash of the exact arguments. Changed
+  arguments, a different run or an expired approval (15 minutes) are refused.
+- Only a shell client may answer an approval, never the agent's connection. The
+  agent's connection is identified by a per-run token created by veyld.
+- Every executed action has a journal row with arguments, result and undo data.
+
+## Agent runs
+
+- **Assistant chat** (no project): only Veyl actions, no shell and no file tools.
+- **Project chat**: file and shell tools, inside a bubblewrap sandbox. The project
+  folder is writable, the system is read-only, the rest of the home folder is not
+  visible except the agent's own credentials folder.
+- Known limit: network access is not filtered in M1, and commands run by the agent
+  can read the agent's own credentials. The UI must not claim otherwise.
+- States: queued, starting, running, waiting_approval, cancelling, completed,
+  failed, cancelled, interrupted. After a daemon restart unfinished runs become
+  interrupted and are never replayed.
+- The user signs in to Claude through its official sign-in. Veyl never sees or
+  stores the token.
+
+## Windows programs
+
+- Opening an `.exe` or `.msi` from the file manager starts `windows.install`.
+- Each program gets its own prefix in `~/.local/share/veyl/windows/<id>/`, runs in
+  a bubblewrap sandbox without the home folder, and gets a launcher entry.
+- If the program fails to start, the user sees the reason and a plain statement
+  that it may not be supported.
+
+## Shell
+
+Tokens come from section 4.2 of the vision. Russian and English texts. Solid mode
+without transparency. All actions reachable from the keyboard. Super+Space opens
+the request field: local results first, "Ask the agent" as a separate row.
+The lock screen uses ext-session-lock and PAM and stays locked if it crashes.
+
+## Acceptance
+
+1. The image builds and boots under KVM to the login screen, then to the desktop.
+2. "Install a calculator" installs it, shows it in the dock, and Undo removes it.
+3. "Make it light" changes the theme, and Undo restores it.
+4. "Create a project with a small web page" produces files the user can open.
+5. A Windows installer opens, asks, installs and starts. Steam reaches its login.
+6. An agent call to a confirmed action without approval is refused.
+7. Killing the shell leaves programs running, and it comes back by itself.
+
+Items 2 to 4 need a signed-in Claude account and are checked with the owner.
+
+## Roadmap after M1
+
+1. M2: several agents (Codex, Alex), worktrees, project layouts, history search.
+2. M3: virtual machines, resource checks, Windows guest.
+3. M4: installer, NVIDIA image, signed updates, rollback screen, hardware tests.
+4. M5: own compositor, seamless guest windows, GPU passthrough, SDK.
