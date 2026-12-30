@@ -152,10 +152,18 @@ Scope {
                                 readonly property string labels: Veyld.setting("dock_labels", "active")
                                 label: modelData.name + (windows.length > 1 ? ", " + I18n.n("dock.windows", windows.length) : "")
                                 running: windows.length > 0
+                                several: windows.length > 1
                                 lit: windows.some(w => w.is_focused)
                                 caption: labels === "always" || (labels === "active" && lit) ? modelData.name : ""
-                                onClicked: Apps.activate(modelData.id)
-                                onSecondaryClicked: {
+                                onClicked: {
+                                    const listed = Ui.panel === "dock-menu" && Ui.menuApp?.id === modelData.id;
+                                    if (Apps.activate(modelData.id) || listed)
+                                        Ui.closeAll();
+                                    else
+                                        showMenu();
+                                }
+                                onSecondaryClicked: showMenu()
+                                function showMenu(): void {
                                     Ui.closeAll();
                                     Ui.menuApp = modelData;
                                     Ui.menuX = win.itemPosition(item).x + item.width / 2 + (root.modelData.width - win.width) / 2;
@@ -175,7 +183,12 @@ Scope {
                             label: I18n.t("chat.window") + (Veyld.activeRuns.length ? ", " + I18n.n("activity.running", Veyld.activeRuns.length) : "")
                             running: Ui.chatOpen
                             lit: Niri.focusedWindow?.title === I18n.t("chat.window") && Niri.focusedWindow?.app_id === "org.quickshell"
-                            onClicked: Ui.openChat(Ui.chatId)
+                            onClicked: {
+                                if (lit)
+                                    Niri.minimize(Niri.focusedWindow.id);
+                                else
+                                    Ui.openChat(Ui.chatId);
+                            }
                             AgentMark {
                                 anchors.centerIn: parent
                                 size: 32
@@ -193,7 +206,12 @@ Scope {
                             label: I18n.t("settings.window")
                             running: true
                             lit: Niri.focusedWindow?.title === I18n.t("settings.window") && Niri.focusedWindow?.app_id === "org.quickshell"
-                            onClicked: Ui.openSettings("")
+                            onClicked: {
+                                if (lit)
+                                    Niri.minimize(Niri.focusedWindow.id);
+                                else
+                                    Ui.openSettings("");
+                            }
                             Icon {
                                 anchors.centerIn: parent
                                 name: "sliders"

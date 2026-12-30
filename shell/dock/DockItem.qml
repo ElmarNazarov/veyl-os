@@ -9,6 +9,7 @@ Pressable {
     property string caption
     property bool running: false
     property bool lit: false
+    property bool several: false    // more than one window: a second mark
     default property alias icon: slot.data
 
     tip: caption === "" ? label : ""
@@ -43,11 +44,20 @@ Pressable {
     }
     Rectangle {
         visible: root.running
-        x: 24 - width / 2
+        x: (root.several ? 21 : 24) - width / 2
         y: root.height - 6
         width: root.lit ? 14 : 4
         height: 3
         radius: 1.5
         color: root.lit ? Tokens.accent : Tokens.textSecondary
+    }
+    Rectangle {
+        visible: root.running && root.several
+        x: root.lit ? 30 : 25
+        y: root.height - 6
+        width: 4
+        height: 3
+        radius: 1.5
+        color: Tokens.textSecondary
     }
 }
