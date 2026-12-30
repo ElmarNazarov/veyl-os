@@ -1,0 +1,4 @@
+# Room for Flatpak programs. The disk file grows only with its content.
+[[customizations.filesystem]]
+mountpoint = "/"
+minsize = "40 GiB"

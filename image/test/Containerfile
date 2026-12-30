@@ -1,0 +1,8 @@
+# Adds what only the test disk may have: a user with a known password, and SSH.
+# The SSH key itself is not in the disk: QEMU passes it at boot.
+ARG BASE
+FROM ${BASE}
+RUN useradd --create-home --groups wheel tester \
+    && echo 'tester:veyl-test' | chpasswd \
+    && systemctl enable sshd.service \
+    && printf '%s\n' 'kargs = ["console=tty0", "console=ttyS0"]' > /usr/lib/bootc/kargs.d/90-test.toml
