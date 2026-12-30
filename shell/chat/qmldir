@@ -1,0 +1,6 @@
+module qs.chat
+ChatBubble 1.0 ChatBubble.qml
+ChatLine 1.0 ChatLine.qml
+ChatNav 1.0 ChatNav.qml
+ChatWindow 1.0 ChatWindow.qml
+Conversation 1.0 Conversation.qml
