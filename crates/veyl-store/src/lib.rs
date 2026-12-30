@@ -8,10 +8,12 @@ mod codec;
 mod error;
 mod journal;
 mod projects;
+mod recover;
 mod runs;
 mod settings;
 
 pub use error::{Result, StoreError};
+pub use recover::RecoveryReport;
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::path::Path;
