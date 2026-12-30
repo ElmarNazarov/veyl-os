@@ -20,7 +20,7 @@ fi
 # niri needs a GPU with OpenGL. QEMU gives the guest one on top of any render node
 # of the host; where there is none (Docker Desktop), the vgem module provides it.
 docker run --rm --privileged -v /lib/modules:/lib/modules:ro alpine \
-  sh -c 'test -e /dev/dri/renderD128 || modprobe vgem'
+  sh -c 'test -e /dev/kvm || modprobe kvm_intel || modprobe kvm_amd; test -e /dev/dri/renderD128 || modprobe vgem'
 
 exec docker run --rm --init --device /dev/kvm --device /dev/dri -v "$root:/src" veyl-dev:45 \
   python3 -u /src/image/test/boot.py "$mode"
