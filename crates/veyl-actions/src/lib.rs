@@ -6,11 +6,13 @@ pub mod desktop;
 mod error;
 pub mod flatpak;
 mod paths;
+pub mod project;
 mod runner;
 pub mod settings;
 pub mod windows;
 
 pub use error::{ActionError, Result};
 pub use paths::Paths;
+pub use project::ProjectLookup;
 pub use runner::{CommandOutput, CommandRunner, CommandSpec, FakeRunner, SystemRunner};
 pub use settings::SettingsSink;
