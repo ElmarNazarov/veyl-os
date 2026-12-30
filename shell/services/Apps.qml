@@ -21,6 +21,12 @@ Singleton {
         return known.slice().sort((a, b) => a.name.localeCompare(b.name));
     }
 
+    /// Until the user changes the dock: files, browser and terminal. Programs
+    /// that are not installed do not show up.
+    function pinnedIds(): var {
+        return Veyld.setting("dock_pinned", ["org.gnome.Nautilus", "org.mozilla.firefox", "foot"]);
+    }
+
     function byId(id: string): var {
         return root.list.find(a => a.id === id) ?? null;
     }
@@ -79,11 +85,11 @@ Singleton {
     }
 
     function isPinned(id: string): bool {
-        return Veyld.setting("dock_pinned", []).includes(id);
+        return pinnedIds().includes(id);
     }
 
     function setPinned(id: string, pinned: bool): void {
-        const now = Veyld.setting("dock_pinned", []);
+        const now = pinnedIds();
         Veyld.setSetting("dock_pinned", pinned ? now.concat([id]) : now.filter(x => x !== id), null);
     }
 
