@@ -1,0 +1,2 @@
+# Kernel messages would draw over the login screen.
+kargs = ["quiet", "loglevel=3"]
