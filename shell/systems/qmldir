@@ -1,0 +1,6 @@
+module qs.systems
+CreateView 1.0 CreateView.qml
+Problems 1.0 Problems.qml
+ResourceRow 1.0 ResourceRow.qml
+SystemView 1.0 SystemView.qml
+SystemsWindow 1.0 SystemsWindow.qml

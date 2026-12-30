@@ -7,7 +7,7 @@ ARG NVIDIA_AKMODS=ghcr.io/ublue-os/akmods-nvidia-open:main-45
 
 FROM registry.fedoraproject.org/fedora:45 AS build
 RUN dnf install -y --setopt=install_weak_deps=False \
-      cargo rust gcc pkgconf-pkg-config sqlite-devel \
+      cargo rust gcc pkgconf-pkg-config sqlite-devel libvirt-devel \
     && dnf clean all
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
@@ -22,16 +22,17 @@ RUN --mount=type=cache,target=/root/.cargo/registry \
 FROM quay.io/fedora/fedora-bootc:45 AS programs
 
 RUN dnf install -y --setopt=install_weak_deps=False \
-      niri quickshell greetd tuigreet xwayland-satellite \
+      niri quickshell greetd tuigreet xwayland-satellite zram-generator \
       qt6-qtwayland qt6-qtsvg mesa-dri-drivers mesa-vulkan-drivers \
       rsms-inter-fonts google-noto-sans-fonts google-noto-color-emoji-fonts \
       jetbrains-mono-fonts adwaita-icon-theme \
       pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit \
       NetworkManager-wifi wpa_supplicant bluez upower power-profiles-daemon \
-      brightnessctl playerctl mate-polkit gnome-keyring gnome-keyring-pam \
+      brightnessctl playerctl gammastep libnotify mate-polkit gnome-keyring gnome-keyring-pam \
       xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs xdg-utils \
       flatpak bubblewrap git-core \
-      firefox nautilus gvfs foot \
+      firefox firefox-langpacks nautilus gvfs foot \
+      glibc-langpack-en glibc-langpack-ru \
     && dnf clean all
 
 # Only the 64-bit packages: they also run 32-bit Windows programs. wine-systemd is
@@ -41,6 +42,17 @@ RUN dnf install -y --setopt=install_weak_deps=False \
       wine-core.x86_64 wine-common wine-pulseaudio.x86_64 \
       wine-mono mingw32-wine-gecko mingw64-wine-gecko \
     && ! rpm -q wine-systemd wine-desktop \
+    && dnf clean all
+
+# Virtual machines. They run in libvirt's session mode, as the user, so none of its
+# system services is started. swtpm and the firmware with Secure Boot are for
+# Windows 11; the network goes through passt.
+RUN dnf install -y --setopt=install_weak_deps=False \
+      libvirt-daemon-driver-qemu qemu-kvm qemu-img edk2-ovmf \
+      swtpm swtpm-tools passt passt-selinux virt-viewer \
+    && for unit in $(systemctl list-unit-files --no-legend --state=enabled 'virt*' | cut -d' ' -f1); do \
+         systemctl disable "$unit"; \
+       done \
     && dnf clean all
 
 # Claude Code from its official signed repository. The repository file is removed
@@ -64,6 +76,22 @@ RUN set -eu; \
     rm /etc/yum.repos.d/claude-code.repo; \
     dnf clean all; \
     claude --version
+
+# Codex from its official release. The sum is the one in codex-package_SHA256SUMS of
+# that release; change both together, and check the sandbox settings in
+# crates/veyl-agent/src/codex.rs with the new version. Voice is not used.
+ARG CODEX_VERSION=0.180.0
+ARG CODEX_SHA256=2cb8bcc392ab7d5a18e767bbd7350fbd88d499ada25d6ba7baaf33dc10b70cb2
+RUN set -eu; \
+    file="$(mktemp)"; \
+    curl -fsSL --proto '=https' --proto-redir '=https' -o "$file" \
+      "https://github.com/openai/codex/releases/download/rust-v$CODEX_VERSION/codex-package-x86_64-unknown-linux-musl.tar.gz"; \
+    echo "$CODEX_SHA256  $file" | sha256sum --check --strict; \
+    install -d /usr/lib/codex; \
+    tar -xzf "$file" -C /usr/lib/codex --no-same-owner --exclude='codex-resources/voice*'; \
+    rm "$file"; \
+    ln -s ../lib/codex/bin/codex /usr/bin/codex; \
+    test "$(CODEX_HOME=/nonexistent codex --version 2>/dev/null)" = "codex-cli $CODEX_VERSION"
 
 # Hardware support that the base image leaves out: Intel Wi-Fi and Bluetooth, laptop
 # sound and cameras, video decoding on Intel graphics. Only for x86 computers.
@@ -101,18 +129,20 @@ RUN set -eu; \
     printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_ID=veyl-os-$VARIANT" "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
     chmod 0755 /usr/libexec/veyl/*; \
     chmod -R u=rwX,go=rX /usr/share/veyl; \
-    command -v nmcli busctl qs veyld veylctl claude bwrap wine; \
+    command -v nmcli busctl qs veyld veylctl claude codex bwrap wine \
+      virtqemud qemu-system-x86_64 qemu-img swtpm swtpm_setup passt virt-viewer python3 localectl; \
     test -f /etc/pam.d/login -o -f /usr/lib/pam.d/login; \
     wants=/usr/lib/systemd/user/graphical-session.target.wants; \
     install -d "$wants"; \
     for unit in veyld veyl-shell veyl-polkit-agent veyl-flathub; do \
       ln -s "../$unit.service" "$wants/$unit.service"; \
     done; \
-    systemctl enable greetd.service bluetooth.service; \
+    systemctl enable greetd.service veyl-first-user.socket bluetooth.service; \
     if [ "$VARIANT" = nvidia ]; then systemctl enable veyl-nvidia.service; fi; \
     systemctl disable sshd.service; \
     systemctl mask bootc-fetch-apply-updates.timer; \
     niri validate --config /usr/share/veyl/niri/config.kdl; \
+    niri validate --config /usr/share/veyl/niri/greeter.kdl; \
     rm -rf /var/cache/* /var/log/* /var/lib/dnf /var/lib/greetd /tmp/*
 
 RUN bootc container lint

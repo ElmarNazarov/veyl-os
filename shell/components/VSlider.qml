@@ -7,6 +7,7 @@ Item {
 
     property real value: 0
     property string label
+    property real stepSize: 0.05
 
     signal moved(value: real)
 
@@ -17,17 +18,17 @@ Item {
     Accessible.role: Accessible.Slider
     Accessible.name: label
     Accessible.focusable: true
-    Accessible.onIncreaseAction: step(0.05)
-    Accessible.onDecreaseAction: step(-0.05)
+    Accessible.onIncreaseAction: step(root.stepSize)
+    Accessible.onDecreaseAction: step(-root.stepSize)
 
     function step(by: real): void {
         root.moved(Math.max(0, Math.min(1, root.value + by)));
     }
 
-    Keys.onLeftPressed: step(-0.05)
-    Keys.onRightPressed: step(0.05)
-    Keys.onDownPressed: step(-0.05)
-    Keys.onUpPressed: step(0.05)
+    Keys.onLeftPressed: step(-root.stepSize)
+    Keys.onRightPressed: step(root.stepSize)
+    Keys.onDownPressed: step(-root.stepSize)
+    Keys.onUpPressed: step(root.stepSize)
 
     Rectangle {
         anchors.verticalCenter: parent.verticalCenter
@@ -62,6 +63,6 @@ Item {
         }
         onPressed: mouse => set(mouse.x)
         onPositionChanged: mouse => set(mouse.x)
-        onWheel: wheel => root.step(wheel.angleDelta.y > 0 ? 0.05 : -0.05)
+        onWheel: wheel => root.step(wheel.angleDelta.y > 0 ? root.stepSize : -root.stepSize)
     }
 }

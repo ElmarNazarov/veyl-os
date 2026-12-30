@@ -18,9 +18,14 @@ Singleton {
     property bool chatOpen: false
     property string chatId: ""       // empty means a new conversation
     property string chatProject: ""  // project of a new conversation
+    property string chatProvider: "claude" // and its agent
+    property bool chatWorktree: false      // and whether it gets its own branch
 
     property bool settingsOpen: false
     property string settingsPage: "appearance"
+
+    property bool systemsOpen: false
+    property string systemId: ""     // empty means a new system
 
     property bool dockFocused: false
     property bool barFocused: false
@@ -58,6 +63,8 @@ Singleton {
     function openChat(id: string): void {
         closeAll();
         root.chatId = id;
+        root.chatProvider = "claude";
+        root.chatWorktree = false;
         root.chatProject = Veyld.chat(id)?.project_id ?? "";
         root.chatOpen = true;
         raise("chat");
@@ -76,9 +83,15 @@ Singleton {
         raise("settings");
     }
 
+    function openSystems(): void {
+        closeAll();
+        root.systemsOpen = true;
+        raise("systems");
+    }
+
     // An already open window comes to the front.
     function raise(which: string): void {
-        const title = I18n.t(which === "chat" ? "chat.window" : "settings.window");
+        const title = I18n.t(which + ".window");
         const w = Niri.windows.find(x => x.app_id === "org.quickshell" && x.title === title);
         if (w)
             Niri.focusWindow(w.id);

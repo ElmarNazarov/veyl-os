@@ -27,10 +27,18 @@ Popover {
     readonly property var commands: [
         { id: "appearance", icon: "droplet", page: "appearance" },
         { id: "desktop", icon: "monitor", page: "desktop" },
+        { id: "displays", icon: "sun", page: "displays" },
+        { id: "sound", icon: "volume", page: "sound" },
+        { id: "network", icon: "wifi", page: "network" },
+        { id: "bluetooth", icon: "bluetooth", page: "bluetooth" },
+        { id: "keyboard", icon: "keyboard", page: "keyboard" },
+        { id: "power", icon: "power", page: "power" },
+        { id: "performance", icon: "gauge", page: "performance" },
         { id: "agent", icon: "agent", page: "agent" },
         { id: "programs", icon: "package", page: "programs" },
         { id: "history", icon: "clock", page: "history" },
         { id: "system", icon: "info", page: "system" },
+        { id: "systems", icon: "monitor" },
         { id: "quick", icon: "sliders" },
         { id: "lock", icon: "lock" },
         { id: "new_chat", icon: "chat" }
@@ -78,6 +86,8 @@ Popover {
         case "command":
             if (item.command.page) {
                 Ui.openSettings(item.command.page);
+            } else if (item.command.id === "systems") {
+                Ui.openSystems();
             } else if (item.command.id === "quick") {
                 Ui.togglePanel("quick", "");
             } else if (item.command.id === "lock") {
@@ -102,7 +112,7 @@ Popover {
         }
         root.sending = true;
         root.error = null;
-        Veyld.ask(root.draftChat, "", root.query, root.draftKey, (chatId, error) => {
+        Veyld.ask(root.draftChat, { provider: "claude" }, root.query, root.draftKey, (chatId, error) => {
             root.sending = false;
             root.draftChat = chatId;
             if (error)

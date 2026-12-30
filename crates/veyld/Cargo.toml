@@ -11,6 +11,7 @@ veyl-proto.workspace = true
 veyl-actions = { path = "../veyl-actions" }
 veyl-agent = { path = "../veyl-agent" }
 veyl-store = { path = "../veyl-store" }
+veyl-vms = { path = "../veyl-vms" }
 async-trait.workspace = true
 rustix = { version = "1", features = ["fs", "process"] }
 serde.workspace = true

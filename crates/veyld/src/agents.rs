@@ -1,24 +1,29 @@
-//! Claude Code as the agent of the daemon.
+//! The installed agents behind the daemon.
 
 use async_trait::async_trait;
 use veyl_agent::{ChatKind, RunSpec};
-use veyl_proto::{AgentStatus, ErrorBody};
+use veyl_proto::{AgentStatus, ErrorBody, Provider};
 use veyld::ports::{AgentHandle, AgentPort, AgentRun};
 
-pub struct ClaudeCode;
+pub struct Agents;
 
 #[async_trait]
-impl AgentPort for ClaudeCode {
-    async fn probe(&self) -> AgentStatus {
-        veyl_agent::probe().await
+impl AgentPort for Agents {
+    async fn probe(&self, provider: Provider) -> AgentStatus {
+        veyl_agent::probe(provider).await
     }
 
     async fn start(&self, run: AgentRun) -> Result<AgentHandle, ErrorBody> {
         let started = veyl_agent::start(RunSpec {
             run_id: run.run_id,
-            chat_kind: run
-                .project
-                .map_or(ChatKind::Assistant, |path| ChatKind::Project { path }),
+            provider: run.provider,
+            chat_kind: match run.project {
+                Some(path) => ChatKind::Project {
+                    path,
+                    git_dir: run.git_dir,
+                },
+                None => ChatKind::Assistant,
+            },
             prompt: run.prompt,
             resume_session: run.resume_session,
             agent_socket: run.agent_socket,

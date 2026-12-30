@@ -62,6 +62,9 @@ pub struct ErrorBody {
     /// Plain English text without secrets. The shell translates by `code`.
     pub message: String,
     pub retryable: bool,
+    /// `{"reason": "...", ...}` where the code alone does not explain enough.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<Value>,
 }
 
 impl ErrorBody {
@@ -74,7 +77,13 @@ impl ErrorBody {
             code,
             message: message.into(),
             retryable,
+            details: None,
         }
+    }
+
+    pub fn with(mut self, details: Value) -> Self {
+        self.details = Some(details);
+        self
     }
 }
 

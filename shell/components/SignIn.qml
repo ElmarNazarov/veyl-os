@@ -6,21 +6,18 @@ import qs.services
 ColumnLayout {
     id: root
 
-    readonly property string reason: Veyld.unavailable ? "daemon" : !Veyld.ready ? "" : !Veyld.agent?.installed ? "missing" : !Veyld.agent.signed_in ? "signin" : ""
+    property string provider: "claude"
+    // The provider refused the sign-in that is there.
+    property bool refused: false
+    readonly property var agent: Veyld.agentOf(provider)
+    readonly property string reason: Veyld.unavailable ? "daemon" : !Veyld.ready ? "" : !agent?.installed ? "missing" : !agent.signed_in || refused ? "signin" : ""
 
     visible: reason !== ""
     spacing: 8
 
-    function check(): void {
-        Veyld.request("agent.status", {}, r => {
-            if (r)
-                Veyld.agent = r;
-        });
-    }
-
     VText {
         Layout.fillWidth: true
-        text: root.reason ? I18n.t("agent." + root.reason + ".title") : ""
+        text: root.reason ? I18n.t(root.reason === "daemon" ? "agent.daemon.title" : "provider." + root.reason, { name: Veyld.provider(root.provider).program }) : ""
         font.pixelSize: 14
         font.weight: Font.DemiBold
         wrapMode: Text.Wrap
@@ -35,7 +32,7 @@ ColumnLayout {
     VText {
         Layout.fillWidth: true
         visible: Sys.terminalFailed && root.reason === "signin"
-        text: I18n.t("agent.no_terminal")
+        text: I18n.t("agent.no_terminal", { command: "veylctl login " + root.provider })
         color: Tokens.danger
         wrapMode: Text.Wrap
     }
@@ -46,7 +43,7 @@ ColumnLayout {
         text: I18n.t("agent.signin.button")
         onClicked: {
             Ui.closeAll();
-            Sys.openTerminal(["veylctl", "login"]);
+            Sys.openTerminal(["veylctl", "login", root.provider]);
         }
     }
 
@@ -56,6 +53,6 @@ ColumnLayout {
         running: root.visible && root.reason === "signin"
         interval: 4000
         repeat: true
-        onTriggered: root.check()
+        onTriggered: Veyld.checkAgent(root.provider)
     }
 }

@@ -1,0 +1,16 @@
+[Unit]
+Description=Create the first user
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/libexec/veyl/first-user
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=60
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any

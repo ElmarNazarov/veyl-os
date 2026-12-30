@@ -21,7 +21,7 @@ Item {
 
     Shape {
         anchors.fill: parent
-        visible: !Tokens.solid
+        visible: !Tokens.solid && !Tokens.flat
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
             strokeColor: "transparent"
@@ -46,7 +46,7 @@ Item {
 
     // Light spreading inwards from the edge.
     Repeater {
-        model: Tokens.solid ? 0 : 5
+        model: Tokens.solid || Tokens.flat ? 0 : 5
         Rectangle {
             required property int index
             anchors.fill: parent

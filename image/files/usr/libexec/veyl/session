@@ -7,8 +7,14 @@ if ! ls /dev/dri/renderD* >/dev/null 2>&1; then
     exec bash --login
 fi
 
+# LANG comes from the login screen, or else from /etc/locale.conf through the profile.
 export NIRI_CONFIG=/usr/share/veyl/niri/config.kdl
 export XDG_SESSION_TYPE=wayland
 # The portal configuration of the niri package is selected by this name.
 export XDG_CURRENT_DESKTOP=niri
+# niri takes the layout from here because its configuration names none.
+case "${LANG:-}" in
+    ru*) export XKB_DEFAULT_LAYOUT=us,ru ;;
+    *) export XKB_DEFAULT_LAYOUT=us ;;
+esac
 exec /usr/bin/niri-session

@@ -5,8 +5,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
-use veyl_proto::{Action, Decision, ErrorCode, Message};
+use veyl_proto::{Action, Decision, ErrorCode, Message, Provider};
 
+use crate::chats::NewChat;
 use crate::daemon::Core;
 use crate::error::{Error, Result};
 use crate::hub::Subscription;
@@ -26,7 +27,7 @@ pub enum Reply {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Nothing {}
+pub struct Nothing {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -39,6 +40,23 @@ struct Subscribe {
 struct CreateChat {
     project_id: Option<String>,
     title: String,
+    #[serde(default)]
+    provider: Provider,
+    #[serde(default)]
+    worktree: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ArchiveChat {
+    chat_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WhichAgent {
+    #[serde(default)]
+    provider: Provider,
 }
 
 #[derive(Deserialize)]
@@ -110,7 +128,7 @@ struct AgentRequest {
     action: Action,
 }
 
-fn params<T: DeserializeOwned>(params: Value) -> Result<T> {
+pub fn params<T: DeserializeOwned>(params: Value) -> Result<T> {
     let params = if params.is_null() { json!({}) } else { params };
     serde_json::from_value(params).map_err(|e| Error::invalid(e.to_string()))
 }
@@ -157,13 +175,17 @@ pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply>
         }
         "chats.create" => {
             let new: CreateChat = params(given)?;
-            let title = title(new.title)?;
-            let created = state.call(move |s| {
-                let chat = s.store.create_chat(new.project_id.as_deref(), &title)?;
-                s.hub.emit("chat.changed", &chat);
-                Ok(chat)
+            let created = core.create_chat(NewChat {
+                project_id: new.project_id,
+                title: title(new.title)?,
+                provider: new.provider,
+                worktree: new.worktree,
             });
             json!(created.await?)
+        }
+        "chats.archive" => {
+            let ArchiveChat { chat_id } = params(given)?;
+            core.archive_chat(chat_id).await?
         }
         "chats.rename" => {
             let new: RenameChat = params(given)?;
@@ -226,8 +248,8 @@ pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply>
             json!(core.undo(entry_id).await?)
         }
         "agent.status" => {
-            params::<Nothing>(given)?;
-            json!(core.probe_agent().await?)
+            let WhichAgent { provider } = params(given)?;
+            json!(core.probe_agent(provider).await?)
         }
         "system.status" => {
             params::<Nothing>(given)?;
@@ -235,6 +257,7 @@ pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply>
                 .await
                 .map_err(|e| Error::io("cannot read the system state", e))?
         }
+        _ if method.starts_with("vms.") => core.machines.answer(method, given).await?,
         _ => return Err(Error::new(ErrorCode::Unsupported, "unknown method")),
     };
     Ok(Reply::Value(value))

@@ -16,51 +16,7 @@ Popover {
     contentWidth: 330
     property string view: ""        // "", wifi, bluetooth, sound, power
     property string confirm: ""     // power step that asks once more
-    property string askPassword: "" // network that needs one
 
-    component Line: Pressable {
-        id: line
-        property string icon
-        property string title
-        property string note
-        property color noteColor: Tokens.textSecondary
-        default property alias trailing: extra.data
-        width: root.contentWidth
-        implicitHeight: 50
-        radius: 13
-        label: title + (note ? ", " + note : "")
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            spacing: 11
-            Icon {
-                visible: line.icon !== ""
-                name: line.icon
-                size: 19
-            }
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 1
-                VText {
-                    Layout.fillWidth: true
-                    text: line.title
-                    font.weight: Font.Medium
-                }
-                VText {
-                    Layout.fillWidth: true
-                    visible: text !== ""
-                    text: line.note
-                    color: line.noteColor
-                    font.pixelSize: 12
-                }
-            }
-            Row {
-                id: extra
-                spacing: 8
-            }
-        }
-    }
     component Rule: Rectangle {
         width: root.contentWidth
         height: 1
@@ -161,7 +117,7 @@ Popover {
             VSlider {
                 Layout.fillWidth: true
                 label: I18n.t("sound.volume")
-                value: Sys.sink?.audio.volume ?? 0
+                value: Sys.sink?.audio.volume || 0
                 onMoved: value => Sys.sink.audio.volume = value
             }
             VText {
@@ -169,7 +125,7 @@ Popover {
                 horizontalAlignment: Text.AlignRight
                 secondary: true
                 font.pixelSize: 12
-                text: Math.round((Sys.sink?.audio.volume ?? 0) * 100) + "%"
+                text: Math.round((Sys.sink?.audio.volume || 0) * 100) + "%"
             }
             IconButton {
                 visible: Sys.sinks.length > 1
@@ -214,6 +170,34 @@ Popover {
             }
         }
 
+        Line {
+            visible: Veyld.ready
+            icon: "moon"
+            title: I18n.t("night.title")
+            note: NightLight.failed ? I18n.t("night.failed") : NightLight.mode === "schedule" ? I18n.t(NightLight.active ? "night.until" : "night.starts", { time: NightLight.active ? NightLight.to : NightLight.from }) : I18n.t(NightLight.active ? "on" : "off")
+            noteColor: NightLight.failed ? Tokens.warning : Tokens.textSecondary
+            onClicked: Ui.openSettings("displays")
+            Toggle {
+                label: I18n.t("night.title")
+                checked: NightLight.active && !NightLight.failed
+                onClicked: NightLight.toggle(null)
+            }
+            Icon {
+                name: "chevron-right"
+                size: 15
+                color: Tokens.textTertiary
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+        Segmented {
+            visible: Sys.powerProfiles.length > 1
+            width: parent.width
+            label: I18n.t("profile.title")
+            value: Sys.powerProfile
+            options: Sys.powerProfiles.map(p => ({ value: p, text: I18n.t("profile." + p) }))
+            onPicked: value => Sys.setPowerProfile(value)
+        }
+
         Rule {}
 
         RowLayout {
@@ -231,6 +215,17 @@ Popover {
                     const seconds = Sys.charging ? Sys.battery.timeToFull : Sys.battery.timeToEmpty;
                     const time = seconds > 0 ? Math.floor(seconds / 3600) + ":" + String(Math.floor(seconds % 3600 / 60)).padStart(2, "0") : "";
                     return Sys.batteryPercent + "%" + (time ? " · " + I18n.t(Sys.charging ? "battery.to_full" : "battery.left", { time: time }) : Sys.charging ? " · " + I18n.t("battery.charging") : "");
+                }
+            }
+            IconButton {
+                visible: Niri.available
+                icon: "camera"
+                implicitWidth: 38
+                implicitHeight: 34
+                label: I18n.t("shot.take")
+                onClicked: {
+                    Ui.closeAll();
+                    Niri.screenshot();
                 }
             }
             IconButton {
@@ -260,89 +255,17 @@ Popover {
         }
     }
 
-    // Wi-Fi networks. Looking for them costs power, so only while this is open.
     Column {
         width: root.contentWidth
         visible: root.view === "wifi"
         height: visible ? implicitHeight : 0
         spacing: 3
-        Binding {
-            target: Sys.wifi
-            property: "scannerEnabled"
-            value: root.view === "wifi"
-            when: Sys.wifi !== null
-        }
         Back {
             title: "Wi-Fi"
         }
-        VText {
-            visible: networks.count === 0
+        WifiList {
             width: parent.width
-            padding: 6
-            secondary: true
-            text: I18n.t(Networking.wifiEnabled ? "net.searching" : "off")
-        }
-        Repeater {
-            id: networks
-            model: ScriptModel {
-                values: root.view === "wifi" && Sys.wifi ? Sys.wifi.networks.values.filter(n => n.name).sort((a, b) => b.connected - a.connected || b.signalStrength - a.signalStrength).slice(0, 12) : []
-            }
-            Column {
-                id: network
-                required property var modelData
-                readonly property bool open: modelData.security === WifiSecurityType.Open || modelData.security === WifiSecurityType.Owe
-                width: root.contentWidth
-                spacing: 4
-                Line {
-                    icon: "wifi"
-                    title: network.modelData.name
-                    enabled: Sys.wifiBusy === ""
-                    note: Sys.wifiBusy === network.modelData.name || network.modelData.stateChanging ? I18n.t("net.connecting") : network.modelData.connected ? I18n.t("net.connected") : Sys.wifiError === network.modelData.name ? I18n.t("net.failed") : Math.round(network.modelData.signalStrength * 100) + "%" + (network.open ? " · " + I18n.t("net.open") : "")
-                    noteColor: Sys.wifiError === network.modelData.name ? Tokens.danger : Tokens.textSecondary
-                    onClicked: {
-                        if (network.modelData.connected)
-                            network.modelData.disconnect();
-                        else if (network.modelData.known || network.open)
-                            network.modelData.connect();
-                        else
-                            root.askPassword = root.askPassword === network.modelData.name ? "" : network.modelData.name;
-                    }
-                    IconButton {
-                        visible: network.modelData.known
-                        icon: "trash"
-                        iconSize: 15
-                        iconColor: Tokens.textSecondary
-                        label: I18n.t("net.forget")
-                        onClicked: network.modelData.forget()
-                    }
-                }
-                RowLayout {
-                    visible: root.askPassword === network.modelData.name
-                    width: parent.width
-                    spacing: 6
-                    onVisibleChanged: if (visible) password.input.forceActiveFocus()
-                    Field {
-                        id: password
-                        Layout.fillWidth: true
-                        secret: true
-                        placeholder: I18n.t("net.password")
-                        onAccepted: join.clicked()
-                    }
-                    VButton {
-                        id: join
-                        kind: "primary"
-                        text: I18n.t("net.join")
-                        enabled: password.text.length >= 8
-                        onClicked: {
-                            if (!enabled)
-                                return;
-                            Sys.joinWifi(network.modelData.name, password.text);
-                            password.text = "";
-                            root.askPassword = "";
-                        }
-                    }
-                }
-            }
+            active: root.view === "wifi"
         }
     }
 
@@ -351,43 +274,12 @@ Popover {
         visible: root.view === "bluetooth"
         height: visible ? implicitHeight : 0
         spacing: 3
-        Binding {
-            target: Sys.bluetooth
-            property: "discovering"
-            value: root.view === "bluetooth"
-            when: Sys.bluetooth?.enabled ?? false
-        }
         Back {
             title: "Bluetooth"
         }
-        VText {
-            visible: devices.count === 0
+        BluetoothList {
             width: parent.width
-            padding: 6
-            secondary: true
-            text: I18n.t(Sys.bluetooth?.enabled ? "bt.searching" : "off")
-        }
-        Repeater {
-            id: devices
-            model: ScriptModel {
-                values: root.view === "bluetooth" && Sys.bluetooth ? Sys.bluetooth.devices.values.filter(d => d.paired || d.deviceName).sort((a, b) => b.connected - a.connected || b.paired - a.paired).slice(0, 12) : []
-            }
-            Line {
-                id: device
-                required property var modelData
-                icon: "bluetooth"
-                title: modelData.name
-                note: modelData.pairing ? I18n.t("bt.pairing") : modelData.state === BluetoothDeviceState.Connecting ? I18n.t("net.connecting") : modelData.connected ? I18n.t("net.connected") + (modelData.batteryAvailable ? " · " + Math.round(modelData.battery * 100) + "%" : "") : modelData.paired ? I18n.t("bt.paired") : I18n.t("bt.new")
-                onClicked: modelData.connected ? modelData.disconnect() : modelData.paired ? modelData.connect() : modelData.pair()
-                IconButton {
-                    visible: device.modelData.paired
-                    icon: "trash"
-                    iconSize: 15
-                    iconColor: Tokens.textSecondary
-                    label: I18n.t("net.forget")
-                    onClicked: device.modelData.forget()
-                }
-            }
+            active: root.view === "bluetooth"
         }
     }
 

@@ -1,14 +1,21 @@
 use rusqlite::{OptionalExtension, Row, params};
-use veyl_proto::{Chat, Message, Role};
+use veyl_proto::{Chat, Message, Provider, Role, Worktree};
 
 use crate::codec::{from_name, name, new_id, now};
 use crate::{Result, Store, StoreError};
 
 fn chat(row: &Row) -> rusqlite::Result<Chat> {
+    let path: Option<String> = row.get("worktree_path")?;
+    let branch: Option<String> = row.get("worktree_branch")?;
     Ok(Chat {
         id: row.get("id")?,
         project_id: row.get("project_id")?,
         title: row.get("title")?,
+        provider: from_name(row, "provider")?,
+        worktree: path
+            .zip(branch)
+            .map(|(path, branch)| Worktree { path, branch }),
+        archived: row.get("archived")?,
         agent_session: row.get("agent_session")?,
         updated_at: row.get("updated_at")?,
     })
@@ -27,23 +34,39 @@ fn message(row: &Row) -> rusqlite::Result<Message> {
 }
 
 impl Store {
-    pub fn create_chat(&self, project_id: Option<&str>, title: &str) -> Result<Chat> {
+    pub fn create_chat(
+        &self,
+        project_id: Option<&str>,
+        title: &str,
+        provider: Provider,
+        worktree: Option<&Worktree>,
+    ) -> Result<Chat> {
         if let Some(project_id) = project_id {
             self.project(project_id)?;
         }
         let id = new_id();
         self.conn.execute(
-            "INSERT INTO chats (id, project_id, title, updated_at) VALUES (?1, ?2, ?3, ?4)",
-            params![id, project_id, title, now()],
+            "INSERT INTO chats (id, project_id, title, provider, worktree_path, worktree_branch,
+                                updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                id,
+                project_id,
+                title,
+                name(&provider)?,
+                worktree.map(|w| &w.path),
+                worktree.map(|w| &w.branch),
+                now()
+            ],
         )?;
         self.chat(&id)
     }
 
-    /// Most recently active first.
+    /// Most recently active first, without archived ones.
     pub fn list_chats(&self) -> Result<Vec<Chat>> {
-        let mut statement = self
-            .conn
-            .prepare("SELECT * FROM chats ORDER BY updated_at DESC, rowid DESC")?;
+        let mut statement = self.conn.prepare(
+            "SELECT * FROM chats WHERE archived = 0 ORDER BY updated_at DESC, rowid DESC",
+        )?;
         let rows = statement.query_map([], chat)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -53,6 +76,13 @@ impl Store {
             "UPDATE chats SET title = ?2, updated_at = ?3 WHERE id = ?1",
             params![chat_id, title, now()],
         )?;
+        self.chat(chat_id)
+    }
+
+    /// Hides the chat. Its messages stay.
+    pub fn archive_chat(&self, chat_id: &str) -> Result<Chat> {
+        self.conn
+            .execute("UPDATE chats SET archived = 1 WHERE id = ?1", [chat_id])?;
         self.chat(chat_id)
     }
 

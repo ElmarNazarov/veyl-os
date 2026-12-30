@@ -7,6 +7,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
       rsms-inter-fonts google-noto-sans-fonts dejavu-sans-mono-fonts \
       flatpak bubblewrap dbus-daemon grim ShellCheck git-core jq procps-ng \
       qemu-kvm qemu-img edk2-ovmf \
+      libvirt-devel libvirt-daemon-driver-qemu passt swtpm swtpm-tools \
     && dnf clean all
 
 ENV CARGO_HOME=/cache/cargo CARGO_TARGET_DIR=/cache/target

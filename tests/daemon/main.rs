@@ -197,3 +197,21 @@ async fn nothing_is_replayed_after_a_restart() {
     assert_eq!(user.err("runs.cancel", cancel).await, "CONFLICT");
     assert_eq!(world.executed().len(), 0);
 }
+
+#[tokio::test]
+async fn an_unavailable_provider_is_reported_and_not_replaced() {
+    let world = World::start().await;
+    let mut user = world.user().await;
+    let create = json!({"title": "Test", "provider": "codex"});
+    let chat = user.ok("chats.create", create).await;
+    assert_eq!(chat["provider"], "codex");
+    let start = json!({"chat_id": chat["id"], "prompt": "go", "idempotency_key": "k"});
+    assert_eq!(user.err("runs.start", start).await, "NOT_SIGNED_IN");
+    let snapshot = user.ok("state.snapshot", json!({})).await;
+    assert_eq!(snapshot["runs"], json!([]));
+
+    let archive = json!({"chat_id": chat["id"]});
+    user.ok("chats.archive", archive).await;
+    let snapshot = user.ok("state.snapshot", json!({})).await;
+    assert_eq!(snapshot["chats"], json!([]));
+}

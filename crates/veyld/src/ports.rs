@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use std::path::PathBuf;
 use tokio::sync::mpsc;
 use veyl_proto::{
-    Action, ActionOutcome, AgentStatus, AppEntry, ErrorBody, Language, Project, UndoData,
+    Action, ActionOutcome, AgentStatus, AppEntry, ErrorBody, Language, Project, Provider, UndoData,
 };
 
 use crate::token::Token;
@@ -36,7 +36,7 @@ pub trait ActionPort: Send + Sync + 'static {
 
 #[async_trait]
 pub trait AgentPort: Send + Sync + 'static {
-    async fn probe(&self) -> AgentStatus;
+    async fn probe(&self, provider: Provider) -> AgentStatus;
 
     async fn start(&self, run: AgentRun) -> Result<AgentHandle, ErrorBody>;
 }
@@ -44,8 +44,11 @@ pub trait AgentPort: Send + Sync + 'static {
 #[derive(Debug, Clone)]
 pub struct AgentRun {
     pub run_id: String,
-    /// `None` for an assistant chat.
+    pub provider: Provider,
+    /// Where the agent works. `None` for an assistant chat.
     pub project: Option<PathBuf>,
+    /// The repository, if `project` is one of its worktrees.
+    pub git_dir: Option<PathBuf>,
     pub prompt: String,
     pub resume_session: Option<String>,
     pub agent_socket: PathBuf,

@@ -24,18 +24,6 @@ Column {
         }
     }
     SettingRow {
-        id: glass
-        title: I18n.t("key.glass")
-        note: I18n.t("note.glass." + Tokens.glass)
-        Segmented {
-            width: 300
-            label: glass.title
-            value: Tokens.glass
-            options: ["solid", "balanced", "rich"].map(v => ({ value: v, text: I18n.t("value.glass." + v) }))
-            onPicked: value => Veyld.setAppearance({ glass: value }, glass.result)
-        }
-    }
-    SettingRow {
         id: accent
         title: I18n.t("key.accent")
         Repeater {

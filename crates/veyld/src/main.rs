@@ -1,7 +1,7 @@
-mod claude;
+mod agents;
 mod executor;
 
-use claude::ClaudeCode;
+use agents::Agents;
 use executor::Actions;
 use std::error::Error;
 use std::path::PathBuf;
@@ -45,7 +45,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
 
     let prepared = Prepared::new(config)?;
     let actions = Actions::new(prepared.state.clone())?;
-    let daemon = prepared.start(Arc::new(actions), Arc::new(ClaudeCode))?;
+    let daemon = prepared.start(Arc::new(actions), Arc::new(Agents))?;
     notify::notify("READY=1");
     tokio::select! {
         _ = terminate.recv() => {}

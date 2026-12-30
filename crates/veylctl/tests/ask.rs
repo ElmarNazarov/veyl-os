@@ -86,7 +86,7 @@ fn streams_text_tools_and_approvals_of_its_own_chat() {
     assert!(text.contains("Done."));
     assert_eq!(
         fake.params("chats.create"),
-        json!({"title": "remove the calculator"})
+        json!({"title": "remove the calculator", "provider": "claude"})
     );
     let start = fake.params("runs.start");
     assert_eq!(start["prompt"], "remove the calculator");

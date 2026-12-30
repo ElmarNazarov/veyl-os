@@ -1,11 +1,11 @@
 //! Following one agent run from start to end.
 
 use serde_json::json;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::{Instant, sleep_until, timeout};
-use veyl_proto::{AgentStatus, ErrorCode, Role, Run};
+use veyl_proto::{AgentStatus, ErrorCode, Provider, Role, Run};
 
 use crate::daemon::Core;
 use crate::error::{Error, Result};
@@ -32,7 +32,9 @@ impl Core {
         if json_len(&prompt) > TEXT_BYTES {
             return Err(Error::invalid("the prompt is too long"));
         }
-        self.check_agent().await?;
+        let id = chat_id.clone();
+        let provider = self.state.call(move |s| Ok(s.chat(&id)?.provider)).await?;
+        self.check_agent(provider).await?;
         let (run, new) = self
             .state
             .call(move |s| s.start_run(&chat_id, &prompt, &key))
@@ -43,31 +45,32 @@ impl Core {
         Ok(run)
     }
 
-    async fn check_agent(&self) -> Result<()> {
-        let mut status = self.state.call(|s| Ok(s.agent().clone())).await?;
+    /// Another provider is never used instead.
+    async fn check_agent(&self, provider: Provider) -> Result<()> {
+        let mut status = self.state.call(move |s| Ok(s.agent(provider))).await?;
         if !(status.installed && status.signed_in) {
             // The user may have signed in since the last look.
-            status = self.probe_agent().await?;
+            status = self.probe_agent(provider).await?;
         }
         if !status.installed {
             return Err(Error::new(
                 ErrorCode::AgentUnavailable,
-                "Claude Code is not installed",
+                format!("{} is not installed", provider.title()),
             ));
         }
         if !status.signed_in {
             return Err(Error::new(
                 ErrorCode::NotSignedIn,
-                "Claude Code is not signed in",
+                format!("{} is not signed in", provider.title()),
             ));
         }
         Ok(())
     }
 
     /// Looks again each time, and tells everyone if something changed.
-    pub async fn probe_agent(&self) -> Result<AgentStatus> {
+    pub async fn probe_agent(&self, provider: Provider) -> Result<AgentStatus> {
         let _one = self.probing.lock().await;
-        let status = timeout(START_LIMIT, self.agent.probe())
+        let status = timeout(START_LIMIT, self.agent.probe(provider))
             .await
             .map_err(|_| Error::new(ErrorCode::Timeout, "the agent did not answer"))?;
         let known = status.clone();
@@ -77,6 +80,7 @@ impl Core {
 
     async fn follow(self: Arc<Self>, new: NewRun) {
         let run_id = new.run_id.clone();
+        let provider = new.chat.provider;
         let id = run_id.clone();
         if self.state.call(move |s| s.run_starting(&id)).await.is_err() {
             return; // Cancelled before it began.
@@ -104,14 +108,30 @@ impl Core {
         }
         if failed {
             // It may have been signed out or removed.
-            let _ = self.probe_agent().await;
+            let _ = self.probe_agent(provider).await;
         }
     }
 
     async fn drive(&self, new: &NewRun, token: Token, session: Option<String>) -> Result<()> {
+        let project = new.project.as_ref().map(|p| Path::new(&p.path));
+        let (place, git_dir) = match (&new.chat.worktree, project) {
+            (Some(own), Some(project)) => {
+                // Never fall back to the project folder itself.
+                if !Path::new(&own.path).is_dir() {
+                    return Err(Error::new(
+                        ErrorCode::Conflict,
+                        "the folder of this chat's branch is gone",
+                    ));
+                }
+                (Some(PathBuf::from(&own.path)), veyl_agent::git_dir(project))
+            }
+            (_, project) => (project.map(Path::to_owned), None),
+        };
         let spec = AgentRun {
             run_id: new.run_id.clone(),
-            project: new.project.as_ref().map(|p| PathBuf::from(&p.path)),
+            provider: new.chat.provider,
+            project: place,
+            git_dir,
             prompt: new.prompt.clone(),
             resume_session: session,
             agent_socket: self.config.agent_socket(),

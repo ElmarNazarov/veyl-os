@@ -1,0 +1,33 @@
+#!/usr/bin/python3 -I
+"""First start without graphics: ask for the first user in the terminal."""
+import getpass
+import json
+import socket
+
+PROBLEMS = {
+    "name": "Enter a name without colons and commas.",
+    "login": "The login must start with a letter and have only small Latin letters, digits, - and _.",
+    "login_taken": "The system already uses this login.",
+    "password": "The password needs at least 8 characters.",
+}
+
+
+def ask():
+    request = {
+        "language": "ru" if input("Language, en or ru [en]: ").strip() == "ru" else "en",
+        "name": input("Your name: ").strip(),
+        "login": input("Login (small Latin letters): ").strip(),
+        "password": getpass.getpass("Password (at least 8 characters): "),
+    }
+    if getpass.getpass("Password again: ") != request["password"]:
+        return "The passwords are different."
+    with socket.socket(socket.AF_UNIX) as service:
+        service.connect("/run/greetd-setup.sock")
+        service.sendall(json.dumps(request).encode() + b"\n")
+        answer = json.loads(service.makefile().readline())
+    return None if answer.get("ok") else PROBLEMS.get(answer["error"], "The account was not created.")
+
+
+print("\033c\nWelcome to Veyl. Create the administrator of this computer.\n")
+while problem := ask():
+    print(f"\n{problem} Try again.\n")

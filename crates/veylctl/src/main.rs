@@ -12,9 +12,9 @@ mod tools;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use serde_json::json;
-use veyl_proto::Decision;
+use veyl_proto::{Decision, Provider};
 
 use client::Failure;
 
@@ -28,14 +28,34 @@ struct Cli {
     command: Command,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum Agent {
+    Claude,
+    Codex,
+}
+
+impl From<Agent> for Provider {
+    fn from(agent: Agent) -> Self {
+        match agent {
+            Agent::Claude => Self::Claude,
+            Agent::Codex => Self::Codex,
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
-    /// Check that Veyl and its agent are ready.
+    /// Check that Veyl and its agents are ready.
     Doctor,
-    /// Sign in to Claude Code for Veyl.
-    Login,
-    /// Ask the agent and follow its work.
+    /// Sign in to an agent for Veyl.
+    Login {
+        #[arg(value_enum, default_value = "claude")]
+        agent: Agent,
+    },
+    /// Ask an agent and follow its work.
     Ask {
+        #[arg(long, value_enum, default_value = "claude")]
+        agent: Agent,
         #[arg(required = true)]
         text: Vec<String>,
     },
@@ -80,8 +100,8 @@ enum Command {
 async fn run(cli: Cli) -> Result<(), Failure> {
     match cli.command {
         Command::Doctor => commands::doctor(cli.json).await,
-        Command::Login => login::login().map(|never| match never {}),
-        Command::Ask { text } => ask::ask(&text.join(" "), cli.json).await,
+        Command::Login { agent } => login::login(agent.into()).map(|never| match never {}),
+        Command::Ask { agent, text } => ask::ask(agent.into(), &text.join(" "), cli.json).await,
         Command::Status => commands::status(cli.json).await,
         Command::Approve { id } => commands::decide(&id, Decision::Allow, cli.json).await,
         Command::Deny { id } => commands::decide(&id, Decision::Deny, cli.json).await,

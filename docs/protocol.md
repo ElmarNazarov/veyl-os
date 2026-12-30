@@ -6,7 +6,7 @@ One JSON object per line, UTF-8, at most 1 MiB. The Rust source of truth is
 ```
 request   {"v":1,"id":"1","method":"runs.start","params":{...}}
 response  {"v":1,"id":"1","result":{...}}
-          {"v":1,"id":"1","error":{"code":"NOT_FOUND","message":"...","retryable":false}}
+          {"v":1,"id":"1","error":{"code":"NOT_FOUND","message":"...","retryable":false,"details":{...}?}}
 event     {"v":1,"seq":42,"type":"run.changed","payload":{...}}
 ```
 
@@ -19,10 +19,11 @@ For the shell and `veylctl`. Mode 0600, and the peer UID must match.
 
 | Method | Params | Result |
 |---|---|---|
-| `state.snapshot` | - | `{seq, agent, settings, projects, chats, runs, approvals, apps}`; `runs` holds unfinished runs only |
+| `state.snapshot` | - | `{seq, agents, settings, projects, chats, runs, approvals, apps}`; `agents` has an AgentStatus for each provider, `chats` no archived ones, and `runs` holds unfinished runs only |
 | `events.subscribe` | `{after_seq?}` | `{seq, resync}`; events follow on this connection. `resync:true` means take a new snapshot |
-| `chats.create` | `{project_id?, title}` | Chat |
+| `chats.create` | `{project_id?, title, provider?, worktree?}` | Chat; see "Providers" and "Worktrees" |
 | `chats.rename` | `{chat_id, title}` | Chat |
+| `chats.archive` | `{chat_id}` | `{chat, kept_folder}`; `BUSY` during a run. `kept_folder` is the worktree if it had to stay, else `null` |
 | `chats.history` | `{chat_id, before_seq?, limit}` | `{messages}`, oldest first |
 | `runs.start` | `{chat_id, prompt, idempotency_key}` | Run |
 | `runs.cancel` | `{run_id}` | Run |
@@ -31,10 +32,49 @@ For the shell and `veylctl`. Mode 0600, and the peer UID must match.
 | `actions.propose` | `{action}` | `{}`; asks the shell to show a confirmation, see `action.proposed`. `UNSUPPORTED` if nobody is subscribed to events |
 | `actions.journal` | `{limit}` | `{entries}`, newest first |
 | `actions.undo` | `{entry_id}` | JournalEntry |
-| `agent.status` | - | AgentStatus |
+| `agent.status` | `{provider?}` | AgentStatus: `{provider, installed, version, signed_in}` |
 | `system.status` | - | `{version, staged_version?, rollback_available}` |
+| `vms.check` | - | VmHost: `{problems, cpus, memory_mib, startable_mib, max_memory_mib, disk_free_gib, defaults}` |
+| `vms.list` | - | `{vms}` |
+| `vms.create` | `{name, os, iso, memory_mib, cpus, disk_gib}` | Vm, not started |
+| `vms.start`, `vms.pause`, `vms.resume`, `vms.shutdown` | `{id}` | Vm |
+| `vms.stop` | `{id, confirmed}` | Vm; cuts the power, so `CONFLICT` if `confirmed` is false |
+| `vms.delete` | `{id, confirmed, delete_disk}` | `{kept_disk}`, a path or null; `CONFLICT` if `confirmed` is false |
+| `vms.open` | `{id}` | `{}`; shows the screen in a window. Closing it leaves the machine running |
 
 One chat has at most one unfinished run; a second `runs.start` gives `BUSY`.
+
+### Providers
+
+`claude` (the default) or `codex`, fixed when the chat is created. If the provider of
+a chat is missing or signed out, `runs.start` gives `AGENT_UNAVAILABLE` or
+`NOT_SIGNED_IN`; another provider is never used instead. `message.delta` is optional:
+Codex reports whole messages only.
+
+### Worktrees
+
+With `worktree: true`, a chat in a project gets its own Git worktree on a new branch
+that starts at the last commit of the project. The Chat then has
+`worktree: {path, branch}`, otherwise `null`. `UNSUPPORTED` means that the project
+folder is not a Git repository, `CONFLICT` that it has no commits yet. Veyl never
+merges, resets or deletes a branch. Archiving removes the folder only if it has no
+changed, new or ignored files and the branch is checked out.
+
+### Virtual machines
+
+A Vm is `{id, name, os, state, memory_mib, cpus, disk_gib, disk_used_gib}`. `os` is
+`linux`, `windows11` (UEFI, Secure Boot, TPM 2.0) or `other` (BIOS). `state` is `off`,
+`saved` (off, continues where it was), `running`, `paused`, `shutting_down`, `crashed`
+or `unknown`, always as libvirt reports it. `vms.shutdown` only presses the power
+button: the state changes when the system inside has stopped.
+
+`iso` is the absolute path of an image on this computer. `problems` of `vms.check` is a
+list of `{kind, message, blocks}`; `blocks` names the systems that cannot be created.
+
+A start is refused if it would leave the computer less than max(4 GiB, 20 % of its
+memory). The error is `BUSY` with `details` `{"reason":"memory","missing_mib":1433}`.
+Other reasons are `state`, `name`, `name_taken`, `iso`, `host`, `viewer` and `libvirt`
+(with libvirt's own words in `text`).
 
 ## Agent socket: `$XDG_RUNTIME_DIR/veyl/agent/agent.sock`
 
@@ -64,13 +104,20 @@ while the user decides. A refusal or expiry gives `DENIED`. Any other method giv
 | `settings.changed` | `{key, value}` |
 | `apps.changed` | `{apps}` |
 | `agent.changed` | AgentStatus |
+| `vm.changed` | Vm, also for a new one |
+| `vm.removed` | `{id}` |
 
 ## Settings keys
 
-`theme` (`dark`, `light`), `accent` (`#RRGGBB`), `glass` (`solid`, `balanced`, `rich`),
+`theme` (`dark`, `light`), `accent` (`#RRGGBB`), `glass` (`auto`, `solid`, `reduced`, `balanced`, `rich`),
 `wallpaper` (path or `default`), `dock_labels` (`never`, `active`, `always`),
 `dock_autohide`, `do_not_disturb`, `reduced_motion` (booleans), `language` (`ru`, `en`),
-`dock_pinned` (list of program identifiers).
+`dock_pinned` (list of program identifiers),
+`idle_lock_minutes`, `idle_screen_off_minutes` (0 to 240, 0 means never), `idle_keep_awake` (boolean),
+`night_light` (`off`, `on`, `schedule`), `night_light_from`, `night_light_to` (`HH:MM`),
+`night_light_kelvin` (2500 to 6000), `displays` (list of `{name, scale, mode?}`, scale in percent,
+mode like `1920x1080@60.000`), `keyboard_layouts` (one to four XKB codes),
+`keyboard_switch` (`alt_shift`, `ctrl_shift`, `caps`).
 
 ## Actions
 

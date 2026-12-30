@@ -3,6 +3,7 @@
 
 mod actions;
 mod api;
+mod chats;
 mod daemon;
 mod error;
 mod hub;
@@ -15,6 +16,7 @@ mod socket;
 mod state;
 mod system;
 mod token;
+mod vms;
 
 pub use daemon::{Config, Daemon, Prepared};
 pub use error::{Error, Result};

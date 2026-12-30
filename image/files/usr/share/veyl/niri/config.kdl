@@ -3,8 +3,8 @@
 
 input {
     keyboard {
+        // The layouts come from XKB_DEFAULT_LAYOUT, set by /usr/libexec/veyl/session.
         xkb {
-            layout "us,ru"
             options "grp:alt_shift_toggle"
         }
         numlock
@@ -15,11 +15,17 @@ input {
     }
 }
 
-prefer-no-csd
+// Programs draw their own title bar with the buttons to maximise and close.
+prefer-no-csd false
 screenshot-path "~/Pictures/Screenshots/%Y-%m-%d %H-%M-%S.png"
 
 hotkey-overlay {
     skip-at-startup
+}
+
+// The Veyl button is in this corner; touching it must not open the overview.
+gestures {
+    hot-corners { off; }
 }
 
 layout {
@@ -49,6 +55,22 @@ layout {
 window-rule {
     geometry-corner-radius 14
     clip-to-geometry true
+    draw-border-with-background false
+}
+
+// Alt+Tab: every open window with a live preview and its title.
+recent-windows {
+    open-delay-ms 120
+    highlight {
+        active-color "#7fb4ff66"
+        urgent-color "#f2cb9199"
+        padding 18
+        corner-radius 22
+    }
+    previews {
+        max-height 320
+        max-scale 0.4
+    }
 }
 
 // Room for content; other windows choose their own size.
@@ -70,47 +92,18 @@ binds {
     Mod+Q repeat=false { close-window; }
     Alt+F4 repeat=false hotkey-overlay-title=null { close-window; }
     Mod+O repeat=false { toggle-overview; }
-
-    Mod+F { maximize-column; }
     Mod+Shift+F { fullscreen-window; }
-    Mod+V { toggle-window-floating; }
-    Mod+R { switch-preset-column-width; }
-    Mod+Minus { set-column-width "-10%"; }
-    Mod+Equal { set-column-width "+10%"; }
 
-    Mod+Left  { focus-column-left; }
-    Mod+Right { focus-column-right; }
-    Mod+Up    { focus-window-or-workspace-up; }
-    Mod+Down  { focus-window-or-workspace-down; }
-    Mod+Shift+Left  { move-column-left; }
-    Mod+Shift+Right { move-column-right; }
-    Mod+Shift+Up    { move-window-up-or-to-workspace-up; }
-    Mod+Shift+Down  { move-window-down-or-to-workspace-down; }
+    // Tiling for those who want it. Snapping, minimising and desktops by number are
+    // in shell-binds.kdl, because the shell carries them out.
+    Mod+G { toggle-window-floating; }
+    Mod+Alt+Left  { focus-column-left; }
+    Mod+Alt+Right { focus-column-right; }
+
+    Mod+Shift+Left  { move-window-to-monitor-left; }
+    Mod+Shift+Right { move-window-to-monitor-right; }
     Mod+Ctrl+Left  { focus-monitor-left; }
     Mod+Ctrl+Right { focus-monitor-right; }
-
-    Mod+Page_Up   { focus-workspace-up; }
-    Mod+Page_Down { focus-workspace-down; }
-    Mod+WheelScrollUp   cooldown-ms=150 { focus-workspace-up; }
-    Mod+WheelScrollDown cooldown-ms=150 { focus-workspace-down; }
-    Mod+1 { focus-workspace 1; }
-    Mod+2 { focus-workspace 2; }
-    Mod+3 { focus-workspace 3; }
-    Mod+4 { focus-workspace 4; }
-    Mod+5 { focus-workspace 5; }
-    Mod+6 { focus-workspace 6; }
-    Mod+7 { focus-workspace 7; }
-    Mod+8 { focus-workspace 8; }
-    Mod+9 { focus-workspace 9; }
-    Mod+Shift+1 { move-column-to-workspace 1; }
-    Mod+Shift+2 { move-column-to-workspace 2; }
-    Mod+Shift+3 { move-column-to-workspace 3; }
-    Mod+Shift+4 { move-column-to-workspace 4; }
-    Mod+Shift+5 { move-column-to-workspace 5; }
-    Mod+Shift+6 { move-column-to-workspace 6; }
-    Mod+Shift+7 { move-column-to-workspace 7; }
-    Mod+Shift+8 { move-column-to-workspace 8; }
-    Mod+Shift+9 { move-column-to-workspace 9; }
 
     XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "-l" "1.0" "@DEFAULT_AUDIO_SINK@" "5%+"; }
     XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
@@ -123,6 +116,7 @@ binds {
     XF86MonBrightnessDown allow-when-locked=true { spawn "brightnessctl" "--class=backlight" "set" "5%-"; }
 
     Print { screenshot; }
+    Mod+Shift+S hotkey-overlay-title=null { screenshot; }
     Ctrl+Print { screenshot-screen; }
     Alt+Print { screenshot-window; }
 
@@ -133,3 +127,5 @@ binds {
 // What the shell needs: blur, shadows, floating windows, and its own key bindings.
 include "/usr/share/veyl/shell/niri/veyl.kdl"
 include "shell-binds.kdl"
+// Screens and keyboard layouts chosen in the settings; written by the shell.
+include optional=true "~/.config/veyl/niri.kdl"

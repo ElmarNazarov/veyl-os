@@ -25,16 +25,6 @@ Column {
         }
     }
     SettingRow {
-        id: motion
-        title: I18n.t("key.reduced_motion")
-        note: I18n.t("note.reduced_motion")
-        Toggle {
-            label: motion.title
-            checked: Tokens.reducedMotion
-            onClicked: Veyld.setSetting("reduced_motion", !checked, motion.result)
-        }
-    }
-    SettingRow {
         id: quiet
         title: I18n.t("key.do_not_disturb")
         note: I18n.t("note.do_not_disturb")

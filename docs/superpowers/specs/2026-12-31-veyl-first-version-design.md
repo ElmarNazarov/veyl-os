@@ -34,6 +34,7 @@ All stay on the roadmap below.
 - Fake progress, fake "connected" states, buttons that do nothing.
 - An agent that can change the system without a record.
 - Claiming that every Windows program works.
+- Deciding for the user. Veyl may choose good defaults for the hardware, but it shows what it chose, every such choice can be changed in Settings, and an explicit choice is never overridden.
 
 ## Decisions
 
@@ -103,8 +104,14 @@ veylctl mcp ----/     |---> store (SQLite)
 - States: queued, starting, running, waiting_approval, cancelling, completed,
   failed, cancelled, interrupted. After a daemon restart unfinished runs become
   interrupted and are never replayed.
-- The user signs in to Claude through its official sign-in. Veyl never sees or
+- The user signs in to each agent through its official sign-in. Veyl never sees or
   stores the token.
+- **Codex** (added after M1) has the same sandbox. Its shell can be switched off, its
+  patch tool cannot, so in an assistant chat Codex runs in its `read-only` mode and
+  refuses every patch. There are no files of the user in that sandbox either way.
+- **Worktrees**: Git commands of Veyl run in a sandbox of their own, because an agent
+  can change the hooks and filters of a repository. In a worktree chat the agent can
+  write to the repository of the project, but not to its hooks and configuration.
 
 ## Windows programs
 
@@ -121,6 +128,17 @@ without transparency. All actions reachable from the keyboard. Super+Space opens
 the request field: local results first, "Ask the agent" as a separate row.
 The lock screen uses ext-session-lock and PAM and stays locked if it crashes.
 
+## Login and first start
+
+- greetd runs `/usr/libexec/veyl/greeter`: niri with the login screen
+  (`shell/greeter.qml`) as the unprivileged user greetd. If the screen does not
+  appear within 25 seconds or breaks, the text login (tuigreet) takes over.
+- While no normal user exists, the login screen asks for language, name and
+  password. `veyl-first-user.socket` accepts only greetd; its root service checks
+  everything again, creates one administrator and refuses once a user exists.
+- The language chosen at login is remembered for each user and becomes `LANG` of
+  the session. Russian adds the Russian keyboard layout, Alt+Shift switches.
+
 ## Acceptance
 
 1. The image builds and boots under KVM to the login screen, then to the desktop.
@@ -135,7 +153,7 @@ Items 2 to 4 need a signed-in Claude account and are checked with the owner.
 
 ## Roadmap after M1
 
-1. M2: several agents (Codex, Alex), worktrees, project layouts, history search.
+1. M2: several agents (Codex and worktrees are done; Alex), project layouts, history search.
 2. M3: virtual machines, resource checks, Windows guest.
 3. M4: installer, NVIDIA image, signed updates, rollback screen, hardware tests.
 4. M5: own compositor, seamless guest windows, GPU passthrough, SDK.
