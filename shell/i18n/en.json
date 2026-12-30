@@ -21,7 +21,6 @@
   "agent.daemon.title": "The Veyl service is not responding",
   "agent.limits": "In a chat without a project the agent only sees Veyl's own actions. In a project it works with files in that folder. Internet access is not limited, and commands in a project can read the agent's own sign-in data.",
   "agent.missing.text": "It is part of the Veyl image. Update the system to get it back.",
-  "agent.missing.title": "Claude Code is not installed",
   "agent.no_terminal": "No terminal was found. Run “{command}” yourself.",
   "agent.signed_in": "signed in",
   "agent.signed_out": "not signed in",
