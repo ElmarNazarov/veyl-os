@@ -73,6 +73,11 @@ impl Store {
     ) -> Result<Message> {
         let tx = self.transaction()?;
         self.chat(chat_id)?;
+        if let Some(run_id) = run_id
+            && self.run(run_id)?.chat_id != chat_id
+        {
+            return Err(StoreError::not_found("run in this chat"));
+        }
         let seq: i64 = tx.query_row(
             "SELECT COALESCE(MAX(seq), 0) + 1 FROM messages WHERE chat_id = ?1",
             [chat_id],

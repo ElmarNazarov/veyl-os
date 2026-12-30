@@ -6,6 +6,7 @@ mod chats;
 mod codec;
 mod error;
 mod projects;
+mod runs;
 
 pub use error::{Result, StoreError};
 
@@ -16,7 +17,10 @@ use veyl_proto::ErrorCode;
 
 /// Applied in order; `user_version` counts how many have run. Never edit a
 /// released file, add a new one.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_chats.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_chats.sql"),
+    include_str!("../migrations/0002_runs.sql"),
+];
 
 pub struct Store {
     conn: Connection,
