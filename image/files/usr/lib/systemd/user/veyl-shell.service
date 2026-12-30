@@ -8,6 +8,8 @@ StartLimitBurst=5
 
 [Service]
 Environment=QS_ICON_THEME=Adwaita
+# File dialogs of the desktop instead of Qt's own plain one.
+Environment=QT_QPA_PLATFORMTHEME=xdgdesktopportal
 # Qt only looks for icons in folders that exist when the shell starts. Without
 # this, the first installed program has no icon until the next login.
 ExecStartPre=/usr/bin/mkdir -p %h/.local/share/flatpak/exports/share/icons/hicolor

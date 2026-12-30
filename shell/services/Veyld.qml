@@ -8,7 +8,8 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    readonly property bool ready: socket.connected && loaded
+    readonly property bool ready: socket !== null && socket.connected && loaded
+    property var socket: null
     property bool loaded: false
     // False during the first moments, so that the shell does not flash an error at start.
     property bool waitedLong: false
@@ -37,6 +38,9 @@ Singleton {
     readonly property var activeRuns: Object.values(runs).filter(r => !isFinal(r.state))
     readonly property var workingRuns: activeRuns.filter(r => r.state !== "waiting_approval")
     readonly property int requestCount: approvals.length + proposals.filter(p => p.state !== "done").length
+
+    // Events that another service of the shell handles.
+    signal otherEvent(type: string, payload: var)
 
     property int lastId: 0
     property var pending: ({})
@@ -93,15 +97,15 @@ Singleton {
 
     // done(result, error); exactly one of them is null.
     function request(method: string, params: var, done: var): void {
-        if (!socket.connected) {
+        if (!root.socket?.connected) {
             if (done)
                 done(null, { code: "DISCONNECTED" });
             return;
         }
         const id = String(++root.lastId);
         root.pending[id] = done ?? null;
-        socket.write(JSON.stringify({ v: 1, id: id, method: method, params: params ?? {} }) + "\n");
-        socket.flush();
+        root.socket.write(JSON.stringify({ v: 1, id: id, method: method, params: params ?? {} }) + "\n");
+        root.socket.flush();
     }
 
     function execute(action: var, confirmed: bool, done: var): void {
@@ -309,6 +313,8 @@ Singleton {
         case "agent.changed":
             takeAgent(p);
             break;
+        default:
+            root.otherEvent(type, p);
         }
     }
 
@@ -322,28 +328,38 @@ Singleton {
         retry.restart();
     }
 
-    Socket {
-        id: socket
-        path: (Quickshell.env("XDG_RUNTIME_DIR") ?? "/nonexistent") + "/veyl/veyld.sock"
-        connected: true
-        parser: SplitParser {
-            onRead: line => root.receive(line)
+    // A Quickshell 0.2 socket never tries again after a failed attempt, so each
+    // attempt gets a new one.
+    function connectSocket(): void {
+        root.socket?.destroy();
+        root.socket = socketComponent.createObject(root);
+        root.socket.connected = true;
+    }
+    Component.onCompleted: connectSocket()
+
+    Component {
+        id: socketComponent
+        Socket {
+            path: (Quickshell.env("XDG_RUNTIME_DIR") ?? "/nonexistent") + "/veyl/veyld.sock"
+            parser: SplitParser {
+                onRead: line => root.receive(line)
+            }
+            onConnectedChanged: {
+                if (connected)
+                    root.takeSnapshot(true);
+                else
+                    root.dropConnection();
+            }
+            onError: retry.restart()
         }
-        onConnectedChanged: {
-            if (connected)
-                root.takeSnapshot(true);
-            else
-                root.dropConnection();
-        }
-        onError: retry.restart()
     }
 
     Timer {
         id: retry
         interval: 1000
         onTriggered: {
-            if (!socket.connected) {
-                socket.connected = true;
+            if (!root.socket?.connected) {
+                root.connectSocket();
                 retry.restart();
             } else if (!root.loaded) {
                 root.takeSnapshot(true);

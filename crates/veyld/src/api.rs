@@ -27,7 +27,7 @@ pub enum Reply {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Nothing {}
+pub struct Nothing {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -128,7 +128,7 @@ struct AgentRequest {
     action: Action,
 }
 
-fn params<T: DeserializeOwned>(params: Value) -> Result<T> {
+pub fn params<T: DeserializeOwned>(params: Value) -> Result<T> {
     let params = if params.is_null() { json!({}) } else { params };
     serde_json::from_value(params).map_err(|e| Error::invalid(e.to_string()))
 }
@@ -257,6 +257,7 @@ pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply>
                 .await
                 .map_err(|e| Error::io("cannot read the system state", e))?
         }
+        _ if method.starts_with("vms.") => core.machines.answer(method, given).await?,
         _ => return Err(Error::new(ErrorCode::Unsupported, "unknown method")),
     };
     Ok(Reply::Value(value))

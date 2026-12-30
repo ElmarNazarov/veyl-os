@@ -31,6 +31,7 @@ Popover {
         { id: "programs", icon: "package", page: "programs" },
         { id: "history", icon: "clock", page: "history" },
         { id: "system", icon: "info", page: "system" },
+        { id: "systems", icon: "monitor" },
         { id: "quick", icon: "sliders" },
         { id: "lock", icon: "lock" },
         { id: "new_chat", icon: "chat" }
@@ -78,6 +79,8 @@ Popover {
         case "command":
             if (item.command.page) {
                 Ui.openSettings(item.command.page);
+            } else if (item.command.id === "systems") {
+                Ui.openSystems();
             } else if (item.command.id === "quick") {
                 Ui.togglePanel("quick", "");
             } else if (item.command.id === "lock") {

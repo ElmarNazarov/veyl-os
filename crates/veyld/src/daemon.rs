@@ -13,6 +13,7 @@ use crate::ports::{ActionPort, AgentPort};
 use crate::server::{self, Side};
 use crate::socket::Instance;
 use crate::state::StateHandle;
+use crate::vms::Machines;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -62,6 +63,7 @@ pub struct Core {
     pub agent: Arc<dyn AgentPort>,
     pub areas: Areas,
     pub probing: Mutex<()>,
+    pub machines: Machines,
 }
 
 /// This process is the only daemon, and its state is open.
@@ -88,6 +90,8 @@ impl Prepared {
     /// Returns once both sockets accept connections.
     pub fn start(self, actions: Arc<dyn ActionPort>, agent: Arc<dyn AgentPort>) -> Result<Daemon> {
         let (user, for_agent) = self.instance.listen()?;
+        let folder = self.config.database.with_file_name("machines");
+        let machines = Machines::new(folder, self.state.clone());
         let core = Arc::new(Core {
             config: self.config,
             state: self.state,
@@ -95,10 +99,13 @@ impl Prepared {
             agent,
             areas: Areas::default(),
             probing: Mutex::new(()),
+            machines,
         });
         let mut tasks = JoinSet::new();
         tasks.spawn(server::accept(user, core.clone(), Side::User));
         tasks.spawn(server::accept(for_agent, core.clone(), Side::Agent));
+        let watched = core.clone();
+        tasks.spawn(async move { watched.machines.watch().await });
         let first = core.clone();
         tasks.spawn(async move {
             first.refresh_apps().await;
