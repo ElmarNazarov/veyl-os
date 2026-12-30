@@ -4,7 +4,9 @@ mod ask;
 mod client;
 mod commands;
 mod confirmed;
+mod mcp;
 mod text;
+mod tools;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -66,6 +68,8 @@ enum Command {
         #[arg(long)]
         yes: bool,
     },
+    /// Serve MCP on stdin and stdout for the agent.
+    Mcp,
 }
 
 async fn run(cli: Cli) -> Result<(), Failure> {
@@ -80,6 +84,7 @@ async fn run(cli: Cli) -> Result<(), Failure> {
         Command::Update { yes } => confirmed::update(yes, cli.json).await,
         Command::Rollback { yes } => confirmed::rollback(yes, cli.json).await,
         Command::Open { file, yes } => confirmed::open(&file, yes, cli.json).await,
+        Command::Mcp => mcp::serve().await,
     }
 }
 

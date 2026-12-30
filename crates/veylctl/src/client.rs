@@ -87,7 +87,8 @@ impl Connection {
         let mut line = serde_json::to_vec(&request).map_err(protocol)?;
         line.push(b'\n');
         if line.len() > MAX_MESSAGE_BYTES {
-            return Err(Failure::Failed("the request is longer than 1 MiB".into()));
+            // Usage, not Failed: nothing was sent.
+            return Err(Failure::Usage("the request is longer than 1 MiB".into()));
         }
         self.writer.write_all(&line).await.map_err(lost)?;
         loop {
