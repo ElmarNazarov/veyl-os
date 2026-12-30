@@ -9,6 +9,7 @@ mod paths;
 pub mod project;
 mod runner;
 pub mod settings;
+pub mod system;
 pub mod windows;
 
 pub use error::{ActionError, Result};
