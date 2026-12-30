@@ -34,6 +34,7 @@ All stay on the roadmap below.
 - Fake progress, fake "connected" states, buttons that do nothing.
 - An agent that can change the system without a record.
 - Claiming that every Windows program works.
+- Deciding for the user. Veyl may choose good defaults for the hardware, but it shows what it chose, every such choice can be changed in Settings, and an explicit choice is never overridden.
 
 ## Decisions
 
