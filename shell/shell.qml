@@ -55,6 +55,13 @@ ShellRoot {
         onTriggered: root.hasPicture()
     }
 
+    // Programs, Firefox and web pages follow the theme too; Flatpaks learn it from the portal.
+    readonly property string scheme: !Veyld.ready ? "" : Tokens.dark ? "dark" : "light"
+    onSchemeChanged: {
+        if (scheme !== "")
+            Quickshell.execDetached(["sh", "-c", "gsettings set org.gnome.desktop.interface color-scheme \"prefer-$1\"; gsettings set org.gnome.desktop.interface gtk-theme \"$2\"", "sh", scheme, scheme === "dark" ? "Adwaita-dark" : "Adwaita"]);
+    }
+
     LiveWallpaper {
         id: live
     }
