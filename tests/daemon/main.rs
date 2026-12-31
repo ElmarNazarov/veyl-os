@@ -1,5 +1,6 @@
 //! The daemon over its real sockets, with a fake agent and fake actions.
 
+mod remote;
 mod support;
 
 use serde_json::json;
@@ -123,6 +124,11 @@ async fn the_agent_socket_only_takes_action_requests() {
         ("approvals.decide", decide),
         ("state.snapshot", json!({})),
         (
+            "agents.add",
+            json!({"kind": "program", "name": "x", "command": ["/usr/bin/true"]}),
+        ),
+        ("agents.update", json!({"id": "codex", "default": true})),
+        (
             "actions.execute",
             json!({"action": app(Action::AppRemove), "confirmed": true}),
         ),
@@ -199,12 +205,12 @@ async fn nothing_is_replayed_after_a_restart() {
 }
 
 #[tokio::test]
-async fn an_unavailable_provider_is_reported_and_not_replaced() {
+async fn an_unavailable_agent_is_reported_and_not_replaced() {
     let world = World::start().await;
     let mut user = world.user().await;
-    let create = json!({"title": "Test", "provider": "codex"});
+    let create = json!({"title": "Test", "agent_id": "codex"});
     let chat = user.ok("chats.create", create).await;
-    assert_eq!(chat["provider"], "codex");
+    assert_eq!(chat["agent_id"], "codex");
     let start = json!({"chat_id": chat["id"], "prompt": "go", "idempotency_key": "k"});
     assert_eq!(user.err("runs.start", start).await, "NOT_SIGNED_IN");
     let snapshot = user.ok("state.snapshot", json!({})).await;

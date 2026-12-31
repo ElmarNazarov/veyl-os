@@ -1,9 +1,14 @@
 module qs.settings
+AgentBack 1.0 AgentBack.qml
+AgentDetails 1.0 AgentDetails.qml
+AgentForm 1.0 AgentForm.qml
+AgentList 1.0 AgentList.qml
 AgentPage 1.0 AgentPage.qml
 AppearancePage 1.0 AppearancePage.qml
 BluetoothPage 1.0 BluetoothPage.qml
 DesktopPage 1.0 DesktopPage.qml
 DisplaysPage 1.0 DisplaysPage.qml
+FormField 1.0 FormField.qml
 HistoryPage 1.0 HistoryPage.qml
 KeyboardPage 1.0 KeyboardPage.qml
 NetworkPage 1.0 NetworkPage.qml
@@ -14,5 +19,7 @@ ProgramsPage 1.0 ProgramsPage.qml
 ScreenTrial 1.0 ScreenTrial.qml
 SettingRow 1.0 SettingRow.qml
 SettingsWindow 1.0 SettingsWindow.qml
+SlideRow 1.0 SlideRow.qml
+SignPicker 1.0 SignPicker.qml
 SoundPage 1.0 SoundPage.qml
 SystemPage 1.0 SystemPage.qml

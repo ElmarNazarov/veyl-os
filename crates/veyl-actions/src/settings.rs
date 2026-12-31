@@ -30,6 +30,12 @@ fn check(setting: &Setting) -> Result<()> {
                 "the dock takes up to 64 different programs",
             )
         }
+        Setting::DockHeight(n) => ((44..=100).contains(n), "the dock is 44 to 100 pixels high"),
+        Setting::BarHeight(n) => ((34..=64).contains(n), "the bar is 34 to 64 pixels high"),
+        Setting::GlassClarity(n) => (
+            n.is_none_or(|n| n <= 100),
+            "the clarity of the glass is 0 to 100 percent",
+        ),
         Setting::IdleLockMinutes(n) | Setting::IdleScreenOffMinutes(n) => {
             (*n <= 240, "the time is 0 to 240 minutes")
         }

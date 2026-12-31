@@ -12,7 +12,8 @@ blur {
 // readable no matter which window is underneath.
 layer-rule {
     match namespace="^veyl-bar$"
-    geometry-corner-radius 21
+    // Half of any bar height: niri limits a radius to what fits.
+    geometry-corner-radius 40
     background-effect { blur true; }
     shadow {
         on

@@ -27,7 +27,7 @@ ShellRoot {
 
     // Requests the user put aside; they stay in the activity panel.
     property var aside: []
-    readonly property var nextRequest: Veyld.proposals.concat(Veyld.approvals).find(r => !aside.includes(r.key ?? r.id)) ?? null
+    readonly property var nextRequest: Veyld.proposals.concat(Veyld.approvals, Veyld.questions).find(r => !aside.includes(r.key ?? r.id)) ?? null
     readonly property bool requestIsInChat: nextRequest?.chat_id !== undefined && Ui.chatOpen && Ui.chatId === nextRequest.chat_id && Niri.focusedWindow?.app_id === "org.quickshell"
 
     Variants {

@@ -4,8 +4,10 @@ use async_trait::async_trait;
 use std::path::PathBuf;
 use tokio::sync::mpsc;
 use veyl_proto::{
-    Action, ActionOutcome, AgentStatus, AppEntry, ErrorBody, Language, Project, Provider, UndoData,
+    Action, ActionOutcome, Agent, AgentStatus, Answer, AppEntry, ErrorBody, Language, Model,
+    Project, Turn, UndoData,
 };
+use veyl_remote::Secret;
 
 use crate::token::Token;
 pub use veyl_agent::AgentEvent;
@@ -36,15 +38,37 @@ pub trait ActionPort: Send + Sync + 'static {
 
 #[async_trait]
 pub trait AgentPort: Send + Sync + 'static {
-    async fn probe(&self, provider: Provider) -> AgentStatus;
+    async fn probe(&self, agent: &Agent) -> AgentStatus;
+
+    /// Tries the address or program of an agent that is not saved yet.
+    async fn check(&self, draft: &Agent, secret: Option<Secret>) -> Result<Checked, ErrorBody>;
+
+    /// Signs in and keeps what is needed to stay signed in.
+    async fn sign_in(&self, agent: &Agent, secret: Secret) -> Result<(), ErrorBody>;
+
+    async fn sign_out(&self, agent: &Agent) -> Result<(), ErrorBody>;
+
+    /// Empty if the agent offers no choice.
+    async fn models(&self, agent: &Agent) -> Result<Vec<Model>, ErrorBody>;
 
     async fn start(&self, run: AgentRun) -> Result<AgentHandle, ErrorBody>;
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Checked {
+    /// As it will be used and stored.
+    pub address: Option<String>,
+    pub models: Vec<Model>,
 }
 
 #[derive(Debug, Clone)]
 pub struct AgentRun {
     pub run_id: String,
-    pub provider: Provider,
+    pub agent: Agent,
+    /// Of the chat.
+    pub title: String,
+    /// Earlier messages, oldest first, for agents that keep none themselves.
+    pub history: Vec<Turn>,
     /// Where the agent works. `None` for an assistant chat.
     pub project: Option<PathBuf>,
     /// The repository, if `project` is one of its worktrees.
@@ -61,4 +85,6 @@ pub struct AgentHandle {
     pub events: mpsc::Receiver<AgentEvent>,
     /// Asks the agent to stop. The end is seen on `events`.
     pub cancel: Box<dyn Fn() + Send + Sync>,
+    /// For answers to `AgentEvent::Asked`, by its identifier.
+    pub answers: Option<mpsc::UnboundedSender<(String, Answer)>>,
 }

@@ -56,6 +56,9 @@ Singleton {
     }
 
     function error(e: var): string {
+        const why = "agent.why." + (e?.details?.reason ?? "");
+        if (has(why))
+            return t(why);
         return e && has("error." + e.code) ? t("error." + e.code) : t("error.unknown");
     }
 

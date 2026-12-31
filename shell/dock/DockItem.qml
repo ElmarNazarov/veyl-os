@@ -10,14 +10,15 @@ Pressable {
     property bool running: false
     property bool lit: false
     property bool several: false    // more than one window: a second mark
+    readonly property real unit: Tokens.dockScale
     default property alias icon: slot.data
 
     tip: caption === "" ? label : ""
     tipAbove: true
     anchors.verticalCenter: parent?.verticalCenter
-    implicitHeight: 50
-    implicitWidth: caption === "" ? 48 : 48 + text.width + 11
-    radius: 14
+    implicitHeight: Math.round(50 * unit)
+    implicitWidth: Math.round(48 * unit) + (caption === "" ? 0 : text.width + 11)
+    radius: 14 * unit
     fill: lit ? Tokens.selected : "transparent"
     stroke: lit ? Tokens.outlineStrong : "transparent"
 
@@ -27,16 +28,19 @@ Pressable {
 
     Item {
         id: slot
-        x: 4
-        y: root.running ? 3 : 5
+        // The content is drawn for a dock of the usual height.
+        x: 4 * root.unit
+        y: (root.running ? 3 : 5) * root.unit
         width: 40
         height: 40
+        scale: root.unit
+        transformOrigin: Item.TopLeft
     }
     VText {
         id: text
         visible: root.caption !== ""
-        x: 47
-        anchors.verticalCenter: slot.verticalCenter
+        x: 47 * root.unit
+        y: slot.y + (40 * root.unit - height) / 2
         width: Math.min(implicitWidth, 116)
         text: root.caption
         font.pixelSize: 12
@@ -44,8 +48,8 @@ Pressable {
     }
     Rectangle {
         visible: root.running
-        x: (root.several ? 21 : 24) - width / 2
-        y: root.height - 6
+        x: (root.several ? 24 * root.unit - 3 : 24 * root.unit) - width / 2
+        y: root.height - 6 * root.unit
         width: root.lit ? 14 : 4
         height: 3
         radius: 1.5
@@ -53,8 +57,8 @@ Pressable {
     }
     Rectangle {
         visible: root.running && root.several
-        x: root.lit ? 30 : 25
-        y: root.height - 6
+        x: 24 * root.unit + (root.lit ? 6 : 1)
+        y: root.height - 6 * root.unit
         width: 4
         height: 3
         radius: 1.5

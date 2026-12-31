@@ -28,7 +28,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
       jetbrains-mono-fonts adwaita-icon-theme \
       pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit \
       NetworkManager-wifi wpa_supplicant bluez upower power-profiles-daemon \
-      brightnessctl playerctl gammastep libnotify mate-polkit gnome-keyring gnome-keyring-pam \
+      brightnessctl playerctl gammastep libnotify libsecret mate-polkit gnome-keyring gnome-keyring-pam \
       xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs xdg-utils \
       flatpak bubblewrap git-core \
       firefox firefox-langpacks nautilus gvfs foot \
@@ -137,6 +137,7 @@ RUN set -eu; \
     printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_ID=veyl-os-$VARIANT" "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
     chmod 0755 /usr/libexec/veyl/*; \
     chmod 0644 /usr/lib/systemd/system/veyl-* /usr/lib/systemd/user/veyl*; \
+    glib-compile-schemas --strict /usr/share/glib-2.0/schemas; \
     chmod -R u=rwX,go=rX /usr/share/veyl; \
     command -v nmcli busctl qs veyld veylctl claude codex bwrap wine \
       virtqemud qemu-system-x86_64 qemu-img swtpm swtpm_setup passt virt-viewer python3 localectl; \

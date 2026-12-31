@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use std::path::Path;
 use veyl_agent::Worktrees;
-use veyl_proto::{Chat, Provider, Worktree};
+use veyl_proto::{Chat, Worktree};
 
 use crate::daemon::Core;
 use crate::error::{Error, Result};
@@ -11,7 +11,8 @@ use crate::error::{Error, Result};
 pub struct NewChat {
     pub project_id: Option<String>,
     pub title: String,
-    pub provider: Provider,
+    /// The default agent if `None`.
+    pub agent_id: Option<String>,
     pub worktree: bool,
 }
 
@@ -24,6 +25,17 @@ impl Core {
     }
 
     pub async fn create_chat(&self, new: NewChat) -> Result<Chat> {
+        let wanted = new.agent_id.clone();
+        let agent = self
+            .state
+            .call(move |s| s.agent_for_new_chat(wanted.as_deref()))
+            .await?;
+        let project = new.project_id.is_some();
+        if project && agent.kind.is_remote() {
+            return Err(Error::invalid(
+                "this agent works on a server and cannot see the files of a project",
+            ));
+        }
         let worktree = match (new.worktree, &new.project_id) {
             (false, _) => None,
             (true, None) => {
@@ -43,7 +55,7 @@ impl Core {
             let project = new.project_id.as_deref();
             let chat = s
                 .store
-                .create_chat(project, &new.title, new.provider, made.as_ref())?;
+                .create_chat(project, &new.title, &agent.id, made.as_ref())?;
             s.hub.emit("chat.changed", &chat);
             Ok(chat)
         });

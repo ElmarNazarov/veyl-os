@@ -9,9 +9,7 @@ fn action(app_id: &str) -> Action {
 
 fn setup() -> (Store, Run, Approval) {
     let store = Store::open_in_memory().unwrap();
-    let chat = store
-        .create_chat(None, "c", Default::default(), None)
-        .unwrap();
+    let chat = store.create_chat(None, "c", "claude", None).unwrap();
     let (run, _) = store.start_run(&chat.id, "a", "k").unwrap();
     let approval = store
         .create_approval(&run.id, &action("org.example.A"), 900)

@@ -1,10 +1,10 @@
 //! `veylctl`: the command line client of `veyld`.
 
+mod agents;
 mod ask;
 mod client;
 mod commands;
 mod confirmed;
-mod login;
 mod mcp;
 mod text;
 mod tools;
@@ -12,9 +12,9 @@ mod tools;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand};
 use serde_json::json;
-use veyl_proto::{Decision, Provider};
+use veyl_proto::{Answer, Decision};
 
 use client::Failure;
 
@@ -28,34 +28,24 @@ struct Cli {
     command: Command,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-enum Agent {
-    Claude,
-    Codex,
-}
-
-impl From<Agent> for Provider {
-    fn from(agent: Agent) -> Self {
-        match agent {
-            Agent::Claude => Self::Claude,
-            Agent::Codex => Self::Codex,
-        }
-    }
-}
-
 #[derive(Subcommand)]
 enum Command {
     /// Check that Veyl and its agents are ready.
     Doctor,
     /// Sign in to an agent for Veyl.
     Login {
-        #[arg(value_enum, default_value = "claude")]
-        agent: Agent,
+        /// Its name or identifier.
+        #[arg(default_value = "claude")]
+        agent: String,
     },
+    /// List, add and remove agents.
+    #[command(subcommand)]
+    Agents(agents::Agents),
     /// Ask an agent and follow its work.
     Ask {
-        #[arg(long, value_enum, default_value = "claude")]
-        agent: Agent,
+        /// Its name or identifier. The default agent if not given.
+        #[arg(long)]
+        agent: Option<String>,
         #[arg(required = true)]
         text: Vec<String>,
     },
@@ -65,6 +55,13 @@ enum Command {
     Approve { id: String },
     /// Refuse an action that waits for you.
     Deny { id: String },
+    /// Answer a question that an agent asked about its own work.
+    Answer {
+        id: String,
+        /// `yes`, `no` or `other`.
+        #[arg(value_parser = answer)]
+        answer: Answer,
+    },
     /// Undo a journal entry.
     Undo { entry: String },
     /// List what was done, newest first.
@@ -97,14 +94,20 @@ enum Command {
     Mcp,
 }
 
+fn answer(word: &str) -> Result<Answer, String> {
+    serde_json::from_value(json!(word)).map_err(|_| "say yes, no or other".into())
+}
+
 async fn run(cli: Cli) -> Result<(), Failure> {
     match cli.command {
         Command::Doctor => commands::doctor(cli.json).await,
-        Command::Login { agent } => login::login(agent.into()).map(|never| match never {}),
-        Command::Ask { agent, text } => ask::ask(agent.into(), &text.join(" "), cli.json).await,
+        Command::Login { agent } => agents::login(&agent, cli.json).await,
+        Command::Agents(command) => agents::run(command, cli.json).await,
+        Command::Ask { agent, text } => ask::ask(agent.as_deref(), &text.join(" "), cli.json).await,
         Command::Status => commands::status(cli.json).await,
         Command::Approve { id } => commands::decide(&id, Decision::Allow, cli.json).await,
         Command::Deny { id } => commands::decide(&id, Decision::Deny, cli.json).await,
+        Command::Answer { id, answer } => commands::answer(&id, answer, cli.json).await,
         Command::Undo { entry } => commands::undo(&entry, cli.json).await,
         Command::Journal { limit } => commands::journal(limit, cli.json).await,
         Command::Update { yes } => confirmed::update(yes, cli.json).await,

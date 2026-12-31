@@ -5,13 +5,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::{Instant, sleep_until, timeout};
-use veyl_proto::{AgentStatus, ErrorCode, Provider, Role, Run};
+use veyl_proto::{Agent, AgentState, ErrorBody, ErrorCode, Question, Role, Run};
 
 use crate::daemon::Core;
 use crate::error::{Error, Result};
 use crate::limits::{TEXT_BYTES, cut, json_len};
 use crate::ports::{AgentEvent, AgentRun};
-use crate::state::NewRun;
+use crate::state::{NewRun, now};
 use crate::token::Token;
 
 const START_LIMIT: Duration = Duration::from_secs(30);
@@ -33,8 +33,8 @@ impl Core {
             return Err(Error::invalid("the prompt is too long"));
         }
         let id = chat_id.clone();
-        let provider = self.state.call(move |s| Ok(s.chat(&id)?.provider)).await?;
-        self.check_agent(provider).await?;
+        let agent = self.state.call(move |s| Ok(s.chat(&id)?.agent_id)).await?;
+        self.check_agent(agent).await?;
         let (run, new) = self
             .state
             .call(move |s| s.start_run(&chat_id, &prompt, &key))
@@ -45,55 +45,86 @@ impl Core {
         Ok(run)
     }
 
-    /// Another provider is never used instead.
-    async fn check_agent(&self, provider: Provider) -> Result<()> {
-        let mut status = self.state.call(move |s| Ok(s.agent(provider))).await?;
-        if !(status.installed && status.signed_in) {
+    /// Another agent is never used instead.
+    async fn check_agent(&self, id: String) -> Result<()> {
+        let known = id.clone();
+        let mut agent = self.state.call(move |s| s.present_agent(&known)).await?;
+        let name = agent.name.clone();
+        let unusable = |code, what: &str, reason: &str| {
+            let error = ErrorBody::new(code, format!("{name} {what}"));
+            Err(error.with(json!({"reason": reason})).into())
+        };
+        if !agent.enabled {
+            return unusable(ErrorCode::AgentUnavailable, "is turned off", "agent_off");
+        }
+        if agent.status.state != AgentState::Ready {
             // The user may have signed in since the last look.
-            status = self.probe_agent(provider).await?;
+            agent = self.probe_agent(id).await?;
         }
-        if !status.installed {
-            return Err(Error::new(
+        match agent.status.state {
+            AgentState::Ready => Ok(()),
+            AgentState::Missing | AgentState::Unknown => unusable(
                 ErrorCode::AgentUnavailable,
-                format!("{} is not installed", provider.title()),
-            ));
-        }
-        if !status.signed_in {
-            return Err(Error::new(
+                "is not installed",
+                "agent_missing",
+            ),
+            AgentState::SignedOut => unusable(
                 ErrorCode::NotSignedIn,
-                format!("{} is not signed in", provider.title()),
-            ));
+                "is not signed in",
+                "agent_signed_out",
+            ),
+            AgentState::Unreachable => {
+                unusable(ErrorCode::Network, "does not answer", "agent_unreachable")
+            }
         }
-        Ok(())
+    }
+
+    /// The servers at the same time: one that does not answer takes a while.
+    pub async fn probe_all(self: &Arc<Self>) {
+        let listed = self.state.call(|s| Ok(s.agents().to_vec())).await;
+        let mut probes = tokio::task::JoinSet::new();
+        for agent in listed.unwrap_or_default() {
+            if agent.enabled && !agent.removed {
+                let core = self.clone();
+                probes.spawn(async move { core.probe_agent(agent.id).await.map(drop) });
+            }
+        }
+        while probes.join_next().await.is_some() {}
     }
 
     /// Looks again each time, and tells everyone if something changed.
-    pub async fn probe_agent(&self, provider: Provider) -> Result<AgentStatus> {
-        let _one = self.probing.lock().await;
-        let status = timeout(START_LIMIT, self.agent.probe(provider))
+    pub async fn probe_agent(&self, id: String) -> Result<Agent> {
+        let known = id.clone();
+        let agent = self.state.call(move |s| s.present_agent(&known)).await?;
+        let _one = match agent.kind.is_remote() {
+            true => None,
+            false => Some(self.probing.lock().await),
+        };
+        let status = timeout(START_LIMIT, self.agent.probe(&agent))
             .await
             .map_err(|_| Error::new(ErrorCode::Timeout, "the agent did not answer"))?;
-        let known = status.clone();
-        self.state.post(move |s| s.set_agent(known));
-        Ok(status)
+        self.state
+            .call(move |s| s.set_agent_status(&id, status))
+            .await
     }
 
-    async fn follow(self: Arc<Self>, new: NewRun) {
+    async fn follow(self: Arc<Self>, mut new: NewRun) {
         let run_id = new.run_id.clone();
-        let provider = new.chat.provider;
+        let agent_id = new.chat.agent_id.clone();
         let id = run_id.clone();
         if self.state.call(move |s| s.run_starting(&id)).await.is_err() {
             return; // Cancelled before it began.
         }
         let session = new.chat.agent_session.clone();
         let resumed = session.is_some();
-        let mut result = self.drive(&new, new.token.clone(), session).await;
+        let token = new.token.clone();
+        let mut result = self.drive(&mut new, token, session).await;
         if resumed && matches!(&result, Err(e) if e.0.code == ErrorCode::NotFound) {
             // The agent has lost the session. Starting over is safe only while
             // the run has done nothing.
             let id = run_id.clone();
             match self.state.call(move |s| s.restart_run(&id)).await {
-                Ok(Some(token)) => result = self.drive(&new, token, None).await,
+                Ok(Some(token)) => result = self.drive(&mut new, token, None).await,
                 Ok(None) => {}
                 Err(e) => result = Err(e),
             }
@@ -108,11 +139,11 @@ impl Core {
         }
         if failed {
             // It may have been signed out or removed.
-            let _ = self.probe_agent(provider).await;
+            let _ = self.probe_agent(agent_id).await;
         }
     }
 
-    async fn drive(&self, new: &NewRun, token: Token, session: Option<String>) -> Result<()> {
+    async fn drive(&self, new: &mut NewRun, token: Token, session: Option<String>) -> Result<()> {
         let project = new.project.as_ref().map(|p| Path::new(&p.path));
         let (place, git_dir) = match (&new.chat.worktree, project) {
             (Some(own), Some(project)) => {
@@ -127,9 +158,14 @@ impl Core {
             }
             (_, project) => (project.map(Path::to_owned), None),
         };
+        let (chat_id, run_id) = (new.chat.id.clone(), new.run_id.clone());
+        let history = self.state.call(move |s| s.turns(&chat_id, &run_id));
+        let history = history.await?;
         let spec = AgentRun {
             run_id: new.run_id.clone(),
-            provider: new.chat.provider,
+            agent: new.agent.clone(),
+            title: new.chat.title.clone(),
+            history,
             project: place,
             git_dir,
             prompt: new.prompt.clone(),
@@ -172,6 +208,11 @@ impl Core {
                     stopping = true;
                     (agent.cancel)();
                     deadline = Some(Instant::now() + self.config.stop_limit);
+                }
+                Some(answer) = new.answers.recv() => {
+                    if let Some(answers) = &agent.answers {
+                        let _ = answers.send(answer);
+                    }
                 }
                 _ = sleep_until(flush_at), if !run.delta.is_empty() => run.flush().await?,
                 event = agent.events.recv() => {
@@ -241,6 +282,42 @@ impl Follower<'_> {
                 let summary = started.map_or_else(String::new, |at| self.tools.remove(at).1);
                 let state = if ok { "ok" } else { "failed" };
                 self.tool_state(&name, &summary, state).await?;
+            }
+            AgentEvent::Note(text) => {
+                self.flush().await?;
+                let (chat_id, run_id) = (self.chat_id.clone(), self.run_id.clone());
+                self.core
+                    .state
+                    .call(move |s| s.add_message(&chat_id, &run_id, Role::System, &text))
+                    .await?;
+            }
+            AgentEvent::Asked {
+                id,
+                text,
+                yes,
+                no,
+                other,
+            } => {
+                self.flush().await?;
+                let question = Question {
+                    id,
+                    run_id: self.run_id.clone(),
+                    chat_id: self.chat_id.clone(),
+                    text: cut(&text, 16 * 1024).into(),
+                    yes: cut(&yes, 200).into(),
+                    no: cut(&no, 200).into(),
+                    other: other.map(|other| cut(&other, 200).into()),
+                    open: true,
+                    created_at: now(),
+                };
+                self.core.state.call(move |s| s.ask_user(question)).await?;
+            }
+            AgentEvent::Settled { id } => {
+                let run_id = self.run_id.clone();
+                self.core
+                    .state
+                    .call(move |s| s.settle(&run_id, &id).map(drop))
+                    .await?;
             }
             AgentEvent::Finished { ok, text, .. } => {
                 self.retire().await?;

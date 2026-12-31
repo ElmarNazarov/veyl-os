@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
 use tokio::task::JoinSet;
-use veyl_proto::{Language, Provider, paths};
+use veyl_proto::{Language, paths};
 
 use crate::actions::Areas;
 use crate::error::Result;
@@ -109,9 +109,7 @@ impl Prepared {
         let first = core.clone();
         tasks.spawn(async move {
             first.refresh_apps().await;
-            for provider in Provider::ALL {
-                let _ = first.probe_agent(provider).await;
-            }
+            first.probe_all().await;
         });
         Ok(Daemon {
             core,

@@ -19,9 +19,9 @@ For the shell and `veylctl`. Mode 0600, and the peer UID must match.
 
 | Method | Params | Result |
 |---|---|---|
-| `state.snapshot` | - | `{seq, agents, settings, projects, chats, runs, approvals, apps}`; `agents` has an AgentStatus for each provider, `chats` no archived ones, and `runs` holds unfinished runs only |
+| `state.snapshot` | - | `{seq, agents, settings, projects, chats, runs, approvals, questions, apps}`; `agents` also has removed ones, `questions` only open ones, `chats` no archived ones, and `runs` holds unfinished runs only |
 | `events.subscribe` | `{after_seq?}` | `{seq, resync}`; events follow on this connection. `resync:true` means take a new snapshot |
-| `chats.create` | `{project_id?, title, provider?, worktree?}` | Chat; see "Providers" and "Worktrees" |
+| `chats.create` | `{project_id?, title, agent_id?, worktree?}` | Chat; see "Agents" and "Worktrees" |
 | `chats.rename` | `{chat_id, title}` | Chat |
 | `chats.archive` | `{chat_id}` | `{chat, kept_folder}`; `BUSY` during a run. `kept_folder` is the worktree if it had to stay, else `null` |
 | `chats.history` | `{chat_id, before_seq?, limit}` | `{messages}`, oldest first |
@@ -32,7 +32,15 @@ For the shell and `veylctl`. Mode 0600, and the peer UID must match.
 | `actions.propose` | `{action}` | `{}`; asks the shell to show a confirmation, see `action.proposed`. `UNSUPPORTED` if nobody is subscribed to events |
 | `actions.journal` | `{limit}` | `{entries}`, newest first |
 | `actions.undo` | `{entry_id}` | JournalEntry |
-| `agent.status` | `{provider?}` | AgentStatus: `{provider, installed, version, signed_in}` |
+| `questions.answer` | `{run_id, question_id, answer}`, `yes`, `no` or `other` | Question; `NOT_FOUND` if the agent no longer waits |
+| `agents.check` | a draft, see "Agents" | `{address, plain, models}`; tries it and keeps nothing |
+| `agents.add` | a draft | Agent |
+| `agents.update` | `{id, name?, sign?, enabled?, model?, default?}` | Agent; an empty `model` leaves the choice to the agent |
+| `agents.status` | `{id}` | Agent, after looking at it now |
+| `agents.login` | `{id, secret}` | Agent; Claude and Codex sign in with `veylctl login` instead |
+| `agents.logout` | `{id}` | Agent |
+| `agents.models` | `{id}` | `{models}`, a list of `{id, name}`, empty if there is no choice |
+| `agents.remove` | `{id}` | Agent; `BUSY` during a run, `UNSUPPORTED` for Claude and Codex |
 | `system.status` | - | `{version, staged_version?, rollback_available}` |
 | `vms.check` | - | VmHost: `{problems, cpus, memory_mib, startable_mib, max_memory_mib, disk_free_gib, defaults}` |
 | `vms.list` | - | `{vms}` |
@@ -44,12 +52,44 @@ For the shell and `veylctl`. Mode 0600, and the peer UID must match.
 
 One chat has at most one unfinished run; a second `runs.start` gives `BUSY`.
 
-### Providers
+### Agents
 
-`claude` (the default) or `codex`, fixed when the chat is created. If the provider of
-a chat is missing or signed out, `runs.start` gives `AGENT_UNAVAILABLE` or
-`NOT_SIGNED_IN`; another provider is never used instead. `message.delta` is optional:
-Codex reports whole messages only.
+An Agent is `{id, kind, name, sign, enabled, removed, address, account, command, model, state, version}`.
+
+| `kind` | What it is |
+|---|---|
+| `claude`, `codex` | The two that are always there, with the same words as `id`. They can be turned off, not removed |
+| `alex` | An Alex server: `address`, `account` |
+| `models` | A server with the OpenAI chat interface, for example Ollama: `address`, `model`. Chat only |
+| `program` | A program of the user, `command` is its argument list, see [agent-protocol.md](agent-protocol.md) |
+
+`sign` is `ring`, `square`, `diamond`, `hexagon`, `star` or `wave`. `state` is `unknown`,
+`ready`, `missing`, `signed_out` or `unreachable`, as last seen.
+
+A draft for `agents.check` and `agents.add` is `{kind, name, sign?, address?, account?,
+command?, model?, secret?}`. `secret` is the password of an Alex account or the key of a
+model server. The password is used once to sign in and kept nowhere; the session of
+Alex or the key goes to the keyring of the desktop (Secret Service). Secrets are never
+in the database, in events, in logs or in errors.
+
+Plain `http` works only for this computer, private networks and Tailscale, checked again
+at every connection. Redirects are not followed. `alex` and `models` agents get the text
+of the chat and nothing else: no files, no projects and no Veyl actions.
+
+The agent of a chat is fixed when the chat is created. Without `agent_id` it is the
+`default_agent` of the settings, or the first that is on. If it cannot work, `runs.start`
+gives `AGENT_UNAVAILABLE`, `NOT_SIGNED_IN` or `NETWORK`; another agent is never used
+instead. A removed agent stays in the snapshot with `removed: true`, so its chats keep
+their name and can be read. `message.delta` is optional: Codex and Alex report whole
+messages only.
+
+Errors about a field have `details` `{field, reason}`, for example
+`{"field":"address","reason":"address_plain"}`.
+
+A Question is `{id, run_id, chat_id, text, yes, no, other, open, created_at}`: Alex asks
+the user about its own work. `yes`, `no` and `other` (or `null`) are the labels of the
+answers. The run is `waiting_approval` meanwhile. It has nothing to do with approvals,
+which are about Veyl actions.
 
 ### Worktrees
 
@@ -103,7 +143,8 @@ while the user decides. A refusal or expiry gives `DENIED`. Any other method giv
 | `project.changed` | Project |
 | `settings.changed` | `{key, value}` |
 | `apps.changed` | `{apps}` |
-| `agent.changed` | AgentStatus |
+| `question.changed` | Question |
+| `agent.changed` | Agent, also for a new one |
 | `vm.changed` | Vm, also for a new one |
 | `vm.removed` | `{id}` |
 
@@ -112,12 +153,15 @@ while the user decides. A refusal or expiry gives `DENIED`. Any other method giv
 `theme` (`dark`, `light`), `accent` (`#RRGGBB`), `glass` (`auto`, `solid`, `reduced`, `balanced`, `rich`),
 `wallpaper` (path or `default`), `dock_labels` (`never`, `active`, `always`),
 `dock_autohide`, `do_not_disturb`, `reduced_motion` (booleans), `language` (`ru`, `en`),
-`dock_pinned` (list of program identifiers),
+`dock_pinned` (list of program identifiers), `dock_height` (44 to 100 pixels), `bar_height` (34 to 64
+pixels), `glass_clarity` (0 to 100 percent, `null` means automatic),
 `idle_lock_minutes`, `idle_screen_off_minutes` (0 to 240, 0 means never), `idle_keep_awake` (boolean),
 `night_light` (`off`, `on`, `schedule`), `night_light_from`, `night_light_to` (`HH:MM`),
 `night_light_kelvin` (2500 to 6000), `displays` (list of `{name, scale, mode?}`, scale in percent,
 mode like `1920x1080@60.000`), `keyboard_layouts` (one to four XKB codes),
 `keyboard_switch` (`alt_shift`, `ctrl_shift`, `caps`).
+
+`default_agent` (an agent) is changed with `agents.update` only, so no agent can choose itself.
 
 ## Actions
 

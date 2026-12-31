@@ -55,7 +55,8 @@ pub(crate) struct Process {
     pub reader: Box<dyn Reader>,
     /// Whether `command` is bubblewrap with the agent inside.
     pub sandboxed: bool,
-    pub prompt: String,
+    /// All of its standard input.
+    pub input: String,
     /// Never shown in messages.
     pub token: String,
     /// Time between SIGINT, SIGTERM and SIGKILL.
@@ -131,10 +132,10 @@ async fn watch(
         }
     };
     if let Some(mut stdin) = child.stdin.take() {
-        let prompt = process.prompt;
+        let input = process.input;
         tokio::spawn(async move {
             // A child that ends early closes the pipe; its result tells why.
-            let _ = stdin.write_all(prompt.as_bytes()).await;
+            let _ = stdin.write_all(input.as_bytes()).await;
         });
     }
     let stdout = child.stdout.take().expect("stdout is piped");
@@ -307,7 +308,7 @@ mod tests {
             command,
             reader: Box::new(crate::event::ClaudeReader::default()),
             sandboxed: false,
-            prompt: "hello".into(),
+            input: "hello".into(),
             token: "run-token".into(),
             grace: Duration::from_millis(300),
             files: Vec::new(),

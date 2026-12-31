@@ -117,6 +117,13 @@ pub enum Glass {
 pub enum Setting {
     DockLabels(DockLabels),
     DockAutohide(bool),
+    /// Height of the dock at the bottom in pixels, 44 to 100. The default is 65.
+    DockHeight(u16),
+    /// Height of the bar at the top in pixels, 34 to 64. The default is 42.
+    BarHeight(u16),
+    /// How clear the glass is in percent: 0 is opaque, 100 has no tint at all. Null
+    /// lets the shell choose what keeps text readable on the wallpaper.
+    GlassClarity(Option<u8>),
     DoNotDisturb(bool),
     ReducedMotion(bool),
     Language(Language),
@@ -147,6 +154,9 @@ impl Setting {
         match self {
             Self::DockLabels(_) => "dock_labels",
             Self::DockAutohide(_) => "dock_autohide",
+            Self::DockHeight(_) => "dock_height",
+            Self::BarHeight(_) => "bar_height",
+            Self::GlassClarity(_) => "glass_clarity",
             Self::DoNotDisturb(_) => "do_not_disturb",
             Self::ReducedMotion(_) => "reduced_motion",
             Self::Language(_) => "language",

@@ -3,9 +3,11 @@
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use veyl_proto::{
-    Action, AgentStatus, AppArgs, Approval, ApprovalState, Decision, JournalEntry, Provider,
+    Action, Agent, AgentState, Answer, AppArgs, Approval, ApprovalState, Decision, JournalEntry,
+    Question,
 };
 
+use crate::agents::{known, line};
 use crate::client::{Connection, Failure, protocol};
 use crate::text::{safe, safe_line};
 
@@ -13,25 +15,15 @@ pub fn parse<T: DeserializeOwned>(value: Value) -> Result<T, Failure> {
     serde_json::from_value(value).map_err(protocol)
 }
 
-fn agent_line(agent: &AgentStatus) -> String {
-    let name = agent.provider.title();
-    let version = safe_line(agent.version.as_deref().unwrap_or("unknown version"));
-    if !agent.installed {
-        format!("{name} is not installed")
-    } else if !agent.signed_in {
-        let which = json!(agent.provider);
-        let which = which.as_str().unwrap_or_default();
-        format!("{name} {version} is not signed in: run `veylctl login {which}`")
-    } else {
-        format!("{name} {version}, signed in")
-    }
-}
-
-async fn agents(connection: &mut Connection) -> Result<Vec<AgentStatus>, Failure> {
-    let mut agents = Vec::new();
-    for provider in Provider::ALL {
-        let asked = json!({"provider": provider});
-        agents.push(parse(connection.call("agent.status", asked).await?)?);
+/// Asks every agent that is turned on how it is.
+async fn agents(connection: &mut Connection) -> Result<Vec<Agent>, Failure> {
+    let mut agents = known(connection).await?;
+    for agent in agents.iter_mut().filter(|agent| agent.enabled) {
+        *agent = parse(
+            connection
+                .call("agents.status", json!({"id": agent.id}))
+                .await?,
+        )?;
     }
     Ok(agents)
 }
@@ -41,13 +33,15 @@ pub async fn doctor(json_output: bool) -> Result<(), Failure> {
     let mut connection = Connection::user().await?;
     let system = connection.call("system.status", json!({})).await?;
     let agents = agents(&mut connection).await?;
-    let ok = agents.iter().any(|a| a.installed && a.signed_in);
+    let ok = agents
+        .iter()
+        .any(|a| a.enabled && a.status.state == AgentState::Ready);
     if json_output {
         println!("{}", json!({"ok": ok, "system": system, "agents": agents}));
     } else {
         println!("veyld: running, version {}", version(&system));
         for agent in &agents {
-            println!("agent: {}", agent_line(agent));
+            println!("agent: {}", line(agent));
         }
     }
     if ok {
@@ -79,7 +73,7 @@ pub async fn status(json_output: bool) -> Result<(), Failure> {
         println!("Version {} starts after a restart", safe_line(staged));
     }
     for agent in &agents {
-        println!("Agent: {}", agent_line(agent));
+        println!("Agent: {}", line(agent));
     }
     println!("Unfinished runs: {}", runs.as_array().map_or(0, Vec::len));
     for approval in approvals.as_array().into_iter().flatten() {
@@ -90,6 +84,13 @@ pub async fn status(json_output: bool) -> Result<(), Failure> {
                 safe_line(approval["id"].as_str().unwrap_or("?")),
             );
         }
+    }
+    for question in snapshot["questions"].as_array().into_iter().flatten() {
+        println!(
+            "Waiting for you: {} (veylctl answer {} yes)",
+            safe_line(question["text"].as_str().unwrap_or_default()),
+            safe_line(question["id"].as_str().unwrap_or("?")),
+        );
     }
     Ok(())
 }
@@ -136,6 +137,27 @@ pub async fn decide(id: &str, decision: Decision, json_output: bool) -> Result<(
         println!("Allowed.");
     } else {
         println!("Refused.");
+    }
+    Ok(())
+}
+
+pub async fn answer(id: &str, answer: Answer, json_output: bool) -> Result<(), Failure> {
+    let mut connection = Connection::user().await?;
+    let mut snapshot = connection.call("state.snapshot", json!({})).await?;
+    let questions: Vec<Question> = parse(snapshot["questions"].take())?;
+    let question = questions
+        .into_iter()
+        .find(|q| q.id == id)
+        .ok_or_else(|| Failure::Failed(format!("no question with id {id} is waiting")))?;
+    if answer == Answer::Other && question.other.is_none() {
+        return Err(Failure::Usage("this question takes only yes or no".into()));
+    }
+    let answer = json!({"run_id": question.run_id, "question_id": id, "answer": answer});
+    let result = connection.call("questions.answer", answer).await?;
+    if json_output {
+        println!("{result}");
+    } else {
+        println!("Answered: {}", safe(&question.text));
     }
     Ok(())
 }
