@@ -14,6 +14,20 @@ Scope {
     readonly property bool focused: Ui.dockFocused && Ui.focusedScreen === modelData
     readonly property bool shown: !autohide || peek || focused || (Ui.panel === "dock-menu" && Ui.panelScreen === modelData.name)
     property bool peek: false
+    // 0 is below the edge of the screen, 1 in place: the dock slides.
+    property real slide: shown ? 1 : 0
+    Behavior on slide {
+        NumberAnimation { duration: Tokens.reducedMotion ? 0 : 260; easing.type: Easing.OutCubic }
+    }
+    // The pointer is at the edge or on the dock. The dock passes under the pointer on
+    // its way, so neither of the two alone says that the user has left.
+    property bool atEdge: false
+    property bool onDock: false
+    readonly property bool wanted: atEdge || onDock
+    onWantedChanged: {
+        showDelay.running = wanted && !peek;
+        hideDelay.running = !wanted && peek;
+    }
 
     readonly property var pinned: Apps.pinnedIds().map(id => Apps.byId(id)).filter(a => a)
     readonly property var running: {
@@ -28,9 +42,10 @@ Scope {
         return extra;
     }
 
-    // Thin strip that brings a hidden dock back.
+    // Thin strip at the edge that brings a hidden dock back.
     LazyLoader {
-        active: root.autohide && !root.shown
+        active: root.autohide
+        onActiveChanged: if (!active) root.atEdge = false
         PanelWindow {
             screen: root.modelData
             color: "transparent"
@@ -43,14 +58,13 @@ Scope {
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
-                onEntered: showDelay.start()
-                onExited: showDelay.stop()
+                onContainsMouseChanged: root.atEdge = containsMouse
             }
         }
     }
     Timer {
         id: showDelay
-        interval: 180
+        interval: 120
         onTriggered: root.peek = true
     }
     Timer {
@@ -60,7 +74,8 @@ Scope {
     }
 
     LazyLoader {
-        active: root.shown
+        // Also there while hidden: a window made only now would miss its own slide.
+        active: true
         PanelWindow {
             id: win
 
@@ -68,21 +83,23 @@ Scope {
             color: "transparent"
             implicitWidth: Math.min(row.implicitWidth + 22, root.modelData.width - 32)
             implicitHeight: Tokens.dockHeight
-            exclusiveZone: root.autohide ? 0 : Tokens.dockHeight + Tokens.dockBottom + 8 - margins.bottom
+            exclusiveZone: root.autohide ? 0 : Tokens.dockHeight + 8
             exclusionMode: root.autohide ? ExclusionMode.Ignore : ExclusionMode.Normal
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.namespace: "veyl-dock"
             WlrLayershell.keyboardFocus: root.focused ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
             anchors.bottom: true
-            margins.bottom: Tokens.dockBottom
+            // Moving starts with a sliver on the screen, because niri hardly redraws a
+            // surface that is fully outside. At rest it is out of sight with its shadow.
+            margins.bottom: root.slide === 0 ? -Tokens.dockHeight - 60 : Tokens.dockBottom - Math.round((1 - root.slide) * (Tokens.dockHeight + Tokens.dockBottom - 2))
 
             HoverHandler {
-                onHoveredChanged: hovered ? hideDelay.stop() : hideDelay.start()
+                onHoveredChanged: root.onDock = hovered
             }
 
             GlassSurface {
                 anchors.fill: parent
-                radius: 25
+                radius: Math.min(25, height / 2)
 
                 Flickable {
                     anchors.fill: parent
@@ -152,10 +169,18 @@ Scope {
                                 readonly property string labels: Veyld.setting("dock_labels", "active")
                                 label: modelData.name + (windows.length > 1 ? ", " + I18n.n("dock.windows", windows.length) : "")
                                 running: windows.length > 0
+                                several: windows.length > 1
                                 lit: windows.some(w => w.is_focused)
                                 caption: labels === "always" || (labels === "active" && lit) ? modelData.name : ""
-                                onClicked: Apps.activate(modelData.id)
-                                onSecondaryClicked: {
+                                onClicked: {
+                                    const listed = Ui.panel === "dock-menu" && Ui.menuApp?.id === modelData.id;
+                                    if (Apps.activate(modelData.id) || listed)
+                                        Ui.closeAll();
+                                    else
+                                        showMenu();
+                                }
+                                onSecondaryClicked: showMenu()
+                                function showMenu(): void {
                                     Ui.closeAll();
                                     Ui.menuApp = modelData;
                                     Ui.menuX = win.itemPosition(item).x + item.width / 2 + (root.modelData.width - win.width) / 2;
@@ -175,7 +200,12 @@ Scope {
                             label: I18n.t("chat.window") + (Veyld.activeRuns.length ? ", " + I18n.n("activity.running", Veyld.activeRuns.length) : "")
                             running: Ui.chatOpen
                             lit: Niri.focusedWindow?.title === I18n.t("chat.window") && Niri.focusedWindow?.app_id === "org.quickshell"
-                            onClicked: Ui.openChat(Ui.chatId)
+                            onClicked: {
+                                if (lit)
+                                    Niri.minimize(Niri.focusedWindow.id);
+                                else
+                                    Ui.openChat(Ui.chatId);
+                            }
                             AgentMark {
                                 anchors.centerIn: parent
                                 size: 32
@@ -193,7 +223,12 @@ Scope {
                             label: I18n.t("settings.window")
                             running: true
                             lit: Niri.focusedWindow?.title === I18n.t("settings.window") && Niri.focusedWindow?.app_id === "org.quickshell"
-                            onClicked: Ui.openSettings("")
+                            onClicked: {
+                                if (lit)
+                                    Niri.minimize(Niri.focusedWindow.id);
+                                else
+                                    Ui.openSettings("");
+                            }
                             Icon {
                                 anchors.centerIn: parent
                                 name: "sliders"
@@ -212,7 +247,7 @@ Scope {
         Rectangle {
             anchors.centerIn: parent
             width: 1
-            height: 29
+            height: Math.round(29 * Tokens.dockScale)
             color: Tokens.outlineStrong
         }
     }

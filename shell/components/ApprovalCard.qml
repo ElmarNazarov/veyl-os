@@ -32,7 +32,7 @@ Item {
     readonly property string subject: {
         const a = root.action.args ?? {};
         if (a.app_id)
-            return Apps.byId(a.app_id)?.name ?? a.app_id;
+            return Apps.byId(a.app_id)?.name ?? Apps.storeNames[a.app_id] ?? a.app_id;
         return a.name || (a.path ? a.path.split("/").pop() : "");
     }
 
@@ -91,7 +91,7 @@ Item {
                 Icon {
                     anchors.centerIn: parent
                     size: 18
-                    name: root.phase === "failed" ? "alert" : root.phase === "done" ? "check" : root.action.type.startsWith("system.") ? "restart" : root.action.type === "app.remove" ? "trash" : root.action.type === "windows.install" ? "windows" : "lock"
+                    name: root.phase === "failed" ? "alert" : root.phase === "done" ? "check" : root.action.type.startsWith("system.") ? "restart" : root.action.type === "app.remove" ? "trash" : root.action.type === "app.install" ? "download" : root.action.type === "windows.install" ? "windows" : "lock"
                     color: sign.tone
                 }
             }

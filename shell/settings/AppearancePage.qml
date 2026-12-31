@@ -24,18 +24,6 @@ Column {
         }
     }
     SettingRow {
-        id: glass
-        title: I18n.t("key.glass")
-        note: I18n.t("note.glass." + Tokens.glass)
-        Segmented {
-            width: 300
-            label: glass.title
-            value: Tokens.glass
-            options: ["solid", "balanced", "rich"].map(v => ({ value: v, text: I18n.t("value.glass." + v) }))
-            onPicked: value => Veyld.setAppearance({ glass: value }, glass.result)
-        }
-    }
-    SettingRow {
         id: accent
         title: I18n.t("key.accent")
         Repeater {
@@ -68,6 +56,17 @@ Column {
                 }
             }
         }
+    }
+    SlideRow {
+        key: "glass_clarity"
+        title: I18n.t("key.glass_clarity")
+        note: I18n.t(Tokens.solid ? "note.glass_clarity.off" : Tokens.size("glass_clarity", -1) < 0 ? "note.glass_clarity.auto" : "note.glass_clarity")
+        enabled: !Tokens.solid
+        opacity: enabled ? 1 : 0.6
+        step: 5
+        usual: Math.round((1 - Tokens.readableAlpha) * 100)
+        recommended: null
+        unit: " %"
     }
     SettingRow {
         id: wallpaper

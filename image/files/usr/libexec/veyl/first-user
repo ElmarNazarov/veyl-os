@@ -1,0 +1,103 @@
+#!/usr/bin/python3 -I
+"""Create the first user of the computer, an administrator. Runs as root.
+
+Started by veyl-first-user.socket for one connection of the login screen, which is
+standard input and output. Reads one JSON line {language, login, name, password} and
+answers {"ok": true} or {"error": code}. Does nothing once a normal user exists.
+"""
+import grp
+import json
+import os
+import pwd
+import re
+import socket
+import struct
+import subprocess
+import sys
+
+LOCALES = {"en": "en_US.UTF-8", "ru": "ru_RU.UTF-8"}
+
+
+class Refused(Exception):
+    pass
+
+
+def check_caller(connection):
+    size = struct.calcsize("3i")
+    _, uid, _ = struct.unpack("3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, size))
+    if uid != pwd.getpwnam("greetd").pw_uid:
+        raise Refused("failed")
+
+
+def read_request(connection):
+    data = b""
+    while not data.endswith(b"\n"):
+        chunk = connection.recv(4096)
+        if not chunk or len(data) > 4096:
+            raise Refused("failed")
+        data += chunk
+    try:
+        request = json.loads(data)
+        fields = [request[key] for key in ("language", "login", "name", "password")]
+    except (ValueError, TypeError, KeyError):
+        raise Refused("failed") from None
+    if not all(isinstance(field, str) for field in fields):
+        raise Refused("failed")
+    return fields
+
+
+def exists(lookup, name):
+    try:
+        lookup(name)
+        return True
+    except KeyError:
+        return False
+
+
+def create(language, login, name, password):
+    if any(1000 <= user.pw_uid <= 60000 for user in pwd.getpwall()):
+        raise Refused("exists")
+    if language not in LOCALES:
+        raise Refused("failed")
+    if not (0 < len(name) <= 64 and name.strip() == name and name.isprintable()) or set(name) & set(":,"):
+        raise Refused("name")
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", login):
+        raise Refused("login")
+    if exists(pwd.getpwnam, login) or exists(grp.getgrnam, login):
+        raise Refused("login_taken")
+    if not (8 <= len(password) <= 128 and password.isprintable()):
+        raise Refused("password")
+
+    run("localectl", "set-locale", f"LANG={LOCALES[language]}")
+    try:
+        run("useradd", "--create-home", "--shell=/bin/bash", "--groups=wheel", f"--comment={name}", login)
+        run("chpasswd", text=f"{login}:{password}\n")
+    except subprocess.CalledProcessError:
+        # A user without a password would close the setup and could not sign in.
+        if exists(pwd.getpwnam, login):
+            run("userdel", "--remove", login)
+        raise
+
+
+def run(*command, text=""):
+    subprocess.run(command, input=text.encode(), stdout=subprocess.DEVNULL, check=True)
+
+
+def main():
+    os.environ["PATH"] = "/usr/sbin:/usr/bin"
+    connection = socket.socket(fileno=os.dup(0))
+    connection.settimeout(10)
+    try:
+        check_caller(connection)
+        create(*read_request(connection))
+        answer = {"ok": True}
+    except Refused as refused:
+        answer = {"error": str(refused)}
+    except (OSError, subprocess.SubprocessError) as problem:
+        # The message names the command, never its input.
+        print(f"the user was not created: {problem}", file=sys.stderr)
+        answer = {"error": "failed"}
+    connection.sendall(json.dumps(answer).encode() + b"\n")
+
+
+main()

@@ -21,8 +21,32 @@ Singleton {
     // Sound
     readonly property var sink: Pipewire.defaultAudioSink?.audio ? Pipewire.defaultAudioSink : null
     readonly property var sinks: Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio)
+    readonly property var source: Pipewire.defaultAudioSource?.audio ? Pipewire.defaultAudioSource : null
+    readonly property var sources: Pipewire.nodes.values.filter(n => !n.isSink && !n.isStream && n.audio)
+    // Programs that play something now.
+    readonly property var players: Pipewire.nodes.values.filter(n => n.isSink && n.isStream && n.audio)
     PwObjectTracker {
-        objects: root.sinks
+        objects: root.sinks.concat(root.sources, root.players)
+    }
+
+    // Power profiles that change something: the service also offers them on computers
+    // without any support, with a stand-in driver.
+    property var powerProfiles: []
+    readonly property string powerProfile: ({ [PowerProfile.PowerSaver]: "power-saver", [PowerProfile.Balanced]: "balanced", [PowerProfile.Performance]: "performance" })[PowerProfiles.profile] ?? ""
+    function setPowerProfile(name: string): void {
+        PowerProfiles.profile = name === "power-saver" ? PowerProfile.PowerSaver : name === "performance" ? PowerProfile.Performance : PowerProfile.Balanced;
+    }
+    Process {
+        command: ["busctl", "--system", "--json=short", "get-property", "net.hadess.PowerProfiles", "/net/hadess/PowerProfiles", "net.hadess.PowerProfiles", "Profiles"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!text)
+                    return;
+                const real = JSON.parse(text).data.filter(p => [p.CpuDriver, p.PlatformDriver, p.Driver].some(d => d && d.data !== "placeholder"));
+                root.powerProfiles = real.map(p => p.Profile.data).filter(p => ["power-saver", "balanced", "performance"].includes(p));
+            }
+        }
     }
 
     // Network. Quickshell 0.2 reports Wi-Fi only, so a cable is read from NetworkManager's own tool.
@@ -153,10 +177,7 @@ Singleton {
         }
         onStarted: worked = true
         // The terminal is used for signing in, so its end may change the agent's state.
-        onExited: Veyld.request("agent.status", {}, r => {
-            if (r)
-                Veyld.agent = r;
-        })
+        onExited: ["claude", "codex"].forEach(id => Veyld.checkAgent(id))
         onRunningChanged: if (!running && !worked) Qt.callLater(attempt)
     }
 }

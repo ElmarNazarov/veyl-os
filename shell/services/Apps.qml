@@ -73,15 +73,19 @@ Singleton {
             entry.execute();
     }
 
-    // Shows the newest window; pressing again goes through the other ones.
-    function activate(id: string): void {
+    // Starts the program or shows its newest window. Pressing again minimises the only
+    // window; with several of them the answer is false and the dock shows their list.
+    function activate(id: string): bool {
         const open = windowsOf(id);
         if (!open.length)
             launch(id);
-        else if (open[0].is_focused && open.length > 1)
-            Niri.focusWindow(open[open.length - 1].id);
-        else
+        else if (!open[0].is_focused)
             Niri.focusWindow(open[0].id);
+        else if (open.length === 1)
+            Niri.minimize(open[0].id);
+        else
+            return false;
+        return true;
     }
 
     function isPinned(id: string): bool {
@@ -94,6 +98,17 @@ Singleton {
     }
 
     // Exact, then prefix, then word start, then anywhere, then letters in order.
+    // Programs on Flathub that can be installed. done([{id, name, summary, icon}], error)
+    property var storeNames: ({})
+    function searchStore(query: string, done: var): void {
+        Veyld.execute({ type: "app.search", args: { query: query } }, false, (result, error) => {
+            const found = Array.isArray(result?.outcome.data) ? result.outcome.data : result?.outcome.data?.apps ?? [];
+            for (const app of found)
+                root.storeNames[app.id] = app.name;
+            done(found.filter(a => !a.installed), error);
+        });
+    }
+
     function score(text: string, query: string): real {
         const t = text.toLowerCase(), q = query.toLowerCase().trim();
         if (!q)

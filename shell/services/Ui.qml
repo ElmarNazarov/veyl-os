@@ -18,9 +18,20 @@ Singleton {
     property bool chatOpen: false
     property string chatId: ""       // empty means a new conversation
     property string chatProject: ""  // project of a new conversation
+    property string chatAgent: ""    // and its agent; empty means the default one
+    property bool chatWorktree: false      // and whether it gets its own branch
 
     property bool settingsOpen: false
     property string settingsPage: "appearance"
+    // Of that agent: added tools by their identifier, "server" or "plugin" for the forms.
+    property string settingsTools: ""
+    onSettingsAgentChanged: settingsTools = ""
+    // Just added and not tried yet. The first start also downloads what later runs need.
+    property string untriedTools: ""
+    property string settingsAgent: ""  // on the page of agents: an agent, "new", or empty for the list
+
+    property bool systemsOpen: false
+    property string systemId: ""     // empty means a new system
 
     property bool dockFocused: false
     property bool barFocused: false
@@ -58,6 +69,8 @@ Singleton {
     function openChat(id: string): void {
         closeAll();
         root.chatId = id;
+        root.chatAgent = "";
+        root.chatWorktree = false;
         root.chatProject = Veyld.chat(id)?.project_id ?? "";
         root.chatOpen = true;
         raise("chat");
@@ -76,9 +89,21 @@ Singleton {
         raise("settings");
     }
 
+    // which: an agent, "new" for the form, or empty for the list.
+    function openAgent(which: string): void {
+        root.settingsAgent = which;
+        openSettings("agent");
+    }
+
+    function openSystems(): void {
+        closeAll();
+        root.systemsOpen = true;
+        raise("systems");
+    }
+
     // An already open window comes to the front.
     function raise(which: string): void {
-        const title = I18n.t(which === "chat" ? "chat.window" : "settings.window");
+        const title = I18n.t(which + ".window");
         const w = Niri.windows.find(x => x.app_id === "org.quickshell" && x.title === title);
         if (w)
             Niri.focusWindow(w.id);

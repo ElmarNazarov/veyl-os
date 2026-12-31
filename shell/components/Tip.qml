@@ -23,7 +23,7 @@ Scope {
     }
 
     LazyLoader {
-        active: root.due && root.shown
+        active: root.due && root.shown && root.text !== ""
 
         PopupWindow {
             visible: true

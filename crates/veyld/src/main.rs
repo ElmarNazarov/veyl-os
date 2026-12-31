@@ -1,7 +1,5 @@
-mod claude;
 mod executor;
 
-use claude::ClaudeCode;
 use executor::Actions;
 use std::error::Error;
 use std::path::PathBuf;
@@ -9,7 +7,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use tokio::signal::unix::{SignalKind, signal};
 use veyl_proto::Language;
-use veyld::{Config, Prepared, notify};
+use veyld::{Agents, Config, Keyring, Prepared, Toolbox, notify};
 
 fn main() -> ExitCode {
     // Before any thread or file exists.
@@ -45,7 +43,9 @@ async fn run() -> Result<(), Box<dyn Error>> {
 
     let prepared = Prepared::new(config)?;
     let actions = Actions::new(prepared.state.clone())?;
-    let daemon = prepared.start(Arc::new(actions), Arc::new(ClaudeCode))?;
+    let toolbox = Toolbox::new(Arc::new(Keyring), veyl_agent::Agent::system()?);
+    let agents = Agents::new(Arc::new(Keyring));
+    let daemon = prepared.start(Arc::new(actions), Arc::new(agents), toolbox)?;
     notify::notify("READY=1");
     tokio::select! {
         _ = terminate.recv() => {}

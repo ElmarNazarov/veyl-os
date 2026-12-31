@@ -1,0 +1,127 @@
+name: release
+# Builds, signs and publishes one version. Starts only by hand, see docs/release.md.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: To publish, type the version from Cargo.toml, for example 0.1.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency: release
+
+env:
+  REGISTRY: ghcr.io/elmarnazarov
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          version="$(dev/version.sh)"
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "Releases are made from the main branch only."
+          [ "$CONFIRM" = "$version" ] || fail "Not confirmed: the version in Cargo.toml is $version."
+          grep -q "^## $version " CHANGELOG.md || fail "CHANGELOG.md has no section for $version."
+          [ -e image/files/usr/share/veyl/keys/veyl-os.pub ] || fail "The public signing key is missing, see docs/release.md."
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" >/dev/null 2>&1; then
+            fail "Version $version is already released."
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    # The signing key is a secret of this environment. Its settings can require an approval.
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { variant: standard, name: veyl-os }
+          - { variant: nvidia, name: veyl-os-nvidia }
+    env:
+      VEYL_VERSION: ${{ needs.check.outputs.version }}
+      VEYL_IMAGE: localhost/${{ matrix.name }}:45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: sigstore/cosign-installer@v4.1.4
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Check the origin of the NVIDIA modules
+        if: matrix.variant == 'nvidia'
+        run: |
+          set -euo pipefail
+          source=ghcr.io/ublue-os/akmods-nvidia-open
+          digest="$(skopeo inspect --format '{{.Digest}}' "docker://$source:main-45")"
+          cosign verify --key image/nvidia/ublue-cosign.pub "$source@$digest" >/dev/null
+          echo "NVIDIA_AKMODS=$source@$digest" >> "$GITHUB_ENV"
+      - name: Build the image and the installer
+        run: bash image/build.sh iso ${{ matrix.variant }}
+      - name: Sign and publish the image under its version
+        env:
+          SIGNING_KEY: ${{ secrets.VEYL_SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.VEYL_SIGNING_PASSWORD }}
+          TOKEN: ${{ github.token }}
+        run: bash image/publish.sh "$VEYL_IMAGE" "$REGISTRY/${{ matrix.name }}:$VEYL_VERSION"
+      - name: Split the installer
+        # A file of a GitHub release may have at most 2 GiB.
+        run: |
+          set -euo pipefail
+          cd output
+          sudo chown "$USER" "veyl-${{ matrix.variant }}.iso"
+          mv "veyl-${{ matrix.variant }}.iso" "veyl-$VEYL_VERSION-${{ matrix.variant }}-x86_64.iso"
+          sha256sum ./*.iso > "SHA256SUMS-${{ matrix.variant }}"
+          split --bytes=1900M --numeric-suffixes=1 --suffix-length=1 ./*.iso "veyl-$VEYL_VERSION-${{ matrix.variant }}-x86_64.iso.part"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-${{ matrix.variant }}
+          path: |
+            output/*.part*
+            output/SHA256SUMS-*
+          compression-level: 0
+          retention-days: 3
+
+  # Only after both variants are ready. From here on installed systems see the version.
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Make the version the latest one
+        run: |
+          set -euo pipefail
+          skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          for name in veyl-os veyl-os-nvidia; do
+            # The same digest gets a second name, so its signature stays valid.
+            skopeo copy --preserve-digests "docker://$REGISTRY/$name:$VERSION" "docker://$REGISTRY/$name:latest"
+          done
+      - name: Create the GitHub release
+        run: |
+          set -euo pipefail
+          awk -v start="## $VERSION " 'index($0, "## ") == 1 { on = index($0, start) == 1; next } on' CHANGELOG.md > notes.md
+          printf '\n%s\n' "How to join, check and write the installer: docs/install.md" >> notes.md
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Veyl $VERSION" --notes-file notes.md installers/*

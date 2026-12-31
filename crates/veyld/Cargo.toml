@@ -10,7 +10,10 @@ publish.workspace = true
 veyl-proto.workspace = true
 veyl-actions = { path = "../veyl-actions" }
 veyl-agent = { path = "../veyl-agent" }
+veyl-remote = { path = "../veyl-remote" }
 veyl-store = { path = "../veyl-store" }
+veyl-tools = { path = "../veyl-tools" }
+veyl-vms = { path = "../veyl-vms" }
 async-trait.workspace = true
 rustix = { version = "1", features = ["fs", "process"] }
 serde.workspace = true
@@ -21,7 +24,10 @@ tracing-subscriber = "0.3"
 uuid.workspace = true
 
 [dev-dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 tempfile.workspace = true
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+url = "2"
 
 [[test]]
 name = "daemon"

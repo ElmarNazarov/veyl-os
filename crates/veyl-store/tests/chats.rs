@@ -7,7 +7,7 @@ fn migrates_from_empty_and_reopens() {
     let path = dir.path().join("sub/state.db");
     let chat = {
         let store = Store::open(&path).unwrap();
-        store.create_chat(None, "first").unwrap()
+        store.create_chat(None, "first", "claude", None).unwrap()
     };
     let store = Store::open(&path).unwrap();
     assert_eq!(store.list_chats().unwrap(), vec![chat]);
@@ -31,14 +31,18 @@ fn creates_renames_and_sets_the_session_of_a_chat() {
     let project = store
         .create_project("Site", "/home/u/Projects/site")
         .unwrap();
-    let chat = store.create_chat(Some(&project.id), "a").unwrap();
+    let chat = store
+        .create_chat(Some(&project.id), "a", "claude", None)
+        .unwrap();
     assert_eq!(chat.project_id.as_deref(), Some(project.id.as_str()));
     assert_eq!(store.rename_chat(&chat.id, "b").unwrap().title, "b");
     let updated = store.set_chat_agent_session(&chat.id, Some("s1")).unwrap();
     assert_eq!(updated.agent_session.as_deref(), Some("s1"));
     assert_eq!(store.list_chats().unwrap(), vec![updated]);
 
-    let missing = store.create_chat(Some("nope"), "x").unwrap_err();
+    let missing = store
+        .create_chat(Some("nope"), "x", "claude", None)
+        .unwrap_err();
     assert_eq!(missing.code, ErrorCode::NotFound);
     let missing = store.rename_chat("nope", "x").unwrap_err();
     assert_eq!(missing.code, ErrorCode::NotFound);
@@ -62,8 +66,8 @@ fn creates_lists_and_archives_projects() {
 #[test]
 fn pages_through_ten_thousand_messages() {
     let store = Store::open_in_memory().unwrap();
-    let chat = store.create_chat(None, "long").unwrap();
-    let other = store.create_chat(None, "other").unwrap();
+    let chat = store.create_chat(None, "long", "claude", None).unwrap();
+    let other = store.create_chat(None, "other", "claude", None).unwrap();
     store
         .add_message(&other.id, None, Role::User, "elsewhere")
         .unwrap();

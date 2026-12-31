@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -9,12 +10,34 @@ use tokio::net::UnixStream;
 use tokio::sync::{Notify, mpsc};
 use tokio::time::timeout;
 use veyl_proto::{
-    Action, ActionOutcome, AgentStatus, AppEntry, ErrorBody, Project, UndoData, paths,
+    Action, ActionOutcome, Agent, AgentState, AgentStatus, AppEntry, ErrorBody, Model, Project,
+    UndoData, paths,
 };
-use veyld::ports::{ActionPort, AgentEvent, AgentHandle, AgentPort, AgentRun};
-use veyld::{Config, Daemon, Prepared};
+use veyld::ports::{ActionPort, AgentEvent, AgentHandle, AgentPort, AgentRun, Checked};
+use veyld::{Config, Daemon, Prepared, Secret, Secrets, Toolbox};
 
 const PATIENCE: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Default)]
+pub struct Memory(pub Arc<Mutex<HashMap<String, String>>>);
+
+#[async_trait]
+impl Secrets for Memory {
+    async fn get(&self, id: &str) -> Result<Option<Secret>, ErrorBody> {
+        Ok(self.0.lock().unwrap().get(id).map(Secret::new))
+    }
+
+    async fn set(&self, id: &str, _: &str, secret: &Secret) -> Result<(), ErrorBody> {
+        let secret = secret.expose().to_owned();
+        self.0.lock().unwrap().insert(id.into(), secret);
+        Ok(())
+    }
+
+    async fn delete(&self, id: &str) -> Result<(), ErrorBody> {
+        self.0.lock().unwrap().remove(id);
+        Ok(())
+    }
+}
 
 #[derive(Default)]
 struct FakeActions(Mutex<Vec<Action>>);
@@ -68,12 +91,31 @@ impl Started {
 
 #[async_trait]
 impl AgentPort for FakeAgent {
-    async fn probe(&self) -> AgentStatus {
+    /// Only Claude is signed in.
+    async fn probe(&self, agent: &Agent) -> AgentStatus {
         AgentStatus {
-            installed: true,
+            state: match agent.id.as_str() {
+                "claude" => AgentState::Ready,
+                _ => AgentState::SignedOut,
+            },
             version: None,
-            signed_in: true,
         }
+    }
+
+    async fn check(&self, _: &Agent, _: Option<Secret>) -> Result<Checked, ErrorBody> {
+        Ok(Checked::default())
+    }
+
+    async fn sign_in(&self, _: &Agent, _: Secret) -> Result<(), ErrorBody> {
+        Ok(())
+    }
+
+    async fn sign_out(&self, _: &Agent) -> Result<(), ErrorBody> {
+        Ok(())
+    }
+
+    async fn models(&self, _: &Agent) -> Result<Vec<Model>, ErrorBody> {
+        Ok(Vec::new())
     }
 
     async fn start(&self, run: AgentRun) -> Result<AgentHandle, ErrorBody> {
@@ -88,11 +130,13 @@ impl AgentPort for FakeAgent {
         Ok(AgentHandle {
             events: receiver,
             cancel: Box::new(move || cancel.notify_one()),
+            answers: None,
         })
     }
 }
 
 pub struct World {
+    pub secrets: Memory,
     dir: TempDir,
     daemon: Option<Daemon>,
     actions: Arc<FakeActions>,
@@ -103,8 +147,12 @@ impl World {
     pub async fn start() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let actions = Arc::new(FakeActions::default());
-        let (daemon, agents) = launch(dir.path(), actions.clone());
+        let (started, agents) = mpsc::unbounded_channel();
+        let secrets = Memory::default();
+        let agent = Arc::new(FakeAgent(started));
+        let daemon = launch(dir.path(), actions.clone(), agent, secrets.clone());
         Self {
+            secrets,
             dir,
             daemon: Some(daemon),
             actions,
@@ -112,13 +160,50 @@ impl World {
         }
     }
 
+    /// With real agents instead of the fake one.
+    pub async fn with(agents: Arc<dyn AgentPort>, secrets: Memory) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let actions = Arc::new(FakeActions::default());
+        Self {
+            daemon: Some(launch(dir.path(), actions.clone(), agents, secrets.clone())),
+            secrets,
+            dir,
+            actions,
+            agents: mpsc::unbounded_channel().1.into(),
+        }
+    }
+
+    /// Looks into every file that the daemon has written.
+    pub fn has_no(&self, secrets: &[&str]) {
+        let mut files = 0;
+        for entry in std::fs::read_dir(self.dir.path()).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_file() {
+                files += 1;
+                let bytes = std::fs::read(&path).unwrap();
+                for secret in secrets {
+                    let found = bytes.windows(secret.len()).any(|w| w == secret.as_bytes());
+                    assert!(!found, "a secret is in {path:?}");
+                }
+            }
+        }
+        assert!(files > 0);
+    }
+
     /// Ends the daemon without giving it a chance to clean up.
     pub async fn crash_and_restart(&mut self) {
         drop(self.daemon.take());
         // Both daemons live in this process, so let the old one settle.
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let (daemon, agents) = launch(self.dir.path(), self.actions.clone());
-        self.daemon = Some(daemon);
+        let (started, agents) = mpsc::unbounded_channel();
+        let agent = Arc::new(FakeAgent(started));
+        let secrets = self.secrets.clone();
+        self.daemon = Some(launch(
+            self.dir.path(),
+            self.actions.clone(),
+            agent,
+            secrets,
+        ));
         self.agents = agents.into();
     }
 
@@ -147,12 +232,23 @@ impl World {
     }
 }
 
-fn launch(dir: &Path, actions: Arc<FakeActions>) -> (Daemon, mpsc::UnboundedReceiver<Started>) {
-    let (started, agents) = mpsc::unbounded_channel();
+fn launch(
+    dir: &Path,
+    actions: Arc<FakeActions>,
+    agent: Arc<dyn AgentPort>,
+    secrets: Memory,
+) -> Daemon {
     let config = Config::new(dir.into(), dir.join("state.db"));
     let prepared = Prepared::new(config).unwrap();
-    let daemon = prepared.start(actions, Arc::new(FakeAgent(started)));
-    (daemon.unwrap(), agents)
+    let programs = veyl_agent::Agent {
+        claude: "/nonexistent".into(),
+        codex: "/nonexistent".into(),
+        bwrap: "/usr/bin/bwrap".into(),
+        home: dir.into(),
+        grace: PATIENCE,
+    };
+    let toolbox = Toolbox::new(Arc::new(secrets), programs);
+    prepared.start(actions, agent, toolbox).unwrap()
 }
 
 pub struct Client {
@@ -201,11 +297,15 @@ impl Client {
     }
 
     pub async fn err(&mut self, method: &str, params: Value) -> String {
+        let error = self.failure(method, params).await;
+        error["code"].as_str().unwrap().into()
+    }
+
+    pub async fn failure(&mut self, method: &str, params: Value) -> Value {
         self.send(method, params).await;
-        let response = self.response().await;
-        let code = response["error"]["code"].as_str();
-        code.unwrap_or_else(|| panic!("{method}: {response}"))
-            .into()
+        let mut response = self.response().await;
+        assert!(response["error"].is_object(), "{method}: {response}");
+        response["error"].take()
     }
 
     /// Skips events until one matches, and returns its payload.

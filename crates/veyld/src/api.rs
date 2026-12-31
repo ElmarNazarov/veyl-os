@@ -5,8 +5,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
-use veyl_proto::{Action, Decision, ErrorCode, Message};
+use veyl_proto::{Action, Answer, Decision, ErrorCode, Message};
 
+use crate::chats::NewChat;
 use crate::daemon::Core;
 use crate::error::{Error, Result};
 use crate::hub::Subscription;
@@ -26,7 +27,7 @@ pub enum Reply {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Nothing {}
+pub struct Nothing {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -39,6 +40,29 @@ struct Subscribe {
 struct CreateChat {
     project_id: Option<String>,
     title: String,
+    agent_id: Option<String>,
+    #[serde(default)]
+    worktree: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ArchiveChat {
+    chat_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Which {
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnswerQuestion {
+    run_id: String,
+    question_id: String,
+    answer: Answer,
 }
 
 #[derive(Deserialize)]
@@ -110,9 +134,38 @@ struct AgentRequest {
     action: Action,
 }
 
-fn params<T: DeserializeOwned>(params: Value) -> Result<T> {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ListTools {
+    token: String,
+    server: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CallTool {
+    token: String,
+    server: String,
+    tool: String,
+    #[serde(default)]
+    arguments: Value,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Paste {
+    text: String,
+}
+
+pub fn params<T: DeserializeOwned>(params: Value) -> Result<T> {
     let params = if params.is_null() { json!({}) } else { params };
     serde_json::from_value(params).map_err(|e| Error::invalid(e.to_string()))
+}
+
+/// Like [`params`], but the error never repeats a value: one is a secret.
+fn private<T: DeserializeOwned>(given: Value) -> Result<T> {
+    serde_json::from_value(given)
+        .map_err(|_| Error::invalid("the details are not complete or not valid"))
 }
 
 fn title(title: String) -> Result<String> {
@@ -123,21 +176,36 @@ fn title(title: String) -> Result<String> {
     Ok(title.into())
 }
 
-/// The agent can do one thing here: ask for an action.
+/// The agent can ask for an action and use the tools that the user gave it.
 pub async fn agent(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply> {
-    if method != "actions.request" {
-        return Err(Error::new(
-            ErrorCode::Unauthorized,
-            "an agent may only request actions",
-        ));
-    }
-    let AgentRequest { token, action } = params(given)?;
-    let outcome = core.request(token, action).await?;
-    Ok(Reply::Value(json!(outcome)))
+    let value = match method {
+        "actions.request" => {
+            let AgentRequest { token, action } = params(given)?;
+            json!(core.request(token, action).await?)
+        }
+        "tools.list" => {
+            let ListTools { token, server } = params(given)?;
+            json!({"tools": core.list_tools(token, server).await?})
+        }
+        "tools.call" => {
+            let call: CallTool = params(given)?;
+            core.call_tool(call.token, call.server, call.tool, call.arguments)
+                .await?
+        }
+        _ => {
+            return Err(Error::new(
+                ErrorCode::Unauthorized,
+                "an agent may only request actions and use its tools",
+            ));
+        }
+    };
+    Ok(Reply::Value(value))
 }
 
 pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply> {
-    if method == "actions.request" || given.get("token").is_some() {
+    if ["actions.request", "tools.list", "tools.call"].contains(&method)
+        || given.get("token").is_some()
+    {
         return Err(Error::new(
             ErrorCode::Unauthorized,
             "agents have their own socket",
@@ -157,13 +225,17 @@ pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply>
         }
         "chats.create" => {
             let new: CreateChat = params(given)?;
-            let title = title(new.title)?;
-            let created = state.call(move |s| {
-                let chat = s.store.create_chat(new.project_id.as_deref(), &title)?;
-                s.hub.emit("chat.changed", &chat);
-                Ok(chat)
+            let created = core.create_chat(NewChat {
+                project_id: new.project_id,
+                title: title(new.title)?,
+                agent_id: new.agent_id,
+                worktree: new.worktree,
             });
             json!(created.await?)
+        }
+        "chats.archive" => {
+            let ArchiveChat { chat_id } = params(given)?;
+            core.archive_chat(chat_id).await?
         }
         "chats.rename" => {
             let new: RenameChat = params(given)?;
@@ -225,9 +297,54 @@ pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply>
             let Undo { entry_id } = params(given)?;
             json!(core.undo(entry_id).await?)
         }
-        "agent.status" => {
+        "agents.status" => {
+            let Which { id } = params(given)?;
+            json!(core.probe_agent(id).await?)
+        }
+        "agents.check" => core.check_draft(private(given)?).await?,
+        "agents.add" => json!(core.add_agent(private(given)?).await?),
+        "agents.update" => json!(core.change_agent(params(given)?).await?),
+        "agents.login" => json!(core.sign_in_agent(private(given)?).await?),
+        "agents.logout" => {
+            let Which { id } = params(given)?;
+            json!(core.sign_out_agent(id).await?)
+        }
+        "agents.models" => {
+            let Which { id } = params(given)?;
+            json!({"models": core.models_of(id).await?})
+        }
+        "agents.remove" => {
+            let Which { id } = params(given)?;
+            json!(core.remove_agent(id).await?)
+        }
+        "tools.parse" => {
+            let Paste { text } = private(given)?;
+            json!({"servers": veyl_tools::parse_paste(&text)?})
+        }
+        "tools.check" if given.get("id").is_some() => {
+            let Which { id } = params(given)?;
+            core.check_known_tools(id).await?
+        }
+        "tools.check" => core.check_tools(private(given)?).await?,
+        "tools.add" => json!(core.add_tools(private(given)?).await?),
+        "tools.update" => core.change_tools(private(given)?).await?,
+        "tools.remove" => {
+            let Which { id } = params(given)?;
+            core.remove_tools(id).await?;
+            json!({})
+        }
+        "plugins.browse" => json!(core.browse_plugins(params(given)?).await?),
+        "plugins.look" => core.look_at_plugin(params(given)?).await?,
+        "plugins.forget" => {
             params::<Nothing>(given)?;
-            json!(core.probe_agent().await?)
+            core.forget_plugins().await?;
+            json!({})
+        }
+        "plugins.add" => json!(core.add_plugin(private(given)?).await?),
+        "questions.answer" => {
+            let q: AnswerQuestion = params(given)?;
+            let answered = state.call(move |s| s.answer(&q.run_id, &q.question_id, q.answer));
+            json!(answered.await?)
         }
         "system.status" => {
             params::<Nothing>(given)?;
@@ -235,6 +352,7 @@ pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply>
                 .await
                 .map_err(|e| Error::io("cannot read the system state", e))?
         }
+        _ if method.starts_with("vms.") => core.machines.answer(method, given).await?,
         _ => return Err(Error::new(ErrorCode::Unsupported, "unknown method")),
     };
     Ok(Reply::Value(value))

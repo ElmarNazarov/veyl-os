@@ -1,11 +1,12 @@
 import QtQuick
 import qs.services
 
-// Neutral sign of the agent; not a provider's logo.
+// Neutral sign of the agent; not a company's logo.
 Rectangle {
     id: root
 
     property real size: 30
+    property string icon: "agent"
 
     implicitWidth: size
     implicitHeight: size
@@ -16,7 +17,7 @@ Rectangle {
 
     Icon {
         anchors.centerIn: parent
-        name: "agent"
+        name: root.icon
         size: root.size * 0.62
         color: Tokens.accent
     }

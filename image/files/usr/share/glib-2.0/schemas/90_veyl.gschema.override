@@ -1,0 +1,4 @@
+# GTK programs and Firefox show only "close" without this. No "minimize" here: niri
+# ignores that request of a program, so the button would do nothing. Use the dock.
+[org.gnome.desktop.wm.preferences]
+button-layout='appmenu:maximize,close'

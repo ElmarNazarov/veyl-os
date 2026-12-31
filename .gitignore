@@ -5,3 +5,4 @@
 *.qcow2
 *.iso
 .env
+__pycache__/

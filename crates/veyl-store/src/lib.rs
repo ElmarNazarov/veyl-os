@@ -2,6 +2,7 @@
 //!
 //! `Store` is `Send` but not `Sync`: one owner calls it.
 
+mod agents;
 mod approvals;
 mod chats;
 mod codec;
@@ -11,6 +12,7 @@ mod projects;
 mod recover;
 mod runs;
 mod settings;
+mod tools;
 
 pub use error::{Result, StoreError};
 pub use recover::RecoveryReport;
@@ -28,6 +30,9 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0003_approvals.sql"),
     include_str!("../migrations/0004_journal.sql"),
     include_str!("../migrations/0005_settings.sql"),
+    include_str!("../migrations/0006_providers.sql"),
+    include_str!("../migrations/0007_agents.sql"),
+    include_str!("../migrations/0008_tools.sql"),
 ];
 
 pub struct Store {
@@ -92,6 +97,36 @@ mod tests {
     fn store_is_send() {
         fn send<T: Send>() {}
         send::<Store>();
+    }
+
+    #[test]
+    fn chats_from_before_the_agents_keep_theirs() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.db");
+        let old = Connection::open(&path).unwrap();
+        for sql in &MIGRATIONS[..6] {
+            old.execute_batch(sql).unwrap();
+        }
+        old.execute_batch(
+            "PRAGMA user_version = 6;
+             INSERT INTO chats (id, title, provider, agent_session, updated_at)
+                 VALUES ('a', 'One', 'claude', 's1', 2), ('b', 'Two', 'codex', NULL, 1);
+             INSERT INTO messages VALUES ('m', 'a', NULL, 1, 'user', 'hello', 1);
+             INSERT INTO settings VALUES ('theme', '\"light\"');",
+        )
+        .unwrap();
+        drop(old);
+
+        let store = Store::open(&path).unwrap();
+        let chats = store.list_chats().unwrap();
+        let agents: Vec<_> = chats.iter().map(|c| c.agent_id.as_str()).collect();
+        assert_eq!(agents, ["claude", "codex"]);
+        assert_eq!(chats[0].agent_session.as_deref(), Some("s1"));
+        assert_eq!(store.history("a", None, 9).unwrap()[0].text, "hello");
+        assert_eq!(store.get_setting("theme").unwrap().unwrap(), "light");
+        for chat in &chats {
+            assert!(store.agent(&chat.agent_id).unwrap().enabled);
+        }
     }
 
     #[test]

@@ -13,6 +13,8 @@ use crate::ports::{ActionPort, AgentPort};
 use crate::server::{self, Side};
 use crate::socket::Instance;
 use crate::state::StateHandle;
+use crate::toolbox::Toolbox;
+use crate::vms::Machines;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -48,6 +50,11 @@ impl Config {
     pub fn agent_socket(&self) -> PathBuf {
         paths::agent_socket(&self.runtime_dir)
     }
+
+    /// Own copies of projects for single chats.
+    pub fn worktrees(&self) -> PathBuf {
+        self.database.with_file_name("worktrees")
+    }
 }
 
 pub struct Core {
@@ -57,6 +64,8 @@ pub struct Core {
     pub agent: Arc<dyn AgentPort>,
     pub areas: Areas,
     pub probing: Mutex<()>,
+    pub machines: Machines,
+    pub toolbox: Arc<Toolbox>,
 }
 
 /// This process is the only daemon, and its state is open.
@@ -81,8 +90,15 @@ impl Prepared {
     }
 
     /// Returns once both sockets accept connections.
-    pub fn start(self, actions: Arc<dyn ActionPort>, agent: Arc<dyn AgentPort>) -> Result<Daemon> {
+    pub fn start(
+        self,
+        actions: Arc<dyn ActionPort>,
+        agent: Arc<dyn AgentPort>,
+        toolbox: Toolbox,
+    ) -> Result<Daemon> {
         let (user, for_agent) = self.instance.listen()?;
+        let folder = self.config.database.with_file_name("machines");
+        let machines = Machines::new(folder, self.state.clone());
         let core = Arc::new(Core {
             config: self.config,
             state: self.state,
@@ -90,14 +106,20 @@ impl Prepared {
             agent,
             areas: Areas::default(),
             probing: Mutex::new(()),
+            machines,
+            toolbox: Arc::new(toolbox),
         });
         let mut tasks = JoinSet::new();
         tasks.spawn(server::accept(user, core.clone(), Side::User));
         tasks.spawn(server::accept(for_agent, core.clone(), Side::Agent));
+        let watched = core.clone();
+        tasks.spawn(async move { watched.machines.watch().await });
         let first = core.clone();
         tasks.spawn(async move {
+            // Left over from a daemon that ended in the middle.
+            let _ = first.forget_plugins().await;
             first.refresh_apps().await;
-            let _ = first.probe_agent().await;
+            first.probe_all().await;
         });
         Ok(Daemon {
             core,

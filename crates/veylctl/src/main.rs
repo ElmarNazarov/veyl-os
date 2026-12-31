@@ -1,10 +1,10 @@
 //! `veylctl`: the command line client of `veyld`.
 
+mod agents;
 mod ask;
 mod client;
 mod commands;
 mod confirmed;
-mod login;
 mod mcp;
 mod text;
 mod tools;
@@ -14,7 +14,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use serde_json::json;
-use veyl_proto::Decision;
+use veyl_proto::{Answer, Decision};
 
 use client::Failure;
 
@@ -30,12 +30,22 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Check that Veyl and its agent are ready.
+    /// Check that Veyl and its agents are ready.
     Doctor,
-    /// Sign in to Claude Code for Veyl.
-    Login,
-    /// Ask the agent and follow its work.
+    /// Sign in to an agent for Veyl.
+    Login {
+        /// Its name or identifier.
+        #[arg(default_value = "claude")]
+        agent: String,
+    },
+    /// List, add and remove agents.
+    #[command(subcommand)]
+    Agents(agents::Agents),
+    /// Ask an agent and follow its work.
     Ask {
+        /// Its name or identifier. The default agent if not given.
+        #[arg(long)]
+        agent: Option<String>,
         #[arg(required = true)]
         text: Vec<String>,
     },
@@ -45,6 +55,13 @@ enum Command {
     Approve { id: String },
     /// Refuse an action that waits for you.
     Deny { id: String },
+    /// Answer a question that an agent asked about its own work.
+    Answer {
+        id: String,
+        /// `yes`, `no` or `other`.
+        #[arg(value_parser = answer)]
+        answer: Answer,
+    },
     /// Undo a journal entry.
     Undo { entry: String },
     /// List what was done, newest first.
@@ -74,24 +91,34 @@ enum Command {
     /// Start an installed program.
     Launch { app_id: String },
     /// Serve MCP on stdin and stdout for the agent.
-    Mcp,
+    Mcp {
+        /// Tools that the user added, by their name, instead of those of Veyl.
+        #[arg(long)]
+        server: Option<String>,
+    },
+}
+
+fn answer(word: &str) -> Result<Answer, String> {
+    serde_json::from_value(json!(word)).map_err(|_| "say yes, no or other".into())
 }
 
 async fn run(cli: Cli) -> Result<(), Failure> {
     match cli.command {
         Command::Doctor => commands::doctor(cli.json).await,
-        Command::Login => login::login().map(|never| match never {}),
-        Command::Ask { text } => ask::ask(&text.join(" "), cli.json).await,
+        Command::Login { agent } => agents::login(&agent, cli.json).await,
+        Command::Agents(command) => agents::run(command, cli.json).await,
+        Command::Ask { agent, text } => ask::ask(agent.as_deref(), &text.join(" "), cli.json).await,
         Command::Status => commands::status(cli.json).await,
         Command::Approve { id } => commands::decide(&id, Decision::Allow, cli.json).await,
         Command::Deny { id } => commands::decide(&id, Decision::Deny, cli.json).await,
+        Command::Answer { id, answer } => commands::answer(&id, answer, cli.json).await,
         Command::Undo { entry } => commands::undo(&entry, cli.json).await,
         Command::Journal { limit } => commands::journal(limit, cli.json).await,
         Command::Update { yes } => confirmed::update(yes, cli.json).await,
         Command::Rollback { yes } => confirmed::rollback(yes, cli.json).await,
         Command::Open { file, yes } => confirmed::open(&file, yes, cli.json).await,
         Command::Launch { app_id } => commands::launch(&app_id, cli.json).await,
-        Command::Mcp => mcp::serve().await,
+        Command::Mcp { server } => mcp::serve(server).await,
     }
 }
 

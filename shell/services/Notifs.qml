@@ -43,6 +43,10 @@ Singleton {
         persistenceSupported: true
 
         onNotification: n => {
+            // The shell has its own notification for this, in the language of the user
+            // and with a button that opens the file (session/Screenshots.qml).
+            if (n.appName === "niri" && n.summary === "Screenshot captured")
+                return;
             n.tracked = true;
             root.times = Object.assign({}, root.times, { [n.id]: Date.now() / 1000 });
             const seen = Object.assign({}, root.seen);

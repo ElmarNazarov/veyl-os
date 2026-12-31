@@ -4,15 +4,16 @@ use std::collections::HashSet;
 use std::io::Write;
 
 use serde_json::{Value, json};
-use veyl_proto::{Approval, ApprovalState, Chat, Message, Role, Run, RunState};
+use veyl_proto::{Approval, ApprovalState, Chat, Message, Question, Role, Run, RunState};
 
+use crate::agents::find;
 use crate::client::{Connection, Failure};
 use crate::commands::{describe, parse};
 use crate::text::{safe, safe_line};
 
 const TITLE_CHARS: usize = 60;
 
-pub async fn ask(prompt: &str, json_output: bool) -> Result<(), Failure> {
+pub async fn ask(agent: Option<&str>, prompt: &str, json_output: bool) -> Result<(), Failure> {
     if prompt.trim().is_empty() {
         return Err(Failure::Usage("the request is empty".into()));
     }
@@ -24,11 +25,11 @@ pub async fn ask(prompt: &str, json_output: bool) -> Result<(), Failure> {
         .chars()
         .take(TITLE_CHARS)
         .collect();
-    let chat: Chat = parse(
-        commands
-            .call("chats.create", json!({"title": title}))
-            .await?,
-    )?;
+    let mut new = json!({"title": title});
+    if let Some(agent) = agent {
+        new["agent_id"] = json!(find(&mut commands, agent).await?.id);
+    }
+    let chat: Chat = parse(commands.call("chats.create", new).await?)?;
     // Subscribe before the run starts, so that no event is missed.
     let mut events = Connection::user().await?;
     events.call("events.subscribe", json!({})).await?;
@@ -129,6 +130,9 @@ impl Printer {
                     }
                     self.end_line();
                     self.streamed = false;
+                } else if message.role == Role::System {
+                    self.end_line();
+                    println!("{}", safe(&message.text));
                 }
             }
             "run.tool" => {
@@ -153,6 +157,23 @@ impl Printer {
                         describe(&approval.action)
                     );
                     println!("  veylctl approve {id}\n  veylctl deny {id}");
+                }
+            }
+            "question.changed" => {
+                let question: Question = parse(payload)?;
+                if question.open {
+                    self.end_line();
+                    let id = safe_line(&question.id);
+                    println!("The agent asks: {}", safe(&question.text));
+                    for (word, label) in [
+                        ("yes", Some(&question.yes)),
+                        ("no", Some(&question.no)),
+                        ("other", question.other.as_ref()),
+                    ] {
+                        if let Some(label) = label {
+                            println!("  veylctl answer {id} {word}  ({})", safe_line(label));
+                        }
+                    }
                 }
             }
             _ => {}

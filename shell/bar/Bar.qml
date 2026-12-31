@@ -14,6 +14,56 @@ Scope {
     required property var modelData
     readonly property string output: modelData.name
 
+    // A window in full screen covers the bar. Pushing the pointer against the top edge
+    // slides the bar in above that window.
+    readonly property var fullscreen: Niri.fullscreenOn(output)
+    readonly property bool shown: !fullscreen || peek || (Ui.panel !== "" && Ui.panelScreen === output) || (Ui.barFocused && Ui.focusedScreen === modelData)
+    property bool peek: false
+    property real slide: shown ? 1 : 0
+    Behavior on slide {
+        NumberAnimation { duration: Tokens.reducedMotion ? 0 : 260; easing.type: Easing.OutCubic }
+    }
+    property bool atEdge: false
+    property int hovered: 0     // pieces under the pointer
+    readonly property bool wanted: fullscreen !== null && (atEdge || hovered > 0)
+    onWantedChanged: {
+        showDelay.running = wanted && !peek;
+        hideDelay.running = !wanted && peek;
+    }
+    Timer {
+        id: showDelay
+        interval: 180
+        onTriggered: root.peek = true
+    }
+    Timer {
+        id: hideDelay
+        interval: 700
+        onTriggered: root.peek = false
+    }
+    LazyLoader {
+        active: root.fullscreen !== null
+        onActiveChanged: if (!active) root.atEdge = false
+        // One pixel: the program below keeps the rest of its top edge.
+        PanelWindow {
+            screen: root.modelData
+            color: "transparent"
+            implicitHeight: 1
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: "veyl-reserve"
+            anchors {
+                top: true
+                left: true
+                right: true
+            }
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                onContainsMouseChanged: root.atEdge = containsMouse
+            }
+        }
+    }
+
     component Piece: PanelWindow {
         id: piece
         property real contentWidth
@@ -23,10 +73,14 @@ Scope {
         exclusionMode: ExclusionMode.Ignore
         implicitWidth: contentWidth + 12
         implicitHeight: Tokens.barHeight
-        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.layer: root.fullscreen ? WlrLayer.Overlay : WlrLayer.Top
         WlrLayershell.namespace: "veyl-bar"
         anchors.top: true
-        margins.top: Tokens.barTop
+        // At rest out of sight with its shadow; see the dock.
+        margins.top: root.slide === 0 ? -Tokens.barHeight - 40 : Tokens.barTop - Math.round((1 - root.slide) * (Tokens.barHeight + Tokens.barTop - 2))
+        HoverHandler {
+            onHoveredChanged: root.hovered += hovered ? 1 : -1
+        }
         GlassSurface {
             id: glass
             anchors.fill: parent
@@ -39,7 +93,7 @@ Scope {
         screen: root.modelData
         color: "transparent"
         implicitHeight: 1
-        exclusiveZone: Tokens.barTop + Tokens.barHeight + 8
+        exclusiveZone: Tokens.reservedTop
         WlrLayershell.layer: WlrLayer.Top
         WlrLayershell.namespace: "veyl-reserve"
         mask: Region {}
@@ -76,6 +130,7 @@ Scope {
                     id: desk
                     required property int modelData
                     readonly property var workspace: Niri.workspaces.find(w => w.id === modelData) ?? null
+                    readonly property int number: Niri.on(root.output).findIndex(w => w.id === modelData) + 1
                     readonly property bool current: workspace?.is_active ?? false
                     readonly property bool used: Niri.windows.some(w => w.workspace_id === modelData)
                     implicitWidth: 32
@@ -83,12 +138,12 @@ Scope {
                     radius: 13
                     fill: current ? Tokens.selected : "transparent"
                     stroke: current ? Tokens.outlineStrong : "transparent"
-                    label: I18n.t("bar.desktop", { n: workspace?.idx ?? "" })
+                    label: I18n.t("bar.desktop", { n: number })
                     tip: workspace?.name ?? ""
                     onClicked: Niri.focusWorkspace(modelData)
                     VText {
                         anchors.centerIn: parent
-                        text: desk.workspace?.idx ?? ""
+                        text: desk.number
                         color: desk.current || desk.used ? Tokens.text : Tokens.textTertiary
                         font.weight: desk.current ? Font.Bold : Font.Medium
                     }
@@ -100,6 +155,14 @@ Scope {
                 radius: 15
                 label: I18n.t("bar.overview")
                 onClicked: Niri.toggleOverview()
+            }
+            IconButton {
+                readonly property var target: root.fullscreen ?? Niri.frontOn(root.output)
+                visible: target !== null
+                icon: root.fullscreen ? "fullscreen-exit" : "fullscreen"
+                radius: 15
+                label: I18n.t(root.fullscreen ? "window.fullscreen_exit" : "window.fullscreen")
+                onClicked: Niri.toggleFullscreen(target.id)
             }
         }
     }
@@ -207,6 +270,22 @@ Scope {
                     }
                 }
             }
+            Pressable {
+                visible: Niri.layouts.length > 1
+                implicitWidth: 34
+                implicitHeight: 32
+                radius: 15
+                label: I18n.t("bar.layout", { name: Niri.layouts[Niri.layout] ?? "" })
+                tip: label
+                onClicked: Niri.nextLayout()
+                VText {
+                    anchors.centerIn: parent
+                    readonly property string code: Screens.layouts[Niri.layout] ?? ""
+                    text: ["us", "gb"].includes(code) ? "EN" : code.slice(0, 2).toUpperCase()
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                }
+            }
             IconButton {
                 id: search
                 icon: "search"
@@ -276,6 +355,12 @@ Scope {
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
+            }
+            IconButton {
+                icon: "gear"
+                radius: 15
+                label: I18n.t("settings.window")
+                onClicked: Ui.openSettings("")
             }
             Pressable {
                 implicitWidth: clockText.implicitWidth + 20

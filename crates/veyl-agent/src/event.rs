@@ -1,4 +1,4 @@
-//! Turns the `stream-json` output of Claude Code into [`AgentEvent`]s.
+//! What a run reports, and how the `stream-json` output of Claude Code says it.
 
 use serde_json::Value;
 use std::collections::HashMap;
@@ -16,7 +16,7 @@ pub enum AgentEvent {
     /// A complete block of text. It repeats what the deltas before it said.
     Text(String),
     ToolStarted {
-        /// Claude's name for the tool: "Bash", "mcp__veyl__app_install".
+        /// The agent's name for the tool: "Bash", "mcp__veyl__app_install".
         name: String,
         /// One short line about the arguments.
         summary: String,
@@ -24,6 +24,21 @@ pub enum AgentEvent {
     ToolFinished {
         name: String,
         ok: bool,
+    },
+    /// Something the user should know that the agent did not say itself.
+    Note(String),
+    /// The agent asks about its own work and waits. Asking again with the same
+    /// identifier opens the question again.
+    Asked {
+        id: String,
+        text: String,
+        yes: String,
+        no: String,
+        other: Option<String>,
+    },
+    /// The question was answered somewhere else, or nobody waits any more.
+    Settled {
+        id: String,
     },
     /// The agent ended its turn. With `ok: false` the text says what went wrong.
     Finished {
@@ -38,23 +53,29 @@ pub enum AgentEvent {
     },
 }
 
+/// Reads the output of one agent process.
+pub(crate) trait Reader: Send {
+    /// Reads one line. Unknown and broken lines give no events.
+    fn line(&mut self, line: &[u8]) -> Vec<AgentEvent>;
+
+    fn has_result(&self) -> bool;
+
+    /// The final event, if the agent reported a result. `last_words` is the end
+    /// of its error output.
+    fn into_result(self: Box<Self>, last_words: &str) -> Option<AgentEvent>;
+}
+
 #[derive(Debug, Default)]
-pub(crate) struct Parser {
+pub(crate) struct ClaudeReader {
     /// Names of the tools that are running, by call identifier.
     tools: HashMap<String, String>,
     auth_failed: bool,
     result: Option<AgentEvent>,
 }
 
-impl Parser {
-    /// Reads one line. Unknown and broken lines give no events.
-    pub fn line(&mut self, line: &[u8]) -> Vec<AgentEvent> {
-        if line.trim_ascii().is_empty() {
-            return Vec::new();
-        }
-        let Ok(event) = serde_json::from_slice::<Value>(line) else {
-            // The content may be private, so only its size is logged.
-            tracing::warn!(bytes = line.len(), "agent output line is not JSON");
+impl Reader for ClaudeReader {
+    fn line(&mut self, line: &[u8]) -> Vec<AgentEvent> {
+        let Some(event) = json(line) else {
             return Vec::new();
         };
         // Messages of a subagent are not part of this conversation.
@@ -86,15 +107,16 @@ impl Parser {
         }
     }
 
-    pub fn has_result(&self) -> bool {
+    fn has_result(&self) -> bool {
         self.result.is_some()
     }
 
-    /// The final event, if Claude Code reported a result.
-    pub fn into_result(self) -> Option<AgentEvent> {
+    fn into_result(self: Box<Self>, _last_words: &str) -> Option<AgentEvent> {
         self.result
     }
+}
 
+impl ClaudeReader {
     fn assistant(&mut self, event: &Value) -> Vec<AgentEvent> {
         if let Some(error) = event["error"].as_str() {
             // The same text comes again in the result.
@@ -159,17 +181,29 @@ impl Parser {
     }
 }
 
+pub(crate) fn json(line: &[u8]) -> Option<Value> {
+    if line.trim_ascii().is_empty() {
+        return None;
+    }
+    let value = serde_json::from_slice(line).ok();
+    if value.is_none() {
+        // The content may be private, so only its size is logged.
+        tracing::warn!(bytes = line.len(), "agent output line is not JSON");
+    }
+    value
+}
+
 fn blocks(event: &Value) -> &[Value] {
     event["message"]["content"]
         .as_array()
         .map_or(&[], Vec::as_slice)
 }
 
-fn text(value: &Value) -> Option<String> {
+pub(crate) fn text(value: &Value) -> Option<String> {
     value.as_str().filter(|s| !s.is_empty()).map(str::to_owned)
 }
 
-fn summary(input: &Value) -> String {
+pub(crate) fn summary(input: &Value) -> String {
     let main = ["command", "file_path", "pattern"]
         .iter()
         .find_map(|key| input[key].as_str());
@@ -178,6 +212,10 @@ fn summary(input: &Value) -> String {
         (None, Value::Object(args)) if !args.is_empty() => input.to_string(),
         _ => return String::new(),
     };
+    one_line(&full)
+}
+
+pub(crate) fn one_line(full: &str) -> String {
     let line = full.split_whitespace().collect::<Vec<_>>().join(" ");
     if line.chars().count() <= SUMMARY_CHARS {
         return line;
@@ -192,12 +230,12 @@ mod tests {
     use super::*;
 
     fn replay(output: &str) -> (Vec<AgentEvent>, Option<AgentEvent>) {
-        let mut parser = Parser::default();
+        let mut parser = Box::new(ClaudeReader::default());
         let events = output
             .lines()
             .flat_map(|line| parser.line(line.as_bytes()))
             .collect();
-        (events, parser.into_result())
+        (events, parser.into_result(""))
     }
 
     fn started(name: &str, summary: &str) -> AgentEvent {

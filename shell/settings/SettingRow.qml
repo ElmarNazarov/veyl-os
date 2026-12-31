@@ -11,6 +11,9 @@ Item {
     property string note
     property var error: null
     property bool last: false
+    // Shown while the value differs from the recommended one; gives it back.
+    property bool changed: false
+    signal reset
     default property alias control: slot.data
 
     function result(value: var, error: var): void {
@@ -50,6 +53,14 @@ Item {
                 font.pixelSize: 12
                 wrapMode: Text.Wrap
             }
+        }
+        IconButton {
+            visible: root.changed
+            icon: "undo"
+            iconSize: 16
+            iconColor: Tokens.textSecondary
+            label: I18n.t("recommended.back")
+            onClicked: root.reset()
         }
         Row {
             id: slot

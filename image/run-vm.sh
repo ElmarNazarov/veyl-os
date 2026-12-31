@@ -16,7 +16,7 @@ RUN dnf install -y --setopt=install_weak_deps=False novnc python3-websockify && 
 END
 
 docker run --rm --privileged -v /lib/modules:/lib/modules:ro alpine \
-  sh -c 'test -e /dev/dri/renderD128 || modprobe vgem'
+  sh -c 'test -e /dev/kvm || modprobe kvm_intel || modprobe kvm_amd; test -e /dev/dri/renderD128 || modprobe vgem'
 
 echo "Open http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale  (tester / veyl-test)"
 # The ports are published on this computer only.

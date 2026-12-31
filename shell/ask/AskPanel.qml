@@ -27,14 +27,42 @@ Popover {
     readonly property var commands: [
         { id: "appearance", icon: "droplet", page: "appearance" },
         { id: "desktop", icon: "monitor", page: "desktop" },
+        { id: "displays", icon: "sun", page: "displays" },
+        { id: "sound", icon: "volume", page: "sound" },
+        { id: "network", icon: "wifi", page: "network" },
+        { id: "bluetooth", icon: "bluetooth", page: "bluetooth" },
+        { id: "keyboard", icon: "keyboard", page: "keyboard" },
+        { id: "power", icon: "power", page: "power" },
+        { id: "performance", icon: "gauge", page: "performance" },
         { id: "agent", icon: "agent", page: "agent" },
+        { id: "add_agent", icon: "plus", page: "agent" },
         { id: "programs", icon: "package", page: "programs" },
         { id: "history", icon: "clock", page: "history" },
         { id: "system", icon: "info", page: "system" },
+        { id: "systems", icon: "monitor" },
         { id: "quick", icon: "sliders" },
         { id: "lock", icon: "lock" },
         { id: "new_chat", icon: "chat" }
     ]
+
+    // Programs that are not installed yet, for people who install without an agent.
+    property var store: []
+    property bool searching: false
+    readonly property bool storable: Veyld.ready && !gridMode && query.length > 2 && query.length < 60
+    Timer {
+        id: storeDelay
+        interval: 450
+        onTriggered: {
+            const asked = root.query;
+            root.searching = true;
+            Apps.searchStore(asked, (found, error) => {
+                if (asked !== root.query)
+                    return;
+                root.searching = false;
+                root.store = found.map(a => ({ app: a, score: Apps.score(a.name, asked) })).filter(r => r.score >= 40).sort((a, b) => b.score - a.score || a.app.name.length - b.app.name.length).slice(0, 3).map(r => r.app);
+            });
+        }
+    }
 
     readonly property var results: {
         if (gridMode)
@@ -47,7 +75,7 @@ Popover {
             .concat(pick(root.commands, c => [I18n.t("command." + c.id), I18n.t("command." + c.id + ".words")].join(" ").split(" ").concat([I18n.t("command." + c.id)]), c => ({ key: "command:" + c.id, kind: "command", icon: c.icon, command: c, title: I18n.t("command." + c.id), note: I18n.t(c.page ? "settings.window" : "ask.command") }), 3))
             .concat(pick(Veyld.projects.filter(p => !p.archived), p => [p.name], p => ({ key: "project:" + p.id, kind: "project", icon: "folder", id: p.id, title: p.name, note: I18n.t("ask.project") }), 3))
             .concat(pick(Veyld.chats, c => [c.title], c => ({ key: "chat:" + c.id, kind: "chat", icon: "chat", id: c.id, title: c.title, note: Veyld.project(c.project_id)?.name ?? I18n.t("chat.assistant") }), 3));
-        return found.concat([{ key: "agent", kind: "agent", title: I18n.t("ask.agent"), note: q }]);
+        return found.concat(root.store.map(a => ({ key: "store:" + a.id, kind: "store", app: a, title: I18n.t("ask.install", { name: a.name }), note: a.summary ?? "" })), [{ key: "agent", kind: "agent", title: I18n.t("ask.agent"), note: q }]);
     }
     // A sentence goes to the agent; the start of a program's name goes to the program.
     readonly property int best: results.length && results[0].kind !== "agent" && !gridMode && query !== "" && Math.max(...results.map(r => r.score ?? 0)) < 40 ? results.length - 1 : 0
@@ -55,6 +83,11 @@ Popover {
     onQueryChanged: {
         current = best;
         error = null;
+        store = [];
+        searching = false;
+        storeDelay.stop();
+        if (storable)
+            storeDelay.start();
         explain = false;
         draftKey = Veyld.newKey();
         draftChat = "";
@@ -69,6 +102,10 @@ Popover {
             Ui.closeAll();
             Apps.launch(item.app.id);
             break;
+        case "store":
+            Ui.closeAll();
+            Veyld.propose({ type: "app.install", args: { app_id: item.app.id } });
+            break;
         case "chat":
             Ui.openChat(item.id);
             break;
@@ -76,8 +113,14 @@ Popover {
             Ui.newChat(item.id);
             break;
         case "command":
-            if (item.command.page) {
+            if (item.command.id === "agent") {
+                Ui.openAgent("");
+            } else if (item.command.id === "add_agent") {
+                Ui.openAgent("new");
+            } else if (item.command.page) {
                 Ui.openSettings(item.command.page);
+            } else if (item.command.id === "systems") {
+                Ui.openSystems();
             } else if (item.command.id === "quick") {
                 Ui.togglePanel("quick", "");
             } else if (item.command.id === "lock") {
@@ -96,13 +139,13 @@ Popover {
     function send(): void {
         if (root.sending || root.query === "")
             return;
-        if (!Veyld.agentUsable) {
+        if (!Veyld.usable(Veyld.defaultAgent)) {
             root.explain = true;
             return;
         }
         root.sending = true;
         root.error = null;
-        Veyld.ask(root.draftChat, "", root.query, root.draftKey, (chatId, error) => {
+        Veyld.ask(root.draftChat, { agent: Veyld.defaultAgent }, root.query, root.draftKey, (chatId, error) => {
             root.sending = false;
             root.draftChat = chatId;
             if (error)
@@ -180,8 +223,8 @@ Popover {
                 }
             }
             VText {
-                visible: root.sending
-                text: I18n.t("ask.sending")
+                visible: root.sending || root.searching
+                text: I18n.t(root.sending ? "ask.sending" : "ask.searching")
                 secondary: true
                 font.pixelSize: 12
             }
@@ -262,16 +305,17 @@ Popover {
                             implicitWidth: 28
                             implicitHeight: 28
                             AppIcon {
-                                visible: result.modelData.kind === "app"
+                                visible: result.modelData.app !== undefined
                                 app: result.modelData.app ?? null
                                 size: 28
                             }
                             AgentMark {
                                 visible: result.agent
+                                icon: Veyld.iconOf(Veyld.defaultAgent)
                                 size: 28
                             }
                             Icon {
-                                visible: !result.agent && result.modelData.kind !== "app"
+                                visible: !result.agent && result.modelData.app === undefined
                                 anchors.centerIn: parent
                                 name: result.modelData.icon ?? ""
                                 size: 19
@@ -310,6 +354,7 @@ Popover {
         }
         SignIn {
             visible: root.explain && reason !== ""
+            agentId: Veyld.defaultAgent
             x: 8
             width: parent.width - 16
         }

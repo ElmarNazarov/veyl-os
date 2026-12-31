@@ -19,6 +19,11 @@ pub fn claude_config_dir(home: &Path) -> PathBuf {
     home.join(".local/share/veyl/claude")
 }
 
+/// Plugins that the user added, and what tool servers have downloaded.
+pub fn tools_dir(home: &Path) -> PathBuf {
+    home.join(".local/share/veyl/tools")
+}
+
 /// The environment that makes Claude Code use Veyl's configuration. All
 /// processes need both, or they do not find the sign-in.
 pub fn claude_config_env(home: &Path) -> [(OsString, OsString); 2] {
@@ -62,7 +67,7 @@ pub(crate) fn transcripts(folder: &Path, name: &str) -> PathBuf {
 pub(crate) fn transcripts_name(chat: &ChatKind) -> String {
     match chat {
         ChatKind::Assistant => "assistant".into(),
-        ChatKind::Project { path } => {
+        ChatKind::Project { path, .. } => {
             let hash = Sha256::digest(path.as_os_str().as_bytes());
             let hash: String = hash[..12].iter().map(|b| format!("{b:02x}")).collect();
             format!("project-{hash}")

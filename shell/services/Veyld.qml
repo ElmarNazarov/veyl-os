@@ -8,18 +8,22 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    readonly property bool ready: socket.connected && loaded
+    readonly property bool ready: socket !== null && socket.connected && loaded
+    property var socket: null
     property bool loaded: false
     // False during the first moments, so that the shell does not flash an error at start.
     property bool waitedLong: false
     readonly property bool unavailable: !ready && waitedLong
 
-    property var agent: null
+    property var agents: []       // also the removed ones, for the names in old chats
     property var settings: ({})
+    property var toolServers: []  // added to Claude or Codex by the user
+    property var plugins: []
     property var projects: []
     property var chats: []
     property var runs: ({})       // chat id -> newest known run
     property var approvals: []    // pending only
+    property var questions: []    // of agents about their own work, open only
     property var apps: []
     property var journal: []
     property var messages: ({})   // chat id -> list, oldest first
@@ -29,10 +33,15 @@ Singleton {
     // Actions waiting for a direct "yes" of the user: {key, action, state, error, since}
     property var proposals: []
 
-    readonly property bool agentUsable: ready && agent !== null && agent.installed && agent.signed_in
+    readonly property var enabledAgents: agents.filter(a => a.enabled && !a.removed)
+    // The agent of a new chat unless the user picks another.
+    readonly property string defaultAgent: (enabledAgents.find(a => a.id === setting("default_agent", "claude")) ?? enabledAgents[0])?.id ?? ""
     readonly property var activeRuns: Object.values(runs).filter(r => !isFinal(r.state))
     readonly property var workingRuns: activeRuns.filter(r => r.state !== "waiting_approval")
     readonly property int requestCount: approvals.length + proposals.filter(p => p.state !== "done").length
+
+    // Events that another service of the shell handles.
+    signal otherEvent(type: string, payload: var)
 
     property int lastId: 0
     property var pending: ({})
@@ -45,6 +54,64 @@ Singleton {
 
     function isFinal(state: string): bool {
         return ["completed", "failed", "cancelled", "interrupted"].includes(state);
+    }
+
+    // Agents. Neutral signs, not the logos of companies.
+
+    function agentOf(id: string): var {
+        return root.agents.find(a => a.id === id) ?? null;
+    }
+
+    function nameOf(id: string): string {
+        return agentOf(id)?.name ?? "";
+    }
+
+    function signIcon(sign: string): string {
+        return sign === "ring" ? "agent" : "agent-" + sign;
+    }
+
+    function iconOf(id: string): string {
+        return signIcon(agentOf(id)?.sign ?? "ring");
+    }
+
+    // On a server: it sees no files of this computer.
+    function isRemote(agent: var): bool {
+        return ["alex", "models"].includes(agent?.kind);
+    }
+
+    function usable(id: string): bool {
+        const agent = agentOf(id);
+        return root.ready && agent !== null && agent.enabled && !agent.removed && agent.state === "ready";
+    }
+
+    // Empty if the name says it already.
+    function kindText(agent: var): string {
+        const kind = I18n.t("agent.kind." + agent.kind);
+        return kind === agent.name ? "" : kind;
+    }
+
+    function stateText(agent: var): string {
+        return I18n.t("agent.state." + (!agent.enabled ? "off" : agent.state === "ready" && isRemote(agent) ? "connected" : agent.state));
+    }
+
+    // Tool servers and plugins of Claude or Codex, both kinds alike.
+    function toolsOf(agentId: string): var {
+        return root.toolServers.filter(t => t.agents.includes(agentId)).concat(root.plugins.filter(p => p.agent === agentId));
+    }
+
+    function toolById(id: string): var {
+        return root.toolServers.concat(root.plugins).find(t => t.id === id) ?? null;
+    }
+
+    function checkAgent(id: string): void {
+        request("agents.status", { id: id }, agent => {
+            if (agent)
+                takeAgent(agent);
+        });
+    }
+
+    function takeAgent(agent: var): void {
+        root.agents = upsert(root.agents, agent, true);
     }
 
     function chat(id: string): var {
@@ -65,15 +132,15 @@ Singleton {
 
     // done(result, error); exactly one of them is null.
     function request(method: string, params: var, done: var): void {
-        if (!socket.connected) {
+        if (!root.socket?.connected) {
             if (done)
                 done(null, { code: "DISCONNECTED" });
             return;
         }
         const id = String(++root.lastId);
         root.pending[id] = done ?? null;
-        socket.write(JSON.stringify({ v: 1, id: id, method: method, params: params ?? {} }) + "\n");
-        socket.flush();
+        root.socket.write(JSON.stringify({ v: 1, id: id, method: method, params: params ?? {} }) + "\n");
+        root.socket.flush();
     }
 
     function execute(action: var, confirmed: bool, done: var): void {
@@ -119,17 +186,19 @@ Singleton {
 
     // Sends one request, creating the conversation first if there is none.
     // The caller keeps the key until it succeeds, so a retry cannot start a second run.
-    // done(chatId, error)
-    function ask(chatId: string, projectId: string, prompt: string, key: string, done: var): void {
+    // start: {project, agent, worktree} of a new conversation. done(chatId, error)
+    function ask(chatId: string, start: var, prompt: string, key: string, done: var): void {
         if (chatId === "") {
-            const params = { title: prompt.split("\n")[0].slice(0, 60) };
-            if (projectId)
-                params.project_id = projectId;
+            const params = { title: prompt.split("\n")[0].slice(0, 60), agent_id: start.agent };
+            if (start.project) {
+                params.project_id = start.project;
+                params.worktree = start.worktree;
+            }
             request("chats.create", params, (chat, error) => {
                 if (error)
-                    done("", error);
+                    done("", params.worktree && ["CONFLICT", "UNSUPPORTED"].includes(error.code) ? { code: "BRANCH_" + error.code } : error);
                 else
-                    ask(chat.id, projectId, prompt, key, done);
+                    ask(chat.id, start, prompt, key, done);
             });
             return;
         }
@@ -178,12 +247,15 @@ Singleton {
                 retry.restart();
                 return;
             }
-            root.agent = s.agent;
+            root.agents = s.agents;
+            root.toolServers = s.tool_servers;
+            root.plugins = s.plugins;
             root.settings = s.settings;
             root.projects = s.projects;
             root.chats = byTime(s.chats);
             root.apps = s.apps;
             root.approvals = s.approvals.filter(a => a.state === "pending");
+            root.questions = s.questions;
             const runs = {};
             for (const r of s.runs)
                 runs[r.chat_id] = r;
@@ -226,7 +298,7 @@ Singleton {
     function handleEvent(type: string, p: var): void {
         switch (type) {
         case "chat.changed":
-            root.chats = byTime(upsert(root.chats, p, false));
+            root.chats = p.archived ? root.chats.filter(c => c.id !== p.id) : byTime(upsert(root.chats, p, false));
             break;
         case "message.added":
             if (p.role === "assistant") {
@@ -261,6 +333,11 @@ Singleton {
         case "approval.changed":
             root.approvals = p.state === "pending" ? upsert(root.approvals, p, true) : root.approvals.filter(a => a.id !== p.id);
             break;
+        case "question.changed": {
+            const others = root.questions.filter(q => q.id !== p.id || q.run_id !== p.run_id);
+            root.questions = p.open ? others.concat([p]) : others;
+            break;
+        }
         case "action.proposed":
             propose(p.action);
             break;
@@ -276,9 +353,15 @@ Singleton {
         case "apps.changed":
             root.apps = p.apps;
             break;
-        case "agent.changed":
-            root.agent = p;
+        case "tools.changed":
+            root.toolServers = p.tool_servers;
+            root.plugins = p.plugins;
             break;
+        case "agent.changed":
+            takeAgent(p);
+            break;
+        default:
+            root.otherEvent(type, p);
         }
     }
 
@@ -292,28 +375,38 @@ Singleton {
         retry.restart();
     }
 
-    Socket {
-        id: socket
-        path: (Quickshell.env("XDG_RUNTIME_DIR") ?? "/nonexistent") + "/veyl/veyld.sock"
-        connected: true
-        parser: SplitParser {
-            onRead: line => root.receive(line)
+    // A Quickshell 0.2 socket never tries again after a failed attempt, so each
+    // attempt gets a new one.
+    function connectSocket(): void {
+        root.socket?.destroy();
+        root.socket = socketComponent.createObject(root);
+        root.socket.connected = true;
+    }
+    Component.onCompleted: connectSocket()
+
+    Component {
+        id: socketComponent
+        Socket {
+            path: (Quickshell.env("XDG_RUNTIME_DIR") ?? "/nonexistent") + "/veyl/veyld.sock"
+            parser: SplitParser {
+                onRead: line => root.receive(line)
+            }
+            onConnectedChanged: {
+                if (connected)
+                    root.takeSnapshot(true);
+                else
+                    root.dropConnection();
+            }
+            onError: retry.restart()
         }
-        onConnectedChanged: {
-            if (connected)
-                root.takeSnapshot(true);
-            else
-                root.dropConnection();
-        }
-        onError: retry.restart()
     }
 
     Timer {
         id: retry
         interval: 1000
         onTriggered: {
-            if (!socket.connected) {
-                socket.connected = true;
+            if (!root.socket?.connected) {
+                root.connectSocket();
                 retry.restart();
             } else if (!root.loaded) {
                 root.takeSnapshot(true);

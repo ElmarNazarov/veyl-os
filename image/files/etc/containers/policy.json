@@ -1,0 +1,28 @@
+{
+  "default": [{ "type": "reject" }],
+  "transports": {
+    "docker": {
+      "ghcr.io/elmarnazarov/veyl-os": [
+        {
+          "type": "sigstoreSigned",
+          "keyPath": "/usr/share/veyl/keys/veyl-os.pub",
+          "signedIdentity": { "type": "matchRepository" }
+        }
+      ],
+      "ghcr.io/elmarnazarov/veyl-os-nvidia": [
+        {
+          "type": "sigstoreSigned",
+          "keyPath": "/usr/share/veyl/keys/veyl-os.pub",
+          "signedIdentity": { "type": "matchRepository" }
+        }
+      ],
+      "": [{ "type": "insecureAcceptAnything" }]
+    },
+    "containers-storage": { "": [{ "type": "insecureAcceptAnything" }] },
+    "docker-archive": { "": [{ "type": "insecureAcceptAnything" }] },
+    "docker-daemon": { "": [{ "type": "insecureAcceptAnything" }] },
+    "dir": { "": [{ "type": "insecureAcceptAnything" }] },
+    "oci": { "": [{ "type": "insecureAcceptAnything" }] },
+    "oci-archive": { "": [{ "type": "insecureAcceptAnything" }] }
+  }
+}

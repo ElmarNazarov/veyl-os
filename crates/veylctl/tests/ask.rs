@@ -20,7 +20,7 @@ fn daemon(events: Vec<(&'static str, Value)>) -> Fake {
         "chats.create" => ok(
             stream,
             request,
-            json!({"id": "c1", "project_id": null, "title": "t",
+            json!({"id": "c1", "project_id": null, "title": "t", "agent_id": "claude",
                    "agent_session": null, "updated_at": 1}),
         ),
         "events.subscribe" => {

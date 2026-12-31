@@ -1,0 +1,13 @@
+{"type":"thread.started","thread_id":"01a2c921-79f0-7f83-862d-027a3465cbc0"}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 1/5 (workspace routing discovery failed)"}
+{"type":"item.started","item":{"id":"item_3","type":"tool_call","tool":"exec"}}
+{"type":"item.started","item":{"id":"item_4","type":"command_execution","command":"/bin/bash -lc 'exit 3'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_4","type":"command_execution","command":"/bin/bash -lc 'exit 3'","aggregated_output":"","exit_code":3,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"tool_call","tool":"exec"}}
+{"type":"item.started","item":{"id":"item_6","type":"file_change","changes":[{"path":"/work/new.txt","kind":"add"}],"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_6","type":"file_change","changes":[{"path":"/work/new.txt","kind":"add"}],"status":"completed"}}
+{"type":"item.started","item":{"id":"item_7","type":"mcp_tool_call","server":"veyl","tool":"app_install","arguments":{"app_id":"calc"},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_7","type":"mcp_tool_call","server":"veyl","tool":"app_install","arguments":{"app_id":"calc"},"result":{"content":[{"type":"text","text":"{\"done\":true}"}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_8","type":"agent_message","text":"Hello there"}}
+{"type":"turn.completed","usage":{"input_tokens":5,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":5,"reasoning_output_tokens":0}}

@@ -1,0 +1,18 @@
+[Unit]
+Description=Load the NVIDIA driver before the login screen
+# The login screen must not start on the basic screen of the firmware, because the
+# driver replaces that screen. If the driver does not load, the basic screen stays.
+Before=greetd.service
+After=systemd-udevd.service
+ConditionKernelCommandLine=!nomodeset
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Nothing to do on a computer without an NVIDIA card.
+ExecCondition=/bin/sh -c 'grep -qsx 0x10de /sys/bus/pci/devices/*/vendor'
+ExecStart=/usr/sbin/modprobe nvidia-drm modeset=1 fbdev=1
+ExecStart=/usr/bin/udevadm settle --timeout=15
+
+[Install]
+WantedBy=graphical.target multi-user.target

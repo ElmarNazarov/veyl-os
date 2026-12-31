@@ -3,6 +3,24 @@ import qs.components
 import qs.services
 
 Column {
+    SlideRow {
+        key: "bar_height"
+        title: I18n.t("key.bar_height")
+        from: 34
+        to: 64
+        usual: 42
+        recommended: 42
+        unit: " px"
+    }
+    SlideRow {
+        key: "dock_height"
+        title: I18n.t("key.dock_height")
+        from: 44
+        to: 100
+        usual: 65
+        recommended: 65
+        unit: " px"
+    }
     SettingRow {
         id: labels
         title: I18n.t("key.dock_labels")
@@ -22,16 +40,6 @@ Column {
             label: autohide.title
             checked: Veyld.setting("dock_autohide", false) === true
             onClicked: Veyld.setSetting("dock_autohide", !checked, autohide.result)
-        }
-    }
-    SettingRow {
-        id: motion
-        title: I18n.t("key.reduced_motion")
-        note: I18n.t("note.reduced_motion")
-        Toggle {
-            label: motion.title
-            checked: Tokens.reducedMotion
-            onClicked: Veyld.setSetting("reduced_motion", !checked, motion.result)
         }
     }
     SettingRow {

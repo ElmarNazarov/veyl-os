@@ -97,7 +97,11 @@ pub enum Theme {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Glass {
+    /// The shell picks by hardware and says what it picked.
+    Auto,
     Solid,
+    /// Without blur.
+    Reduced,
     Balanced,
     Rich,
 }
@@ -113,11 +117,36 @@ pub enum Glass {
 pub enum Setting {
     DockLabels(DockLabels),
     DockAutohide(bool),
+    /// Height of the dock at the bottom in pixels, 44 to 100. The default is 65.
+    DockHeight(u16),
+    /// Height of the bar at the top in pixels, 34 to 64. The default is 42.
+    BarHeight(u16),
+    /// How clear the glass is in percent: 0 is opaque, 100 has no tint at all. Null
+    /// lets the shell choose what keeps text readable on the wallpaper.
+    GlassClarity(Option<u8>),
     DoNotDisturb(bool),
     ReducedMotion(bool),
     Language(Language),
     /// Application identifiers in dock order.
     DockPinned(Vec<String>),
+    /// Minutes without input before the screen locks, up to 240. 0 means never.
+    IdleLockMinutes(u16),
+    /// Minutes without input before the screen turns off, up to 240. 0 means never.
+    IdleScreenOffMinutes(u16),
+    /// Neither lock nor turn off while a video plays.
+    IdleKeepAwake(bool),
+    NightLight(NightLight),
+    /// Start of the night for the schedule, "HH:MM".
+    NightLightFrom(String),
+    /// End of the night for the schedule, "HH:MM".
+    NightLightTo(String),
+    /// Colour temperature of the night light, 2500 to 6000 K. Lower is warmer.
+    NightLightKelvin(u16),
+    /// Screens with a chosen size or resolution. The others keep the automatic one.
+    Displays(Vec<Display>),
+    /// XKB layout codes in switching order, for example ["us", "ru"]. One to four.
+    KeyboardLayouts(Vec<String>),
+    KeyboardSwitch(KeyboardSwitch),
 }
 
 impl Setting {
@@ -125,10 +154,23 @@ impl Setting {
         match self {
             Self::DockLabels(_) => "dock_labels",
             Self::DockAutohide(_) => "dock_autohide",
+            Self::DockHeight(_) => "dock_height",
+            Self::BarHeight(_) => "bar_height",
+            Self::GlassClarity(_) => "glass_clarity",
             Self::DoNotDisturb(_) => "do_not_disturb",
             Self::ReducedMotion(_) => "reduced_motion",
             Self::Language(_) => "language",
             Self::DockPinned(_) => "dock_pinned",
+            Self::IdleLockMinutes(_) => "idle_lock_minutes",
+            Self::IdleScreenOffMinutes(_) => "idle_screen_off_minutes",
+            Self::IdleKeepAwake(_) => "idle_keep_awake",
+            Self::NightLight(_) => "night_light",
+            Self::NightLightFrom(_) => "night_light_from",
+            Self::NightLightTo(_) => "night_light_to",
+            Self::NightLightKelvin(_) => "night_light_kelvin",
+            Self::Displays(_) => "displays",
+            Self::KeyboardLayouts(_) => "keyboard_layouts",
+            Self::KeyboardSwitch(_) => "keyboard_switch",
         }
     }
 }
@@ -146,6 +188,35 @@ pub enum DockLabels {
 pub enum Language {
     Ru,
     En,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NightLight {
+    Off,
+    On,
+    Schedule,
+}
+
+/// Keys that switch to the next keyboard layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyboardSwitch {
+    AltShift,
+    CtrlShift,
+    Caps,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Display {
+    /// Connector name, for example "eDP-1".
+    pub name: String,
+    /// Size of everything on the screen in percent, 100 to 300.
+    pub scale: u16,
+    /// Resolution and refresh rate, for example "1920x1080@60.000".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

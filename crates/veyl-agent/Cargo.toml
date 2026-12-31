@@ -1,6 +1,6 @@
 [package]
 name = "veyl-agent"
-description = "Runs Claude Code as a sandboxed child process and reports typed events"
+description = "Runs Claude Code or Codex as a sandboxed child process and reports typed events"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,0 +1,13 @@
+[Unit]
+Description=Creation of the first user, for the login screen
+
+[Socket]
+# SELinux lets the login screen use sockets with this kind of name.
+ListenStream=/run/greetd-setup.sock
+SocketUser=greetd
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+
+[Install]
+WantedBy=sockets.target

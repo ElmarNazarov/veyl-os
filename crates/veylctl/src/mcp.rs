@@ -1,6 +1,8 @@
 //! `veylctl mcp`: the MCP server of the agent, JSON-RPC 2.0 over stdio.
 //!
-//! It only forwards typed actions to `veyld`, which enforces the policy.
+//! It only forwards typed actions to `veyld`, which enforces the policy. With
+//! `--server` it forwards calls to a tool server that the user added; `veyld`
+//! runs that one and keeps its keys.
 //! It speaks the handshake revisions of MCP (2025-11-25 and earlier). Clients of
 //! newer revisions fall back to them when `server/discover` is unknown.
 
@@ -27,9 +29,11 @@ struct Server {
     socket: PathBuf,
     token: String,
     tools: Vec<(String, Value)>,
+    /// A tool server of the user, whose tools are offered instead.
+    added: Option<String>,
 }
 
-pub async fn serve() -> Result<(), Failure> {
+pub async fn serve(added: Option<String>) -> Result<(), Failure> {
     let variable = |name: &str| {
         std::env::var(name)
             .ok()
@@ -40,6 +44,7 @@ pub async fn serve() -> Result<(), Failure> {
         socket: variable("VEYL_AGENT_SOCKET")?.into(),
         token: variable("VEYL_RUN_TOKEN")?,
         tools: tools::all(),
+        added,
     });
 
     let (output, mut queued) = unbounded_channel::<Value>();
@@ -110,8 +115,21 @@ impl Server {
             return;
         };
         match method {
-            "initialize" => reply(success(id, initialize(params))),
+            "initialize" => reply(success(id, self.initialize(params))),
             "ping" => reply(success(id, json!({}))),
+            "tools/list" | "tools/call" if self.added.is_some() => {
+                let (server, output, id) = (self.clone(), output.clone(), id.clone());
+                let (key, listing) = (id.to_string(), method == "tools/list");
+                let params = params.clone();
+                let call = tokio::spawn(async move {
+                    let result = match listing {
+                        true => server.list_added().await,
+                        false => server.call_added(&params).await,
+                    };
+                    drop(output.send(success(&id, result)));
+                });
+                running.insert(key, call.abort_handle());
+            }
             "tools/list" => {
                 let tools: Vec<&Value> = self.tools.iter().map(|(_, tool)| tool).collect();
                 reply(success(id, json!({"tools": tools})));
@@ -182,20 +200,59 @@ impl Server {
         tool_result(self.redact(text), is_error)
     }
 
+    /// Without tools if the server does not work. Veyld tells the user why.
+    async fn list_added(&self) -> Value {
+        let params = json!({"token": self.token, "server": self.added});
+        let listed = match Connection::open(&self.socket).await {
+            Ok(mut connection) => connection.call("tools.list", params).await,
+            Err(e) => Err(e),
+        };
+        listed.unwrap_or_else(|_| json!({"tools": []}))
+    }
+
+    async fn call_added(&self, params: &Value) -> Value {
+        let asked = json!({
+            "token": self.token,
+            "server": self.added,
+            "tool": params["name"],
+            "arguments": params["arguments"],
+        });
+        let called = match Connection::open(&self.socket).await {
+            Ok(mut connection) => connection.call("tools.call", asked).await,
+            Err(e) => Err(e),
+        };
+        match called {
+            // The server's own words, pictures and errors.
+            Ok(result) => result,
+            Err(Failure::Daemon(error)) => tool_result(self.redact(sentence(&error)), true),
+            Err(e) => tool_result(self.redact(format!("No answer: {}", e.message())), true),
+        }
+    }
+
+    fn initialize(&self, params: &Value) -> Value {
+        let asked = params["protocolVersion"].as_str().unwrap_or_default();
+        let version = VERSIONS.iter().find(|v| **v == asked);
+        let instructions = match self.added {
+            None => INSTRUCTIONS,
+            Some(_) => {
+                "The user added these tools. Some wait until the user agrees, for up to 15 \
+                 minutes. If the user refuses, do not try again."
+            }
+        };
+        json!({
+            "protocolVersion": version.unwrap_or(&VERSIONS[0]),
+            "capabilities": {"tools": {}},
+            "serverInfo": {
+                "name": self.added.as_deref().unwrap_or("veyl"),
+                "version": env!("CARGO_PKG_VERSION"),
+            },
+            "instructions": instructions,
+        })
+    }
+
     fn redact(&self, text: String) -> String {
         text.replace(&self.token, "[token]")
     }
-}
-
-fn initialize(params: &Value) -> Value {
-    let asked = params["protocolVersion"].as_str().unwrap_or_default();
-    let version = VERSIONS.iter().find(|v| **v == asked);
-    json!({
-        "protocolVersion": version.unwrap_or(&VERSIONS[0]),
-        "capabilities": {"tools": {}},
-        "serverInfo": {"name": "veyl", "version": env!("CARGO_PKG_VERSION")},
-        "instructions": INSTRUCTIONS,
-    })
 }
 
 fn sentence(error: &ErrorBody) -> String {

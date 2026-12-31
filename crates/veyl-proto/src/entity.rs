@@ -14,12 +14,26 @@ pub struct Project {
     pub created_at: Timestamp,
 }
 
+/// A chat's own copy of the project files, on its own Git branch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Worktree {
+    pub path: String,
+    pub branch: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Chat {
     pub id: String,
     /// `None` for an assistant chat, which has no file or shell access.
     pub project_id: Option<String>,
     pub title: String,
+    /// Fixed when the chat is created.
+    pub agent_id: String,
+    /// `None` if the chat works in the project folder itself.
+    #[serde(default)]
+    pub worktree: Option<Worktree>,
+    #[serde(default)]
+    pub archived: bool,
     /// The agent's own session identifier, used to continue the conversation.
     pub agent_session: Option<String>,
     pub updated_at: Timestamp,
@@ -193,11 +207,4 @@ pub struct JournalEntry {
     pub error: Option<String>,
     pub undo: Option<UndoData>,
     pub created_at: Timestamp,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AgentStatus {
-    pub installed: bool,
-    pub version: Option<String>,
-    pub signed_in: bool,
 }
