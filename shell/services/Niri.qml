@@ -64,6 +64,14 @@ Singleton {
         if (next)
             focusWorkspace(next.id);
     }
+    // The focused window to the next desktop; the view goes with it.
+    function carryWindow(by: int): void {
+        const w = root.focusedWindow;
+        const list = on(root.focusedOutput);
+        const next = list[list.findIndex(x => x.is_active) + by];
+        if (w && next)
+            moveToDesktop(w.id, next);
+    }
     function moveToDesktop(id: int, workspace: var): void {
         if (workspace)
             action({ MoveWindowToWorkspace: { window_id: id, reference: { Id: workspace.id }, focus: true } });
@@ -212,12 +220,16 @@ Singleton {
 
     // The window that has a whole screen for itself, without bar and dock.
     // niri does not report full screen, but only such a tiled window has that size.
-    function fullscreenOn(output: string): var {
+    function isFullscreen(w: var): bool {
+        const output = root.workspaces.find(x => x.id === w.workspace_id)?.output;
         const screen = Quickshell.screens.find(s => s.name === output);
+        return screen !== undefined && !w.is_floating && w.layout.tile_size[0] >= screen.width - 1 && w.layout.tile_size[1] >= screen.height - 1;
+    }
+    function fullscreenOn(output: string): var {
         const here = root.workspaces.find(w => w.output === output && w.is_active);
-        if (!screen || !here)
-            return null;
-        return root.windows.find(w => w.workspace_id === here.id && !w.is_floating && w.layout.tile_size[0] >= screen.width - 1 && w.layout.tile_size[1] >= screen.height - 1) ?? null;
+        // Beside it, on the same desktop, the ordinary windows may be the ones shown.
+        const w = here ? window(here.active_window_id) : null;
+        return w && isFullscreen(w) ? w : null;
     }
     // The window in front on one screen.
     function frontOn(output: string): var {
@@ -330,6 +342,9 @@ Singleton {
             settle.restart();
             break;
         }
+        case "WorkspaceActiveWindowChanged":
+            root.workspaces = root.workspaces.map(w => w.id === e.workspace_id ? Object.assign({}, w, { active_window_id: e.active_window_id }) : w);
+            break;
         case "WindowsChanged":
             root.windows = e.windows;
             noteFocus(root.focusedWindow?.id);

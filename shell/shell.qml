@@ -271,6 +271,10 @@ ShellRoot {
             if (Niri.focusedWindow)
                 Niri.minimize(Niri.focusedWindow.id);
         }
+        function fullscreen(): void {
+            if (Niri.focusedWindow)
+                Niri.toggleFullscreen(Niri.focusedWindow.id);
+        }
         function up(): void {
             if (Niri.focusedWindow)
                 Niri.place(Niri.focusedWindow.id, "max");
@@ -306,6 +310,12 @@ ShellRoot {
         }
         function previous(): void {
             Niri.stepDesktop(-1);
+        }
+        function carryNext(): void {
+            Niri.carryWindow(1);
+        }
+        function carryPrevious(): void {
+            Niri.carryWindow(-1);
         }
         function send(n: int): void {
             if (Niri.focusedWindow)

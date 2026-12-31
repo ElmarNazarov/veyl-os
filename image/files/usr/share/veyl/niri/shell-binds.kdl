@@ -10,12 +10,19 @@ binds {
     Mod+Down repeat=false hotkey-overlay-title="Restore, then minimize" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "window" "down"; }
     Mod+Left repeat=false hotkey-overlay-title="Snap left" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "window" "left"; }
     Mod+Right repeat=false hotkey-overlay-title="Snap right" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "window" "right"; }
+    Mod+Shift+F repeat=false hotkey-overlay-title="Full screen" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "window" "fullscreen"; }
     Mod+M repeat=false hotkey-overlay-title="Minimize" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "window" "minimize"; }
     Mod+D repeat=false hotkey-overlay-title="Show the desktop" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "bare"; }
 
     // Desktops. The shell counts them, because minimised windows wait on a hidden one.
-    Mod+Page_Up hotkey-overlay-title="Previous desktop" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "previous"; }
-    Mod+Page_Down hotkey-overlay-title="Next desktop" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "next"; }
+    Mod+Ctrl+Up hotkey-overlay-title="Desktop above" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "previous"; }
+    Mod+Ctrl+Down hotkey-overlay-title="Desktop below" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "next"; }
+    Mod+Ctrl+Left hotkey-overlay-title="Left: towards the desktop" { focus-column-left; }
+    Mod+Ctrl+Right hotkey-overlay-title="Right: programs in full screen" { focus-column-right; }
+    Mod+Ctrl+Shift+Up hotkey-overlay-title="Take the window one desktop up" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "carryPrevious"; }
+    Mod+Ctrl+Shift+Down hotkey-overlay-title="Take the window one desktop down" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "carryNext"; }
+    Mod+Page_Up hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "previous"; }
+    Mod+Page_Down hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "next"; }
     Mod+WheelScrollUp cooldown-ms=150 hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "previous"; }
     Mod+WheelScrollDown cooldown-ms=150 hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "next"; }
     Mod+1 repeat=false hotkey-overlay-title=null { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "desktop" "go" "1"; }
