@@ -1,0 +1,807 @@
+diff --git a/src/layout/monitor.rs b/src/layout/monitor.rs
+index 53c0606..a723aee 100644
+--- a/src/layout/monitor.rs
++++ b/src/layout/monitor.rs
+@@ -236,14 +236,17 @@ impl WorkspaceSwitch {
+     }
+ }
+ 
++/// Veyl keeps minimized windows on the first workspace, under this name. It is never shown.
++const HIDDEN_WORKSPACE: &str = "veyl-minimized";
++
+ impl WorkspaceSwitchGesture {
+-    fn min_max(&self, workspace_count: usize) -> (f64, f64) {
++    fn min_max(&self, first: usize, workspace_count: usize) -> (f64, f64) {
+         if self.is_clamped {
+-            let min = self.center_idx.saturating_sub(1) as f64;
++            let min = self.center_idx.saturating_sub(1).max(first) as f64;
+             let max = (self.center_idx + 1).min(workspace_count - 1) as f64;
+             (min, max)
+         } else {
+-            (0., (workspace_count - 1) as f64)
++            (first as f64, (workspace_count - 1) as f64)
+         }
+     }
+ 
+@@ -1353,6 +1356,17 @@ impl<W: LayoutElement> Monitor<W> {
+         self.active_workspace_ref().active_tile_visual_rectangle()
+     }
+ 
++    fn is_hidden(&self, idx: usize) -> bool {
++        idx != self.active_workspace_idx
++            && self.workspaces[idx]
++                .name()
++                .is_some_and(|name| name == HIDDEN_WORKSPACE)
++    }
++
++    fn first_shown_idx(&self) -> usize {
++        usize::from(self.workspaces.len() > 1 && self.is_hidden(0))
++    }
++
+     fn workspace_size(&self, zoom: f64) -> Size<f64, Logical> {
+         let ws_size = self.view_size.upscale(zoom);
+         let scale = self.scale.fractional_scale();
+@@ -1509,8 +1523,12 @@ impl<W: LayoutElement> Monitor<W> {
+ 
+         let geo = self.workspaces_render_geo();
+         zip(self.workspaces.iter(), geo)
++            .enumerate()
+             // Cull out workspaces outside the output.
+-            .filter(move |(_ws, geo)| geo.intersection(output_geo).is_some())
++            .filter(move |(idx, (_ws, geo))| {
++                geo.intersection(output_geo).is_some() && !self.is_hidden(*idx)
++            })
++            .map(|(_idx, item)| item)
+     }
+ 
+     pub fn workspaces_with_render_geo_idx(
+@@ -1521,7 +1539,9 @@ impl<W: LayoutElement> Monitor<W> {
+         let geo = self.workspaces_render_geo();
+         zip(self.workspaces.iter().enumerate(), geo)
+             // Cull out workspaces outside the output.
+-            .filter(move |(_ws, geo)| geo.intersection(output_geo).is_some())
++            .filter(move |((idx, _ws), geo)| {
++                geo.intersection(output_geo).is_some() && !self.is_hidden(*idx)
++            })
+     }
+ 
+     pub fn workspaces_with_render_geo_mut(
+@@ -1723,29 +1743,40 @@ impl<W: LayoutElement> Monitor<W> {
+         for (ws, geo) in self.workspaces_with_render_geo() {
+             // Macro instead of closure because ws and insert hint have different elem types.
+             macro_rules! push {
+-                () => {{
++                ($geo:expr) => {{
+                     &mut |elem| {
+                         let elem = CropRenderElement::from_element(elem, scale, crop_bounds);
+                         if let Some(elem) = elem {
+                             let elem = MonitorInnerRenderElement::from(elem);
+-                            push(scale_relocate(geo, elem));
++                            push(scale_relocate($geo, elem));
+                         }
+                     }
+                 }};
+             }
+ 
+-            let xray_pos = XrayPos::new(geo.loc, zoom);
++            let mut floating_geo = geo;
++            floating_geo.loc.x += ws.floating_shift() * zoom;
++            let mut scrolling_geo = geo;
++            scrolling_geo.loc.x += ws.scrolling_shift() * zoom;
+ 
+-            ws.render_floating(ctx.r(), xray_pos, focus_ring, push!());
++            // In the overview, the desktop is visible to the left of a fullscreen window.
++            if self.overview_progress.is_some() || ws.is_floating_visible() {
++                let xray_pos = XrayPos::new(floating_geo.loc, zoom);
++                ws.render_floating(ctx.r(), xray_pos, focus_ring, push!(floating_geo));
++            }
+ 
+             if let Some(loc) = insert_hint_render_loc {
+                 if loc.workspace == InsertWorkspace::Existing(ws.id()) {
+-                    self.insert_hint_element
+-                        .render(ctx.renderer, loc.location, push!());
++                    self.insert_hint_element.render(
++                        ctx.renderer,
++                        loc.location,
++                        push!(scrolling_geo),
++                    );
+                 }
+             }
+ 
+-            ws.render_scrolling(ctx.r(), xray_pos, focus_ring, push!());
++            let xray_pos = XrayPos::new(scrolling_geo.loc, zoom);
++            ws.render_scrolling(ctx.r(), xray_pos, focus_ring, push!(scrolling_geo));
+         }
+     }
+ 
+@@ -1835,6 +1866,7 @@ impl<W: LayoutElement> Monitor<W> {
+         timestamp: Duration,
+         is_touchpad: bool,
+     ) -> Option<bool> {
++        let first = self.first_shown_idx();
+         let Some(WorkspaceSwitch::Gesture(gesture)) = &self.workspace_switch else {
+             return None;
+         };
+@@ -1869,7 +1901,7 @@ impl<W: LayoutElement> Monitor<W> {
+ 
+         let pos = gesture.tracker.pos() / total_height;
+ 
+-        let (min, max) = gesture.min_max(self.workspaces.len());
++        let (min, max) = gesture.min_max(first, self.workspaces.len());
+         let new_idx = gesture.start_idx + pos;
+         let new_idx = rubber_band.clamp(min, max, new_idx);
+ 
+@@ -1882,6 +1914,7 @@ impl<W: LayoutElement> Monitor<W> {
+     }
+ 
+     pub fn dnd_scroll_gesture_scroll(&mut self, pos: Point<f64, Logical>, speed: f64) -> bool {
++        let first = self.first_shown_idx();
+         let zoom = self.overview_zoom();
+ 
+         let Some(WorkspaceSwitch::Gesture(gesture)) = &mut self.workspace_switch else {
+@@ -1956,7 +1989,7 @@ impl<W: LayoutElement> Monitor<W> {
+         let pos = gesture.tracker.pos() / total_height;
+         let unclamped = gesture.start_idx + pos;
+ 
+-        let (min, max) = gesture.min_max(self.workspaces.len());
++        let (min, max) = gesture.min_max(first, self.workspaces.len());
+         let clamped = unclamped.clamp(min, max);
+ 
+         // Make sure that DnD scrolling too much outside the min/max does not "build up".
+@@ -1967,6 +2000,7 @@ impl<W: LayoutElement> Monitor<W> {
+     }
+ 
+     pub fn workspace_switch_gesture_end(&mut self, is_touchpad: Option<bool>) -> bool {
++        let first = self.first_shown_idx();
+         let Some(WorkspaceSwitch::Gesture(gesture)) = &self.workspace_switch else {
+             return false;
+         };
+@@ -1999,7 +2033,7 @@ impl<W: LayoutElement> Monitor<W> {
+         let current_pos = gesture.tracker.pos() / total_height;
+         let pos = gesture.tracker.projected_end_pos() / total_height;
+ 
+-        let (min, max) = gesture.min_max(self.workspaces.len());
++        let (min, max) = gesture.min_max(first, self.workspaces.len());
+         let new_idx = gesture.start_idx + pos;
+ 
+         let new_idx = new_idx.clamp(min, max);
+diff --git a/src/layout/scrolling.rs b/src/layout/scrolling.rs
+index 007bcaf..79d551c 100644
+--- a/src/layout/scrolling.rs
++++ b/src/layout/scrolling.rs
+@@ -3733,7 +3733,6 @@ impl<W: LayoutElement> ScrollingSpace<W> {
+         &self.options
+     }
+ 
+-    #[cfg(test)]
+     pub fn active_column_idx(&self) -> usize {
+         self.active_column_idx
+     }
+diff --git a/src/layout/workspace.rs b/src/layout/workspace.rs
+index 49548a8..6ffad31 100644
+--- a/src/layout/workspace.rs
++++ b/src/layout/workspace.rs
+@@ -27,18 +27,20 @@ use super::{
+     ActivateWindow, HitType, InsertPosition, InteractiveResizeData, LayoutElement, Options,
+     RemovedTile, SizeFrac,
+ };
+-use crate::animation::Clock;
++use crate::animation::{Animation, Clock};
++use crate::input::swipe_tracker::SwipeTracker;
+ use crate::niri_render_elements;
+ use crate::render_helpers::renderer::NiriRenderer;
+ use crate::render_helpers::shadow::ShadowRenderElement;
+ use crate::render_helpers::solid_color::{SolidColorBuffer, SolidColorRenderElement};
+ use crate::render_helpers::xray::{Xray, XrayPos};
+ use crate::render_helpers::RenderCtx;
++use crate::rubber_band::RubberBand;
+ use crate::utils::id::IdCounter;
+ use crate::utils::transaction::{Transaction, TransactionBlocker};
+ use crate::utils::{
+-    ensure_min_max_size, ensure_min_max_size_maybe_zero, output_size, send_scale_transform,
+-    ResizeEdge,
++    ensure_min_max_size, ensure_min_max_size_maybe_zero, output_size, round_logical_in_physical,
++    send_scale_transform, ResizeEdge,
+ };
+ use crate::window::ResolvedWindowRules;
+ 
+@@ -53,6 +55,12 @@ pub struct Workspace<W: LayoutElement> {
+     /// Whether the floating layout is active instead of the scrolling layout.
+     floating_is_active: FloatingActive,
+ 
++    /// The desktop is shown to the left of the fullscreen windows though it has no windows.
++    empty_desk: bool,
++
++    /// Position in the row of the desktop (0) and the fullscreen windows (1 and on).
++    page: Page,
++
+     /// The original output of this workspace.
+     ///
+     /// Most of the time this will be the workspace's current output, however, after an output
+@@ -165,6 +173,41 @@ pub enum ResolvedSize {
+     Window(f64),
+ }
+ 
++/// Amount of touchpad movement to move by one page.
++const PAGE_GESTURE_MOVEMENT: f64 = 300.;
++
++const PAGE_GESTURE_RUBBER_BAND: RubberBand = RubberBand {
++    stiffness: 0.5,
++    limit: 0.05,
++};
++
++#[derive(Debug)]
++enum Page {
++    Static(f64),
++    Animation(Animation),
++    Gesture(PageGesture),
++}
++
++#[derive(Debug)]
++struct PageGesture {
++    start: f64,
++    current: f64,
++    min: f64,
++    max: f64,
++    tracker: SwipeTracker,
++    is_touchpad: bool,
++}
++
++impl Page {
++    fn value(&self) -> f64 {
++        match self {
++            Page::Static(value) => *value,
++            Page::Animation(anim) => anim.value(),
++            Page::Gesture(gesture) => gesture.current,
++        }
++    }
++}
++
+ /// Whether the floating space is active.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ enum FloatingActive {
+@@ -257,6 +300,8 @@ impl<W: LayoutElement> Workspace<W> {
+             scrolling,
+             floating,
+             floating_is_active: FloatingActive::No,
++            empty_desk: false,
++            page: Page::Static(0.),
+             original_output,
+             scale,
+             transform: output.current_transform(),
+@@ -321,6 +366,8 @@ impl<W: LayoutElement> Workspace<W> {
+             scrolling,
+             floating,
+             floating_is_active: FloatingActive::No,
++            empty_desk: false,
++            page: Page::Static(0.),
+             output: None,
+             scale,
+             transform: Transform::Normal,
+@@ -365,19 +412,138 @@ impl<W: LayoutElement> Workspace<W> {
+     pub fn advance_animations(&mut self) {
+         self.scrolling.advance_animations();
+         self.floating.advance_animations();
++        self.update_page();
++    }
++
++    /// Fullscreen windows form a row to the right of the desktop with the floating windows.
++    fn has_pages(&self) -> bool {
++        self.scrolling.tiles().any(|tile| {
++            let window = tile.window();
++            window.pending_sizing_mode().is_fullscreen() || window.sizing_mode().is_fullscreen()
++        })
++    }
++
++    fn page_count(&self) -> usize {
++        if self.has_pages() {
++            1 + self.scrolling.columns().count()
++        } else {
++            1
++        }
++    }
++
++    /// Whether the desktop is shown rather than a window of the scrolling layout.
++    fn on_desk(&self) -> bool {
++        self.floating_is_active.get()
++            || (self.empty_desk && self.floating.is_empty() && self.has_pages())
++    }
++
++    fn active_page(&self) -> usize {
++        if self.on_desk() || !self.has_pages() {
++            0
++        } else {
++            self.scrolling.active_column_idx() + 1
++        }
++    }
++
++    fn show_page(&mut self, page: usize) {
++        if page == 0 {
++            if self.floating.is_empty() {
++                self.empty_desk = true;
++            } else {
++                self.floating_is_active = FloatingActive::Yes;
++            }
++        } else {
++            self.floating_is_active = FloatingActive::No;
++            self.empty_desk = false;
++            self.scrolling.focus_column(page);
++        }
++    }
++
++    fn step_page(&mut self, forward: bool) -> bool {
++        let page = self.active_page();
++        let new = if forward {
++            (page + 1).min(self.page_count() - 1)
++        } else {
++            page.saturating_sub(1)
++        };
++        if new == page {
++            return false;
++        }
++        self.show_page(new);
++        true
++    }
++
++    /// Starts moving to the active page if it changed.
++    fn update_page(&mut self) {
++        let target = self.active_page() as f64;
++
++        // Windows that are tiled without being fullscreen stay where they are.
++        if !self.has_pages() && !self.scrolling.is_empty() {
++            if !matches!(self.page, Page::Gesture(_)) {
++                self.page = Page::Static(0.);
++            }
++            return;
++        }
++
++        let current_target = match &self.page {
++            Page::Static(value) => *value,
++            Page::Animation(anim) => anim.to(),
++            Page::Gesture(_) => return,
++        };
++        if current_target != target {
++            self.animate_page(target, 0.);
++        } else if matches!(&self.page, Page::Animation(anim) if anim.is_done()) {
++            self.page = Page::Static(target);
++        }
++    }
++
++    fn animate_page(&mut self, target: f64, velocity: f64) {
++        self.page = Page::Animation(Animation::new(
++            self.clock.clone(),
++            self.page.value(),
++            target,
++            velocity,
++            self.options.animations.workspace_switch.0,
++        ));
++    }
++
++    fn page_width(&self) -> f64 {
++        self.view_size.w + self.options.layout.gaps
++    }
++
++    /// Horizontal offset at which the floating windows are shown.
++    pub fn floating_shift(&self) -> f64 {
++        let scale = self.scale.fractional_scale();
++        round_logical_in_physical(scale, -self.page.value() * self.page_width())
++    }
++
++    /// Horizontal offset at which the scrolling layout is shown.
++    pub fn scrolling_shift(&self) -> f64 {
++        if !self.has_pages() && !self.scrolling.is_empty() {
++            return 0.;
++        }
++
++        // The scrolling layout itself is always at its active column.
++        let page = (self.scrolling.active_column_idx() + 1) as f64;
++        let scale = self.scale.fractional_scale();
++        round_logical_in_physical(scale, (page - self.page.value()) * self.page_width())
+     }
+ 
+     pub fn are_animations_ongoing(&self) -> bool {
+-        self.scrolling.are_animations_ongoing() || self.floating.are_animations_ongoing()
++        self.scrolling.are_animations_ongoing()
++            || self.floating.are_animations_ongoing()
++            || matches!(self.page, Page::Animation(_))
+     }
+ 
+     pub fn are_transitions_ongoing(&self) -> bool {
+-        self.scrolling.are_transitions_ongoing() || self.floating.are_transitions_ongoing()
++        self.scrolling.are_transitions_ongoing()
++            || self.floating.are_transitions_ongoing()
++            || !matches!(self.page, Page::Static(_))
+     }
+ 
+     pub fn update_render_elements(&mut self, is_active: bool) {
+         self.scrolling
+-            .update_render_elements(is_active && !self.floating_is_active.get());
++            .update_render_elements(is_active && !self.on_desk());
+ 
+         let view_rect = Rectangle::from_size(self.view_size);
+         self.floating
+@@ -471,6 +637,8 @@ impl<W: LayoutElement> Workspace<W> {
+     pub fn active_window(&self) -> Option<&W> {
+         if self.floating_is_active.get() {
+             self.floating.active_window()
++        } else if self.on_desk() {
++            None
+         } else {
+             self.scrolling.active_window()
+         }
+@@ -479,13 +647,15 @@ impl<W: LayoutElement> Workspace<W> {
+     pub fn active_window_mut(&mut self) -> Option<&mut W> {
+         if self.floating_is_active.get() {
+             self.floating.active_window_mut()
++        } else if self.on_desk() {
++            None
+         } else {
+             self.scrolling.active_window_mut()
+         }
+     }
+ 
+     pub fn is_active_pending_fullscreen(&self) -> bool {
+-        self.scrolling.is_active_pending_fullscreen()
++        !self.on_desk() && self.scrolling.is_active_pending_fullscreen()
+     }
+ 
+     pub fn set_output(&mut self, output: Option<Output>) {
+@@ -609,6 +779,7 @@ impl<W: LayoutElement> Workspace<W> {
+     ) {
+         self.enter_output_for_window(tile.window());
+         tile.restore_to_floating = is_floating;
++        let empty_desk = self.empty_desk && self.on_desk();
+ 
+         match target {
+             WorkspaceAddWindowTarget::Auto => {
+@@ -620,7 +791,7 @@ impl<W: LayoutElement> Workspace<W> {
+                 if is_floating && tile.window().pending_sizing_mode().is_normal() {
+                     self.floating.add_tile(tile, activate);
+ 
+-                    if activate || self.scrolling.is_empty() {
++                    if activate || empty_desk || self.scrolling.is_empty() {
+                         self.floating_is_active = FloatingActive::Yes;
+                     }
+                 } else {
+@@ -629,6 +800,7 @@ impl<W: LayoutElement> Workspace<W> {
+ 
+                     if activate {
+                         self.floating_is_active = FloatingActive::No;
++                        self.empty_desk = false;
+                     }
+                 }
+             }
+@@ -639,10 +811,12 @@ impl<W: LayoutElement> Workspace<W> {
+ 
+                 if activate {
+                     self.floating_is_active = FloatingActive::No;
++                    self.empty_desk = false;
+                 }
+             }
+             WorkspaceAddWindowTarget::NextTo(next_to) => {
+-                let activate = activate.map_smart(|| self.active_window().unwrap().id() == next_to);
++                let activate = activate
++                    .map_smart(|| self.active_window().is_some_and(|win| win.id() == next_to));
+ 
+                 let floating_has_window = self.floating.has_window(next_to);
+ 
+@@ -670,7 +844,7 @@ impl<W: LayoutElement> Workspace<W> {
+                         self.floating.add_tile(tile, activate);
+                     }
+ 
+-                    if activate || self.scrolling.is_empty() {
++                    if activate || empty_desk || self.scrolling.is_empty() {
+                         self.floating_is_active = FloatingActive::Yes;
+                     }
+                 } else if floating_has_window {
+@@ -679,6 +853,7 @@ impl<W: LayoutElement> Workspace<W> {
+ 
+                     if activate {
+                         self.floating_is_active = FloatingActive::No;
++                        self.empty_desk = false;
+                     }
+                 } else {
+                     self.scrolling
+@@ -686,6 +861,7 @@ impl<W: LayoutElement> Workspace<W> {
+ 
+                     if activate {
+                         self.floating_is_active = FloatingActive::No;
++                        self.empty_desk = false;
+                     }
+                 }
+             }
+@@ -705,6 +881,7 @@ impl<W: LayoutElement> Workspace<W> {
+ 
+         if activate {
+             self.floating_is_active = FloatingActive::No;
++            self.empty_desk = false;
+         }
+     }
+ 
+@@ -717,12 +894,14 @@ impl<W: LayoutElement> Workspace<W> {
+ 
+         if activate {
+             self.floating_is_active = FloatingActive::No;
++            self.empty_desk = false;
+         }
+     }
+ 
+     fn update_focus_floating_tiling_after_removing(&mut self, removed_from_floating: bool) {
+         if removed_from_floating {
+             if self.floating.is_empty() {
++                self.empty_desk = self.floating_is_active.get();
+                 self.floating_is_active = FloatingActive::No;
+             }
+         } else {
+@@ -755,6 +934,8 @@ impl<W: LayoutElement> Workspace<W> {
+         let from_floating = self.floating_is_active.get();
+         let removed = if from_floating {
+             self.floating.remove_active_tile()?
++        } else if self.on_desk() {
++            return None;
+         } else {
+             self.scrolling.remove_active_tile(transaction)?
+         };
+@@ -770,7 +951,7 @@ impl<W: LayoutElement> Workspace<W> {
+ 
+     pub fn remove_active_column(&mut self) -> Option<Column<W>> {
+         let from_floating = self.floating_is_active.get();
+-        if from_floating {
++        if self.on_desk() {
+             return None;
+         }
+ 
+@@ -906,6 +1087,10 @@ impl<W: LayoutElement> Workspace<W> {
+     }
+ 
+     pub fn focus_left(&mut self) -> bool {
++        if self.has_pages() {
++            return self.step_page(false);
++        }
++
+         if self.floating_is_active.get() {
+             self.floating.focus_left()
+         } else {
+@@ -914,6 +1099,10 @@ impl<W: LayoutElement> Workspace<W> {
+     }
+ 
+     pub fn focus_right(&mut self) -> bool {
++        if self.has_pages() {
++            return self.step_page(true);
++        }
++
+         if self.floating_is_active.get() {
+             self.floating.focus_right()
+         } else {
+@@ -1410,6 +1599,7 @@ impl<W: LayoutElement> Workspace<W> {
+             );
+             if target_is_active {
+                 self.floating_is_active = FloatingActive::No;
++                self.empty_desk = false;
+             }
+         } else {
+             let mut removed = self.scrolling.remove_tile(&id, Transaction::new());
+@@ -1589,7 +1779,10 @@ impl<W: LayoutElement> Workspace<W> {
+ 
+         let floating = self.floating.tiles_with_render_positions();
+         let visible = self.is_floating_visible();
+-        let floating = floating.map(move |(tile, pos)| (tile, pos, visible));
++        let shift = Point::from((self.floating_shift(), 0.));
++        let floating = floating.map(move |(tile, pos)| (tile, pos + shift, visible));
++        let shift = Point::from((self.scrolling_shift(), 0.));
++        let scrolling = scrolling.map(move |(tile, pos, visible)| (tile, pos + shift, visible));
+ 
+         floating.chain(scrolling)
+     }
+@@ -1598,8 +1791,12 @@ impl<W: LayoutElement> Workspace<W> {
+         &mut self,
+         round: bool,
+     ) -> impl Iterator<Item = (&mut Tile<W>, Point<f64, Logical>)> {
++        let floating_shift = Point::from((self.floating_shift(), 0.));
++        let scrolling_shift = Point::from((self.scrolling_shift(), 0.));
+         let scrolling = self.scrolling.tiles_with_render_positions_mut(round);
++        let scrolling = scrolling.map(move |(tile, pos)| (tile, pos + scrolling_shift));
+         let floating = self.floating.tiles_with_render_positions_mut(round);
++        let floating = floating.map(move |(tile, pos)| (tile, pos + floating_shift));
+         floating.chain(scrolling)
+     }
+ 
+@@ -1632,7 +1829,7 @@ impl<W: LayoutElement> Workspace<W> {
+         focus_ring: bool,
+         push: &mut dyn FnMut(WorkspaceRenderElement<R>),
+     ) {
+-        let scrolling_focus_ring = focus_ring && !self.floating_is_active();
++        let scrolling_focus_ring = focus_ring && !self.on_desk();
+         self.scrolling
+             .render(ctx, xray_pos, scrolling_focus_ring, &mut |elem| {
+                 push(elem.into())
+@@ -1646,10 +1843,6 @@ impl<W: LayoutElement> Workspace<W> {
+         focus_ring: bool,
+         push: &mut dyn FnMut(WorkspaceRenderElement<R>),
+     ) {
+-        if !self.is_floating_visible() {
+-            return;
+-        }
+-
+         let view_rect = Rectangle::from_size(self.view_size);
+         let floating_focus_ring = focus_ring && self.floating_is_active();
+         self.floating
+@@ -1676,7 +1869,10 @@ impl<W: LayoutElement> Workspace<W> {
+     }
+ 
+     pub fn render_above_top_layer(&self) -> bool {
+-        self.scrolling.render_above_top_layer()
++        // Only while standing still at a fullscreen window.
++        !self.on_desk()
++            && matches!(self.page, Page::Static(page) if page == self.active_page() as f64)
++            && self.scrolling.render_above_top_layer()
+     }
+ 
+     pub fn is_floating_visible(&self) -> bool {
+@@ -1755,17 +1951,20 @@ impl<W: LayoutElement> Workspace<W> {
+ 
+     pub fn window_under(&self, pos: Point<f64, Logical>) -> Option<(&W, HitType)> {
+         // This logic is consistent with tiles_with_render_positions().
++        let shift = Point::from((self.floating_shift(), 0.));
+         if self.is_floating_visible() {
+             if let Some(rv) = self
+                 .floating
+                 .tiles_with_render_positions()
+-                .find_map(|(tile, tile_pos)| HitType::hit_tile(tile, tile_pos, pos))
++                .find_map(|(tile, tile_pos)| HitType::hit_tile(tile, tile_pos + shift, pos))
+             {
+                 return Some(rv);
+             }
+         }
+ 
+-        self.scrolling.window_under(pos)
++        let shift = Point::from((self.scrolling_shift(), 0.));
++        let (win, hit) = self.scrolling.window_under(pos - shift)?;
++        Some((win, hit.offset_win_pos(shift)))
+     }
+ 
+     pub fn resize_edges_under(&self, pos: Point<f64, Logical>) -> Option<ResizeEdge> {
+@@ -1812,7 +2011,7 @@ impl<W: LayoutElement> Workspace<W> {
+ 
+     pub fn refresh(&mut self, is_active: bool, is_focused: bool) {
+         self.scrolling
+-            .refresh(is_active && !self.floating_is_active.get(), is_focused);
++            .refresh(is_active && !self.on_desk(), is_focused);
+         self.floating
+             .refresh(is_active && self.floating_is_active.get(), is_focused);
+     }
+@@ -1835,6 +2034,7 @@ impl<W: LayoutElement> Workspace<W> {
+             true
+         } else if self.scrolling.activate_window(window) {
+             self.floating_is_active = FloatingActive::No;
++            self.empty_desk = false;
+             true
+         } else {
+             false
+@@ -1846,6 +2046,7 @@ impl<W: LayoutElement> Workspace<W> {
+             self.floating_is_active = FloatingActive::Yes;
+             true
+         } else if self.scrolling.activate_window(window) {
++            self.empty_desk = false;
+             self.floating_is_active = match self.floating_is_active {
+                 FloatingActive::No => FloatingActive::No,
+                 FloatingActive::NoButRaised => FloatingActive::NoButRaised,
+@@ -1869,7 +2070,16 @@ impl<W: LayoutElement> Workspace<W> {
+     }
+ 
+     pub fn view_offset_gesture_begin(&mut self, is_touchpad: bool) {
+-        self.scrolling.view_offset_gesture_begin(is_touchpad);
++        let page = self.active_page();
++        let last = self.page_count() - 1;
++        self.page = Page::Gesture(PageGesture {
++            start: self.page.value(),
++            current: self.page.value(),
++            min: page.saturating_sub(1) as f64,
++            max: (page + 1).min(last) as f64,
++            tracker: SwipeTracker::new(),
++            is_touchpad,
++        });
+     }
+ 
+     pub fn view_offset_gesture_update(
+@@ -1878,12 +2088,62 @@ impl<W: LayoutElement> Workspace<W> {
+         timestamp: Duration,
+         is_touchpad: bool,
+     ) -> Option<bool> {
+-        self.scrolling
+-            .view_offset_gesture_update(delta_x, timestamp, is_touchpad)
++        let page_width = self.page_width();
++        let Page::Gesture(gesture) = &mut self.page else {
++            return None;
++        };
++        if gesture.is_touchpad != is_touchpad {
++            return None;
++        }
++
++        let movement = if is_touchpad {
++            PAGE_GESTURE_MOVEMENT
++        } else {
++            page_width
++        };
++        gesture.tracker.push(delta_x, timestamp);
++        let new = gesture.start + gesture.tracker.pos() / movement;
++        let new = PAGE_GESTURE_RUBBER_BAND.clamp(gesture.min, gesture.max, new);
++        let changed = gesture.current != new;
++        gesture.current = new;
++        Some(changed)
+     }
+ 
+     pub fn view_offset_gesture_end(&mut self, is_touchpad: Option<bool>) -> bool {
+-        self.scrolling.view_offset_gesture_end(is_touchpad)
++        let page_width = self.page_width();
++        let now = self.clock.now_unadjusted();
++        let Page::Gesture(gesture) = &mut self.page else {
++            return false;
++        };
++        if is_touchpad.is_some_and(|x| gesture.is_touchpad != x) {
++            return false;
++        }
++
++        let movement = if gesture.is_touchpad {
++            PAGE_GESTURE_MOVEMENT
++        } else {
++            page_width
++        };
++        // Take into account any idle time between the last event and now.
++        gesture.tracker.push(0., now);
++
++        let (start, min, max) = (gesture.start, gesture.min, gesture.max);
++        let end = start + gesture.tracker.projected_end_pos() / movement;
++        let page = end.clamp(min, max).round() as usize;
++        let velocity = gesture.tracker.velocity() / movement
++            * PAGE_GESTURE_RUBBER_BAND.clamp_derivative(
++                min,
++                max,
++                start + gesture.tracker.pos() / movement,
++            );
++
++        // Windows may have come and gone in the meantime.
++        let page = page.min(self.page_count() - 1);
++        if page != self.active_page() {
++            self.show_page(page);
++        }
++        self.animate_page(self.active_page() as f64, velocity);
++        true
+     }
+ 
+     pub fn dnd_scroll_gesture_begin(&mut self) {
+diff --git a/src/protocols/foreign_toplevel.rs b/src/protocols/foreign_toplevel.rs
+index 1137916..a8eb248 100644
+--- a/src/protocols/foreign_toplevel.rs
++++ b/src/protocols/foreign_toplevel.rs
+@@ -5,11 +5,13 @@ use std::sync::Arc;
+ use arrayvec::ArrayVec;
+ use smithay::output::Output;
+ use smithay::reexports::wayland_protocols::ext::foreign_toplevel_list::v1::server::{
+-    ext_foreign_toplevel_handle_v1::{self, ExtForeignToplevelHandleV1}, ext_foreign_toplevel_list_v1::{self, ExtForeignToplevelListV1},
++    ext_foreign_toplevel_handle_v1::{self, ExtForeignToplevelHandleV1},
++    ext_foreign_toplevel_list_v1::{self, ExtForeignToplevelListV1},
+ };
+ use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
+ use smithay::reexports::wayland_protocols_wlr::foreign_toplevel::v1::server::{
+-    zwlr_foreign_toplevel_handle_v1::{self, ZwlrForeignToplevelHandleV1}, zwlr_foreign_toplevel_manager_v1::{self, ZwlrForeignToplevelManagerV1},
++    zwlr_foreign_toplevel_handle_v1::{self, ZwlrForeignToplevelHandleV1},
++    zwlr_foreign_toplevel_manager_v1::{self, ZwlrForeignToplevelManagerV1},
+ };
+ use smithay::reexports::wayland_server::backend::ClientId;
+ use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
+@@ -18,12 +20,12 @@ use smithay::reexports::wayland_server::{
+     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
+ };
+ use smithay::wayland::shell::xdg::{
+-    ToplevelState, ToplevelStateSet, XdgToplevelSurfaceRoleAttributes
++    ToplevelState, ToplevelStateSet, XdgToplevelSurfaceRoleAttributes,
+ };
+ 
+ use crate::niri::State;
+-use crate::window::mapped::MappedId;
+ use crate::utils::with_toplevel_role_and_current;
++use crate::window::mapped::MappedId;
+ 
+ const EXT_LIST_VERSION: u32 = 1;
+ const WLR_MANAGEMENT_VERSION: u32 = 3;

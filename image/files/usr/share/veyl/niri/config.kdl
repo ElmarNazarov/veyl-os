@@ -28,6 +28,12 @@ gestures {
     hot-corners { off; }
 }
 
+// Veyl's niri moves the desktop and the full-screen windows as one row, with the
+// animation of the desktops. Its own scrolling would be added to that.
+animations {
+    horizontal-view-movement { off; }
+}
+
 // Seen until the wallpaper is there; the login screen has the same colour.
 overview {
     backdrop-color "#0B1C30"
@@ -96,7 +102,6 @@ binds {
     Mod+Q repeat=false { close-window; }
     Alt+F4 repeat=false hotkey-overlay-title=null { close-window; }
     Mod+O repeat=false { toggle-overview; }
-    Mod+Shift+F repeat=false hotkey-overlay-title="Full screen" { fullscreen-window; }
 
     // Tiling for those who want it. Snapping, minimising and desktops by number are
     // in shell-binds.kdl, because the shell carries them out.
@@ -106,8 +111,8 @@ binds {
 
     Mod+Shift+Left  { move-window-to-monitor-left; }
     Mod+Shift+Right { move-window-to-monitor-right; }
-    Mod+Ctrl+Left  { focus-monitor-left; }
-    Mod+Ctrl+Right { focus-monitor-right; }
+    Mod+Alt+Up   { focus-monitor-left; }
+    Mod+Alt+Down { focus-monitor-right; }
 
     XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "-l" "1.0" "@DEFAULT_AUDIO_SINK@" "5%+"; }
     XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }

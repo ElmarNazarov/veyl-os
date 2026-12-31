@@ -18,6 +18,25 @@ RUN --mount=type=cache,target=/root/.cargo/registry \
     cargo build --release --locked --bin veyld --bin veylctl \
     && install -D -m 0755 -t /out target/release/veyld target/release/veylctl
 
+# niri with the full-screen windows in a row to the right of their desktop.
+FROM registry.fedoraproject.org/fedora:45 AS niri
+RUN dnf install -y --setopt=install_weak_deps=False \
+      cargo rust gcc clang git-core pango-devel cairo-gobject-devel libinput-devel \
+      mesa-libgbm-devel mesa-libEGL-devel libseat-devel systemd-devel pipewire-devel \
+      libdisplay-info-devel libxkbcommon-devel wayland-devel dbus-devel \
+    && dnf clean all
+ARG NIRI_COMMIT=8ed0da44d974c32c6877d2f4630c314da0717ecb
+RUN git init -q /niri && cd /niri \
+    && git fetch -q --depth 1 https://github.com/niri-wm/niri "$NIRI_COMMIT" \
+    && git checkout -q FETCH_HEAD
+WORKDIR /niri
+COPY image/niri/desktops.patch /
+RUN --mount=type=cache,target=/root/.cargo \
+    --mount=type=cache,target=/niri/target \
+    git apply /desktops.patch \
+    && NIRI_BUILD_COMMIT=veyl cargo build --release --locked \
+    && install -D -m 0755 -s -t /out target/release/niri
+
 
 FROM quay.io/fedora/fedora-bootc:45 AS programs
 
@@ -129,6 +148,8 @@ COPY image/nvidia/files/ /
 FROM variant-${VARIANT}
 COPY image/files/ /
 COPY --from=build /out/ /usr/bin/
+# Over the packaged one, whose session files stay.
+COPY --from=niri /out/niri /usr/bin/niri
 COPY shell/ /usr/share/veyl/shell/
 
 # Keep ID=fedora: bootc tools and dnf choose their behavior by it.
