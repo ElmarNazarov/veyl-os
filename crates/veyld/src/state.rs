@@ -11,8 +11,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::{Notify, mpsc as async_mpsc, oneshot};
 use veyl_proto::{
     Action, ActionOutcome, Agent, AgentStatus, Answer, AppEntry, Approval, ApprovalState, Chat,
-    Decision, ErrorCode, JournalEntry, JournalState, Language, Project, Question, Role, Run,
-    RunState, Timestamp, Turn, UndoData,
+    Decision, ErrorCode, JournalEntry, JournalState, Language, Plugin, Project, Question, Role,
+    Run, RunState, Timestamp, ToolServer, Turn, UndoData,
 };
 use veyl_proto::{CLAUDE, ErrorBody};
 use veyl_remote::problem;
@@ -67,6 +67,7 @@ impl StateHandle {
             apps: Vec::new(),
             agents,
             questions: Vec::new(),
+            asked: HashMap::new(),
             executing: 0,
             closing: false,
         };
@@ -181,6 +182,8 @@ pub struct State {
     agents: Vec<Agent>,
     /// Only open ones.
     questions: Vec<Question>,
+    /// Who waits for an answer, if it is not the agent itself. By question.
+    asked: HashMap<String, oneshot::Sender<Answer>>,
     executing: usize,
     closing: bool,
 }
@@ -232,6 +235,8 @@ impl State {
             "runs": runs,
             "approvals": self.store.pending_approvals(now())?,
             "apps": self.apps,
+            "tool_servers": self.store.list_tool_servers()?,
+            "plugins": self.store.list_plugins()?,
         });
         // The most recent chats come first and are the ones to keep.
         let room = PAYLOAD_BYTES.saturating_sub(json_len(&snapshot));
@@ -355,6 +360,44 @@ impl State {
         Ok(turns)
     }
 
+    // Tools that the user added
+
+    /// Tells everyone what there is now.
+    pub fn show_tools(&mut self) -> Result<()> {
+        let all = json!({
+            "tool_servers": self.store.list_tool_servers()?,
+            "plugins": self.store.list_plugins()?,
+        });
+        self.hub.emit("tools.changed", all);
+        Ok(())
+    }
+
+    /// What a run of this agent gets.
+    pub fn tools_for(&self, agent: &str) -> Result<(Vec<ToolServer>, Vec<Plugin>)> {
+        let mut servers = self.store.list_tool_servers()?;
+        servers.retain(|server| server.enabled && server.agents.iter().any(|id| id == agent));
+        let mut plugins = self.store.list_plugins()?;
+        plugins.retain(|plugin| plugin.enabled && plugin.agent == agent);
+        Ok((servers, plugins))
+    }
+
+    /// Asks the user in the name of the agent. The answer comes here, not to it.
+    pub fn ask_about_tool(&mut self, question: Question) -> Result<oneshot::Receiver<Answer>> {
+        self.check_acting(&question.run_id)?;
+        self.run_running(&question.run_id)?;
+        let id = question.id.clone();
+        self.ask_user(question)?;
+        if !self.questions.iter().any(|q| q.id == id) {
+            return Err(Error::new(
+                ErrorCode::Busy,
+                "too many questions already wait for the user",
+            ));
+        }
+        let (answer, answered) = oneshot::channel();
+        self.asked.insert(id, answer);
+        Ok(answered)
+    }
+
     // Questions of agents about their own work
 
     pub fn ask_user(&mut self, question: Question) -> Result<()> {
@@ -388,6 +431,7 @@ impl State {
             return Ok(None);
         };
         let mut question = self.questions.remove(at);
+        self.asked.remove(id);
         question.open = false;
         self.hub.emit("question.changed", &question);
         self.resume(run_id)?;
@@ -397,9 +441,14 @@ impl State {
     pub fn answer(&mut self, run_id: &str, id: &str, answer: Answer) -> Result<Question> {
         let gone = || Error::new(ErrorCode::NotFound, "the agent no longer waits for this");
         let answers = self.live.get(run_id).ok_or_else(gone)?.answers.clone();
+        let asked = self.asked.remove(id);
         let question = self.settle(run_id, id)?.ok_or_else(gone)?;
-        // The agent asks again if the answer does not arrive.
-        let _ = answers.send((id.into(), answer));
+        if let Some(asked) = asked {
+            let _ = asked.send(answer);
+        } else {
+            // The agent asks again if the answer does not arrive.
+            let _ = answers.send((id.into(), answer));
+        }
         Ok(question)
     }
 
@@ -495,6 +544,7 @@ impl State {
             }
             for mut question in self.questions.extract_if(.., |q| q.run_id == run_id) {
                 question.open = false;
+                self.asked.remove(&question.id);
                 self.hub.emit("question.changed", &question);
             }
         }
@@ -584,16 +634,24 @@ impl State {
     // Approvals
 
     /// The run a token belongs to.
-    pub fn authorize(&mut self, token: &str) -> Result<String> {
+    pub fn run_of(&self, token: &str) -> Result<String> {
         let mut found = None;
         // Every token is compared, so the time says nothing about a match.
-        for (id, live) in &mut self.live {
+        for (id, live) in &self.live {
             if live.token.as_ref().is_some_and(|own| own.matches(token)) {
-                live.acted = true;
                 found = Some(id.clone());
             }
         }
         found.ok_or_else(|| Error::new(ErrorCode::Unauthorized, "the token is not valid"))
+    }
+
+    /// The same for a request that does something.
+    pub fn authorize(&mut self, token: &str) -> Result<String> {
+        let id = self.run_of(token)?;
+        if let Some(live) = self.live.get_mut(&id) {
+            live.acted = true;
+        }
+        Ok(id)
     }
 
     fn check_acting(&self, run_id: &str) -> Result<()> {

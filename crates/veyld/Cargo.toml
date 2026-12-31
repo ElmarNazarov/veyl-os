@@ -12,6 +12,7 @@ veyl-actions = { path = "../veyl-actions" }
 veyl-agent = { path = "../veyl-agent" }
 veyl-remote = { path = "../veyl-remote" }
 veyl-store = { path = "../veyl-store" }
+veyl-tools = { path = "../veyl-tools" }
 veyl-vms = { path = "../veyl-vms" }
 async-trait.workspace = true
 rustix = { version = "1", features = ["fs", "process"] }

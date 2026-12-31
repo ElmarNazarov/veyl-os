@@ -15,7 +15,8 @@ mod run;
 pub mod sandbox;
 mod worktree;
 
-pub use config::{claude_config_dir, claude_config_env};
+pub use config::{claude_config_dir, claude_config_env, tools_dir};
+pub use context::base_env;
 pub use event::AgentEvent;
 pub use run::{Canceller, RunHandle};
 pub use veyl_proto::{AgentState, AgentStatus};
@@ -75,6 +76,20 @@ impl Local {
     }
 }
 
+/// A plugin that the user added. The run sees its folder read-only.
+#[derive(Debug, Clone)]
+pub struct PluginMount {
+    pub name: String,
+    pub market: String,
+    pub version: String,
+    pub folder: PathBuf,
+    pub skills: bool,
+    pub helpers: bool,
+    pub hooks: bool,
+    /// Its tool servers by their own names. Veyl starts them, not the agent.
+    pub servers: Vec<String>,
+}
+
 #[derive(Clone)]
 pub struct RunSpec {
     pub run_id: String,
@@ -93,6 +108,11 @@ pub struct RunSpec {
     pub token: String,
     /// Used when the language of the prompt is unclear.
     pub lang: Language,
+    /// Tool servers that the user turned on, by the names that the agent sees.
+    /// `veylctl mcp --server` passes their calls on to `veyld`, which runs them.
+    pub tools: Vec<String>,
+    /// Only for Claude and Codex.
+    pub plugins: Vec<PluginMount>,
 }
 
 /// Which programs to use. [`Agent::system`] is right except in tests.
@@ -122,6 +142,12 @@ pub fn check_program(command: &[String]) -> Result<(), AgentError> {
 /// Signs out of Claude Code or Codex. The agent forgets the account itself.
 pub async fn logout(local: &Local) -> Result<(), AgentError> {
     Agent::system()?.logout(local).await
+}
+
+/// What the sandbox must show of a command, read-only: the files and folders
+/// that it names by their full path.
+pub fn named_files(home: &Path, command: &[String]) -> Result<Vec<sandbox::Mount>, AgentError> {
+    program::named_files(home, command)
 }
 
 /// Models that an agent of this computer offers by name.
@@ -284,7 +310,7 @@ impl Agent {
                 let mcp = private_file(&claude::mcp_config(&spec)).map_err(failed)?;
                 let kept = config::transcripts(&config, &transcripts);
                 (
-                    claude::mounts(&config, kept, state.path(), mcp.path()),
+                    claude::mounts(&spec, &config, kept, state.path(), mcp.path()),
                     claude::args(&spec),
                     vec![mcp, state],
                     Box::new(event::ClaudeReader::default()),
@@ -296,7 +322,7 @@ impl Agent {
                 codex::create(&sessions).map_err(failed)?;
                 let settings = private_file(&codex::settings(&spec)).map_err(failed)?;
                 (
-                    codex::mounts(&folder, sessions, settings.path()),
+                    codex::mounts(&spec, &folder, sessions, settings.path()),
                     codex::args(&spec),
                     vec![settings],
                     Box::new(codex::CodexReader::default()),
@@ -313,7 +339,7 @@ impl Agent {
             project,
             git_dir,
             mounts,
-            agent_socket: spec.agent_socket,
+            agent_socket: Some(spec.agent_socket),
         };
         let line = sandbox::command(&sandbox, self.program(&spec.agent), args);
         let mut command = self.command(&spec.agent, &line.program);

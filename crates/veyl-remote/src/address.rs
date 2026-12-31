@@ -58,6 +58,10 @@ impl Address {
         self.0.scheme() == "http"
     }
 
+    pub(crate) fn url(&self) -> Url {
+        self.0.clone()
+    }
+
     /// Each part is one path segment, whatever it contains.
     pub(crate) fn join(&self, parts: &[&str]) -> Url {
         let mut url = self.0.clone();

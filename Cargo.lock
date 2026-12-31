@@ -1760,6 +1760,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "veyl-tools"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "veyl-agent",
+ "veyl-proto",
+ "veyl-remote",
+]
+
+[[package]]
 name = "veyl-vms"
 version = "0.1.0"
 dependencies = [
@@ -1809,6 +1823,7 @@ dependencies = [
  "veyl-proto",
  "veyl-remote",
  "veyl-store",
+ "veyl-tools",
  "veyl-vms",
 ]
 

@@ -62,6 +62,8 @@ Item {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     maximumLineCount: 14
+                    // Never hide without a sign that there is more.
+                    elide: Text.ElideRight
                     lineHeight: 1.25
                     text: root.question?.text ?? ""
                 }

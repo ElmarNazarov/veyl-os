@@ -2,6 +2,7 @@
 
 mod remote;
 mod support;
+mod tools;
 
 use serde_json::json;
 use support::World;

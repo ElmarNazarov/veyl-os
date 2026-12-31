@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pretends to be veyld for looking at the shell. Speaks docs/protocol.md.
 
-Usage: mock_veyld.py [--state busy|empty|signed-out] [--own-agents] [--set key=json ...] [--fail action ...]
+Usage: mock_veyld.py [--state busy|empty|signed-out] [--own-agents] [--tools] [--set key=json ...] [--fail action ...]
 """
 
 import argparse
@@ -61,6 +61,13 @@ class State:
                 agent("alex", "Alex", "diamond", "ready", id="a1", address="https://alex.example.com", account="sam"),
                 agent("models", "Домашняя модель", "wave", "unreachable", id="a2", address="http://localhost:11434/v1", model="qwen3:8b"),
             ]
+        self.tool_servers, self.plugins = [], []
+        if options.tools:
+            self.tool_servers = [
+                dict(id="t1", name="linear", agents=["claude"], enabled=True, ask=True, command=[], address="https://mcp.linear.app/mcp", secrets=["Authorization"]),
+                dict(id="t2", name="files", agents=["claude", "codex"], enabled=False, ask=True, address=None, secrets=[],
+                     command=["npx", "-y", "@modelcontextprotocol/server-filesystem", "/home/user/Documents"]),
+            ]
         self.settings = dict(
             theme="dark", accent=None, glass=None, wallpaper="default", dock_labels="active",
             dock_autohide=False, do_not_disturb=False, reduced_motion=False, language="ru",
@@ -116,6 +123,9 @@ class State:
         rows.append(row)
         return row
 
+    def show_tools(self):
+        self.emit("tools.changed", dict(tool_servers=self.tool_servers, plugins=self.plugins))
+
     def emit(self, kind, payload):
         with self.lock:
             self.seq += 1
@@ -126,9 +136,9 @@ class State:
 
 
 class Failure(Exception):
-    def __init__(self, code, field=None, reason=None):
+    def __init__(self, code, field=None, reason=None, said=""):
         super().__init__(code)
-        self.details = reason and dict(field=field, reason=reason)
+        self.details = reason and dict(field=field, reason=reason, said=said)
 
 
 def find(rows, id):
@@ -172,7 +182,7 @@ class Client(socketserver.StreamRequestHandler):
     def state_snapshot(self):
         s = STATE
         return dict(seq=s.seq, agents=s.agents, settings=s.settings, projects=s.projects, chats=s.chats,
-                    runs=[r for r in s.runs if r["ended_at"] is None], approvals=s.approvals, questions=s.questions, apps=s.apps)
+                    runs=[r for r in s.runs if r["ended_at"] is None], tool_servers=s.tool_servers, plugins=s.plugins, approvals=s.approvals, questions=s.questions, apps=s.apps)
 
     def events_subscribe(self, after_seq=None):
         missed = [e for e in STATE.events if after_seq is not None and e["seq"] > after_seq]
@@ -229,6 +239,16 @@ class Client(socketserver.StreamRequestHandler):
         STATE.emit("run.tool", dict(ids, name="appearance_set", summary="Меняю оформление", state="started"))
         time.sleep(0.8)
         STATE.emit("run.tool", dict(ids, name="appearance_set", summary="", state="ok"))
+        if STATE.tool_servers:
+            name = "mcp__linear__create_issue"
+            STATE.emit("run.tool", dict(ids, name=name, summary='{"title":"Кнопка записи не видна","team":"Сайт"}', state="started"))
+            question = dict(ids, id="q2", text="linear: Create issue\ntitle: Кнопка записи не видна\nteam: Сайт", yes="Разрешить",
+                            no="Отказать", other="Разрешить до конца ответа", open=True, created_at=NOW)
+            STATE.questions.append(question)
+            STATE.emit("question.changed", question)
+            run["state"] = "waiting_approval"
+            STATE.emit("run.changed", run)
+            return
         text = "Готово. Проверьте, как это выглядит, и отмените, если не понравится."
         for word in text.split(" "):
             STATE.emit("message.delta", dict(ids, text=word + " "))
@@ -361,6 +381,72 @@ class Client(socketserver.StreamRequestHandler):
     def agents_models(self, id):
         return dict(models=dict(claude=CLAUDE_MODELS, models=MODELS).get(find(STATE.agents, id)["kind"], []))
 
+    def tools_parse(self, text):
+        try:
+            servers = json.loads(text)["mcpServers"]
+        except (ValueError, KeyError):
+            raise Failure("INVALID_ARGUMENT", "paste", "paste_broken")
+        return dict(servers=[dict(name=name, address=s.get("url"), secrets=s.get("env") or s.get("headers") or {},
+                                  command=[s["command"], *s.get("args", [])] if "command" in s else []) for name, s in servers.items()])
+
+    def tools_check(self, id=None, command=None, address=None, **draft):
+        time.sleep(0.6)
+        if command and "broken" in " ".join(command):
+            raise Failure("IO", "", "server_stopped", "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/broken")
+        if id is None and address and "Authorization" not in draft["secrets"]:
+            raise Failure("UNAUTHORIZED", "secret", "token_needed", "401 Unauthorized")
+        return dict(tools=[
+            dict(name="list_issues", title="List issues", description="Find issues by team, state or text.", only_reads=True),
+            dict(name="create_issue", title="Create issue", description="Create a new issue in a team.", only_reads=False),
+        ])
+
+    def tools_add(self, secrets, name, **draft):
+        if any(t["name"] == name for t in STATE.tool_servers):
+            raise Failure("CONFLICT", "name", "tool_name_taken")
+        row = dict(dict(id=uuid.uuid4().hex, name=name, enabled=True, address=None, command=[], secrets=sorted(secrets)), **draft)
+        STATE.tool_servers.append(row)
+        return row, STATE.show_tools
+
+    def tools_update(self, id, secrets=None, **changes):
+        row = find(STATE.tool_servers + STATE.plugins, id)
+        row.update(changes, secrets=sorted({*row["secrets"], *(secrets or {})}))
+        return row, STATE.show_tools
+
+    def tools_remove(self, id):
+        STATE.tool_servers = [t for t in STATE.tool_servers if t["id"] != id]
+        STATE.plugins = [p for p in STATE.plugins if p["id"] != id]
+        return {}, STATE.show_tools
+
+    def plugins_browse(self, agent, source):
+        time.sleep(0.6)
+        if "/" not in source:
+            raise Failure("INVALID_ARGUMENT", "source", "source_invalid")
+        plugins = [("hookify", "Не даёт агенту делать то, что вы запретили"), ("commit-commands", "Команды для работы с Git"),
+                   ("weather", "Погода и прогноз")]
+        STATE.market = dict(visit="v1", agent=agent, source=source, name="claude-code-plugins",
+                            plugins=[dict(name=n, description=d, version="", origin=f"{source} plugins/{n}") for n, d in plugins])
+        return STATE.market
+
+    def plugins_look(self, visit, plugin):
+        time.sleep(0.6)
+        weather = plugin == "weather"
+        return dict(plugin=plugin, version="0.1.1", contents=dict(
+            description=find([dict(p, id=p["name"]) for p in STATE.market["plugins"]], plugin)["description"],
+            skills=["writing-rules"], commands=["configure", "help"], helpers=[],
+            hooks=[] if weather else [dict(event="PreToolUse", runs="python3 ${CLAUDE_PLUGIN_ROOT}/hooks/pretooluse.py")],
+            servers=[dict(name="weather", command=["npx", "-y", "weather-mcp"], address=None, values={})] if weather else [],
+            wants=["WEATHER_KEY"] if weather else [], gaps=["commands"] if STATE.market["agent"] == "codex" else []))
+
+    def plugins_add(self, visit, plugin, secrets):
+        looked = self.plugins_look(visit, plugin)
+        row = dict(id=uuid.uuid4().hex, agent=STATE.market["agent"], name=plugin, market=STATE.market["name"], source=STATE.market["source"],
+                   version=looked["version"], enabled=True, ask=True, contents=looked["contents"], secrets=sorted(secrets))
+        STATE.plugins.append(row)
+        return row, STATE.show_tools
+
+    def plugins_forget(self):
+        return {}
+
     def system_status(self):
         return dict(version="45.20261231.0", staged_version=None, rollback_available=True)
 
@@ -373,6 +459,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--state", choices=["busy", "empty", "signed-out"], default="busy")
     parser.add_argument("--own-agents", action="store_true", help="also an Alex and a model server")
+    parser.add_argument("--tools", action="store_true", help="also tool servers of Claude and Codex")
     parser.add_argument("--set", action="append", metavar="KEY=JSON")
     parser.add_argument("--fail", action="append", default=[], metavar="ACTION", help="action type or settings key that fails")
     options = parser.parse_args()

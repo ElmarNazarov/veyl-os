@@ -10,7 +10,7 @@ use veyl_proto::{
 use veyl_remote::Secret;
 
 use crate::token::Token;
-pub use veyl_agent::AgentEvent;
+pub use veyl_agent::{AgentEvent, PluginMount};
 
 /// Carries out actions. Policy and the journal are the daemon's business.
 #[async_trait]
@@ -78,6 +78,9 @@ pub struct AgentRun {
     pub agent_socket: PathBuf,
     pub token: Token,
     pub language: Language,
+    /// Tool servers and plugins that the user gave to this agent.
+    pub tools: Vec<String>,
+    pub plugins: Vec<PluginMount>,
 }
 
 pub struct AgentHandle {

@@ -23,6 +23,11 @@ Singleton {
 
     property bool settingsOpen: false
     property string settingsPage: "appearance"
+    // Of that agent: added tools by their identifier, "server" or "plugin" for the forms.
+    property string settingsTools: ""
+    onSettingsAgentChanged: settingsTools = ""
+    // Just added and not tried yet. The first start also downloads what later runs need.
+    property string untriedTools: ""
     property string settingsAgent: ""  // on the page of agents: an agent, "new", or empty for the list
 
     property bool systemsOpen: false

@@ -224,6 +224,8 @@ impl AgentPort for Agents {
             agent_socket: run.agent_socket,
             token: run.token.expose().to_owned(),
             lang: run.language,
+            tools: run.tools,
+            plugins: run.plugins,
         });
         let run = started.map_err(from_agent)?;
         let canceller = run.canceller();

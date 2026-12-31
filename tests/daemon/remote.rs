@@ -1,8 +1,7 @@
 //! Agents on a server, against small servers that behave like the real ones.
 //! The routes and events of Alex follow its `api.py`, `chat_ui.py` and `events.py`.
 
-use crate::support::World;
-use async_trait::async_trait;
+use crate::support::{Memory, World};
 use futures_util::SinkExt;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -13,48 +12,26 @@ use tokio::sync::broadcast;
 use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::{WebSocketStream, accept_hdr_async};
-use veyl_proto::ErrorBody;
-use veyld::{Agents, Secret, Secrets};
+use veyld::Agents;
 
 const PASSWORD: &str = "correct-horse-password";
 const TOKEN: &str = "session-token-of-alex";
 const KEY: &str = "sk-key-of-the-model-server";
 
-#[derive(Clone, Default)]
-struct Memory(Arc<Mutex<HashMap<String, String>>>);
-
-#[async_trait]
-impl Secrets for Memory {
-    async fn get(&self, id: &str) -> Result<Option<Secret>, ErrorBody> {
-        Ok(self.0.lock().unwrap().get(id).map(Secret::new))
-    }
-
-    async fn set(&self, id: &str, _: &str, secret: &Secret) -> Result<(), ErrorBody> {
-        let secret = secret.expose().to_owned();
-        self.0.lock().unwrap().insert(id.into(), secret);
-        Ok(())
-    }
-
-    async fn delete(&self, id: &str) -> Result<(), ErrorBody> {
-        self.0.lock().unwrap().remove(id);
-        Ok(())
-    }
-}
-
 async fn world() -> (World, Memory) {
     let secrets = Memory::default();
     let agents = Arc::new(Agents::new(Arc::new(secrets.clone())));
-    (World::with(agents).await, secrets)
+    (World::with(agents, secrets.clone()).await, secrets)
 }
 
-struct Http {
+pub struct Http {
     method: String,
-    path: String,
-    bearer: Option<String>,
-    body: Value,
+    pub path: String,
+    pub bearer: Option<String>,
+    pub body: Value,
 }
 
-async fn read(stream: &mut TcpStream) -> Option<Http> {
+pub async fn read(stream: &mut TcpStream) -> Option<Http> {
     let mut bytes = Vec::new();
     let head = loop {
         if stream.read_buf(&mut bytes).await.ok()? == 0 {
@@ -84,7 +61,7 @@ async fn read(stream: &mut TcpStream) -> Option<Http> {
     })
 }
 
-async fn reply(stream: &mut TcpStream, status: u16, kind: &str, body: &str) {
+pub async fn reply(stream: &mut TcpStream, status: u16, kind: &str, body: &str) {
     let answer = format!(
         "HTTP/1.1 {status} X\r\ncontent-type: {kind}\r\ncontent-length: {}\r\n\
          connection: close\r\n\r\n{body}",

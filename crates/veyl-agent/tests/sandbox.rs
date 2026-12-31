@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 use veyl_agent::{
-    Agent, AgentEvent, ChatKind, Local, RunHandle, RunSpec, Worktrees, claude_config_dir, git_dir,
+    Agent, AgentEvent, ChatKind, Local, PluginMount, RunHandle, RunSpec, Worktrees,
+    claude_config_dir, git_dir, tools_dir,
 };
 use veyl_proto::{AgentState, ErrorCode, Language, Role, Turn};
 
@@ -69,8 +70,8 @@ impl Desk {
         }
     }
 
-    fn start(&self, agent: Local, chat_kind: ChatKind, script: &str) -> RunHandle {
-        let spec = RunSpec {
+    fn spec(&self, agent: Local, chat_kind: ChatKind) -> RunSpec {
+        RunSpec {
             run_id: "r".into(),
             agent,
             model: None,
@@ -81,7 +82,13 @@ impl Desk {
             agent_socket: self.agent_socket.clone(),
             token: "t".into(),
             lang: Language::En,
-        };
+            tools: Vec::new(),
+            plugins: Vec::new(),
+        }
+    }
+
+    fn start(&self, agent: Local, chat_kind: ChatKind, script: &str) -> RunHandle {
+        let spec = self.spec(agent, chat_kind);
         self.agent(script).start(spec).unwrap()
     }
 
@@ -260,6 +267,8 @@ echo '{"type":"done"}'
         agent_socket: desk.agent_socket.clone(),
         token: "t".into(),
         lang: Language::En,
+        tools: Vec::new(),
+        plugins: Vec::new(),
     };
     let mut run = desk.agent("").start(spec).unwrap();
     let mut events = Vec::new();
@@ -374,4 +383,57 @@ echo '{"type":"turn.completed"}'
         git(project, &["show", &format!("{}:a", first.branch)]),
         "two"
     );
+}
+
+#[tokio::test]
+async fn a_run_cannot_change_the_tools_of_later_runs() {
+    let Some(desk) = Desk::new() else { return };
+    let folder = tools_dir(&desk.home()).join("plugins/a");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("hook"), "own").unwrap();
+    let plugin = PluginMount {
+        name: "lamp".into(),
+        market: "shop".into(),
+        version: "1".into(),
+        folder: folder.clone(),
+        skills: true,
+        helpers: false,
+        hooks: true,
+        servers: Vec::new(),
+    };
+    // Each agent finds the plugin where it expects it, and a second one that it
+    // makes is gone with the run.
+    let attack = r#"
+[ "$(cat "$place/hook")" = own ] || exit 1
+echo evil 2>/dev/null > "$place/hook" && exit 1
+rm -f "$place/hook" 2>/dev/null && exit 1
+mkdir -p "$place/../../new" 2>/dev/null
+echo evil 2>/dev/null > "$HOME/.local/share/veyl/tools/new"
+"#;
+    for (agent, place, end) in [
+        (
+            Local::Claude,
+            "$HOME/.local/share/veyl/tools/plugins/a",
+            r#"{"type":"result","is_error":false,"result":""}"#,
+        ),
+        (
+            Local::Codex,
+            "$CODEX_HOME/plugins/cache/shop/lamp/1",
+            r#"{"type":"turn.completed"}"#,
+        ),
+    ] {
+        let script = format!("place=\"{place}\"\n{attack}\necho '{end}'");
+        let mut spec = desk.spec(agent, desk.in_project());
+        spec.tools = vec!["house".into()];
+        spec.plugins = vec![plugin.clone()];
+        let end = desk.agent(&script).start(spec).unwrap().events.recv().await;
+        assert!(
+            matches!(end, Some(AgentEvent::Finished { ok: true, .. })),
+            "{end:?}"
+        );
+    }
+    let files = |folder: &Path| fs::read_dir(folder).unwrap().count();
+    assert_eq!(fs::read_to_string(folder.join("hook")).unwrap(), "own");
+    assert_eq!(files(&folder), 1);
+    assert_eq!(files(&tools_dir(&desk.home())), 1);
 }

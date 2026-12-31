@@ -17,6 +17,8 @@ Singleton {
 
     property var agents: []       // also the removed ones, for the names in old chats
     property var settings: ({})
+    property var toolServers: []  // added to Claude or Codex by the user
+    property var plugins: []
     property var projects: []
     property var chats: []
     property var runs: ({})       // chat id -> newest known run
@@ -90,6 +92,15 @@ Singleton {
 
     function stateText(agent: var): string {
         return I18n.t("agent.state." + (!agent.enabled ? "off" : agent.state === "ready" && isRemote(agent) ? "connected" : agent.state));
+    }
+
+    // Tool servers and plugins of Claude or Codex, both kinds alike.
+    function toolsOf(agentId: string): var {
+        return root.toolServers.filter(t => t.agents.includes(agentId)).concat(root.plugins.filter(p => p.agent === agentId));
+    }
+
+    function toolById(id: string): var {
+        return root.toolServers.concat(root.plugins).find(t => t.id === id) ?? null;
     }
 
     function checkAgent(id: string): void {
@@ -237,6 +248,8 @@ Singleton {
                 return;
             }
             root.agents = s.agents;
+            root.toolServers = s.tool_servers;
+            root.plugins = s.plugins;
             root.settings = s.settings;
             root.projects = s.projects;
             root.chats = byTime(s.chats);
@@ -339,6 +352,10 @@ Singleton {
             break;
         case "apps.changed":
             root.apps = p.apps;
+            break;
+        case "tools.changed":
+            root.toolServers = p.tool_servers;
+            root.plugins = p.plugins;
             break;
         case "agent.changed":
             takeAgent(p);

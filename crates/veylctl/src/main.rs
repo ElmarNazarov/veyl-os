@@ -91,7 +91,11 @@ enum Command {
     /// Start an installed program.
     Launch { app_id: String },
     /// Serve MCP on stdin and stdout for the agent.
-    Mcp,
+    Mcp {
+        /// Tools that the user added, by their name, instead of those of Veyl.
+        #[arg(long)]
+        server: Option<String>,
+    },
 }
 
 fn answer(word: &str) -> Result<Answer, String> {
@@ -114,7 +118,7 @@ async fn run(cli: Cli) -> Result<(), Failure> {
         Command::Rollback { yes } => confirmed::rollback(yes, cli.json).await,
         Command::Open { file, yes } => confirmed::open(&file, yes, cli.json).await,
         Command::Launch { app_id } => commands::launch(&app_id, cli.json).await,
-        Command::Mcp => mcp::serve().await,
+        Command::Mcp { server } => mcp::serve(server).await,
     }
 }
 

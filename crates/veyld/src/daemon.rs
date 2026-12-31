@@ -13,6 +13,7 @@ use crate::ports::{ActionPort, AgentPort};
 use crate::server::{self, Side};
 use crate::socket::Instance;
 use crate::state::StateHandle;
+use crate::toolbox::Toolbox;
 use crate::vms::Machines;
 
 #[derive(Debug, Clone)]
@@ -64,6 +65,7 @@ pub struct Core {
     pub areas: Areas,
     pub probing: Mutex<()>,
     pub machines: Machines,
+    pub toolbox: Arc<Toolbox>,
 }
 
 /// This process is the only daemon, and its state is open.
@@ -88,7 +90,12 @@ impl Prepared {
     }
 
     /// Returns once both sockets accept connections.
-    pub fn start(self, actions: Arc<dyn ActionPort>, agent: Arc<dyn AgentPort>) -> Result<Daemon> {
+    pub fn start(
+        self,
+        actions: Arc<dyn ActionPort>,
+        agent: Arc<dyn AgentPort>,
+        toolbox: Toolbox,
+    ) -> Result<Daemon> {
         let (user, for_agent) = self.instance.listen()?;
         let folder = self.config.database.with_file_name("machines");
         let machines = Machines::new(folder, self.state.clone());
@@ -100,6 +107,7 @@ impl Prepared {
             areas: Areas::default(),
             probing: Mutex::new(()),
             machines,
+            toolbox: Arc::new(toolbox),
         });
         let mut tasks = JoinSet::new();
         tasks.spawn(server::accept(user, core.clone(), Side::User));
@@ -108,6 +116,8 @@ impl Prepared {
         tasks.spawn(async move { watched.machines.watch().await });
         let first = core.clone();
         tasks.spawn(async move {
+            // Left over from a daemon that ended in the middle.
+            let _ = first.forget_plugins().await;
             first.refresh_apps().await;
             first.probe_all().await;
         });

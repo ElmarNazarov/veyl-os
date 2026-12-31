@@ -161,6 +161,19 @@ impl Core {
         let (chat_id, run_id) = (new.chat.id.clone(), new.run_id.clone());
         let history = self.state.call(move |s| s.turns(&chat_id, &run_id));
         let history = history.await?;
+        let language = new.language.unwrap_or(self.config.language);
+        let agent_id = new.agent.id.clone();
+        let given = self.state.call(move |s| s.tools_for(&agent_id));
+        let (servers, plugins) = given.await?;
+        // The servers end together with this run.
+        let tools = self.toolbox.open(
+            &new.run_id,
+            &new.chat.id,
+            place.as_deref(),
+            language,
+            servers,
+            &plugins,
+        );
         let spec = AgentRun {
             run_id: new.run_id.clone(),
             agent: new.agent.clone(),
@@ -172,7 +185,9 @@ impl Core {
             resume_session: session,
             agent_socket: self.config.agent_socket(),
             token,
-            language: new.language.unwrap_or(self.config.language),
+            language,
+            tools: tools.names.clone(),
+            plugins: tools.mounts.clone(),
         };
         // Dropping the handle on any way out stops the agent.
         let mut agent = timeout(START_LIMIT, self.agent.start(spec))
