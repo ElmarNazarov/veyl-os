@@ -2,6 +2,7 @@
 # Install output/veyl-<variant>.iso on a virtual USB disk, encrypted, and start it:
 #   image/install-test.sh [standard|nvidia]
 # A second disk looks like a Windows disk and must stay the same, byte for byte.
+# "shared" as the second word installs into free space of the disk that has Windows instead.
 # Pictures: output/install/*.png. Look at them afterwards.
 # A kickstart file answers the questions here. The windows of the installer need a look
 # by hand: "image/install-test.sh nvidia by-hand", then commands of image/test/install.py.
@@ -33,7 +34,12 @@ if [ "$mode" = by-hand ]; then
   exec docker run --rm --name veyl-install-test "${box[@]}" -e "ISO=veyl-$variant.iso" \
     veyl-install-test:45 python3 -u /src/image/test/install.py vm
 fi
+action=check
+if [ "$mode" = shared ]; then
+  action=shared
+  box+=(-e SHARED=1)
+fi
 docker volume rm -f "$volume" >/dev/null
 trap 'docker volume rm -f "$volume" >/dev/null' EXIT
 docker run --rm --name veyl-install-test "${box[@]}" veyl-install-test:45 \
-  python3 -u /src/image/test/install.py check
+  python3 -u /src/image/test/install.py "$action"

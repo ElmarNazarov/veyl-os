@@ -2,6 +2,7 @@
 
 It has two disks: A looks like a Windows disk, B is an empty USB disk of another maker.
 install.py check  the whole check: install, compare disk A, start the result
+install.py shared install into the free space of disk A, next to Windows, and start the result
 install.py vm     create the disks if needed and run the computer until it is powered off
 install.py hash   print a checksum of the whole disk A
 install.py shot NAME | key a-b c | type TEXT | click X Y    control the running computer
@@ -33,13 +34,15 @@ def run(*command, **options):
 def make_disks():
     a, b = f"{DISKS}/a.raw", f"{DISKS}/b.raw"
     if not os.path.exists(a):
-        run("truncate", "-s", "6G", a)
+        shared = os.environ.get("SHARED")
+        run("truncate", "-s", "70G" if shared else "6G", a)
         table = ("label: gpt\n"
-                 "start=2048, size=200M, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=\"EFI system partition\"\n"
+                 "start=2048, size=100M, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=\"EFI system partition\"\n"
                  "size=16M, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE, name=\"Microsoft reserved partition\"\n"
-                 "type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=\"Basic data partition\"\n")
+                 f"{'size=6G, ' if shared else ''}type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=\"Basic data partition\"\n")
         run("sfdisk", "-q", a, input=table.encode())
-        run("mkfs.vfat", "-F", "32", "--offset=2048", a, str(200 * 1024), stdout=subprocess.DEVNULL)
+        # One sector per cluster, like Windows: otherwise 100 MB is too small for FAT32.
+        run("mkfs.vfat", "-F", "32", "-s", "1", "--offset=2048", a, str(100 * 1024), stdout=subprocess.DEVNULL)
         esp = f"{a}@@{2048 * 512}"
         run("mmd", "-i", esp, "::/EFI", "::/EFI/Microsoft", "::/EFI/Microsoft/Boot", "::/EFI/Boot")
         for target in ("::/EFI/Microsoft/Boot/bootmgfw.efi", "::/EFI/Boot/bootx64.efi"):
@@ -60,6 +63,22 @@ def checksum():
         while chunk := disk.read(1 << 22):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def windows():
+    """What must stay the same on a shared disk: three partitions and the files that start Windows."""
+    disk = f"{DISKS}/a.raw"
+    table = json.loads(subprocess.check_output(["sfdisk", "--json", disk]))["partitiontable"]["partitions"]
+    parts = [(p["start"], p["size"], p["type"], p["uuid"]) for p in table[:3]]
+    digest = hashlib.sha256()
+    with open(disk, "rb") as file:
+        for start, size, *_ in parts[1:]:
+            file.seek(start * 512)
+            for _ in range(0, size * 512, 1 << 20):
+                digest.update(file.read(1 << 20))
+    for path in ("Microsoft/Boot/bootmgfw.efi",):
+        digest.update(subprocess.check_output(["mtype", "-i", f"{disk}@@{2048 * 512}", f"::/EFI/{path}"]))
+    return parts, digest.hexdigest()
 
 
 def vm():
@@ -201,12 +220,49 @@ def check():
     print("started twice, the Windows disk is unchanged")
 
 
+def check_shared():
+    variant = os.environ["VARIANT"]
+    make_disks()
+    before = windows()
+    computer, monitor = start(ISO=f"veyl-{variant}.iso", KICKSTART="/src/image/test/install-shared.ks")
+    time.sleep(12)
+    # The third line of the start menu opens disks that have Windows.
+    monitor.key("down")
+    monitor.key("down")
+    save_screen(f"{OUT}/{variant}-shared-1-menu.png")
+    monitor.key("ret")
+    time.sleep(150)
+    save_screen(f"{OUT}/{variant}-shared-2-installing.png")
+    computer.wait(1200)
+    run("sfdisk", "--list", f"{DISKS}/a.raw")
+    run("mdir", "-/", "-b", "-i", f"{DISKS}/a.raw@@{2048 * 512}", "::/")
+    if windows() != before:
+        sys.exit("FAIL: the installer changed Windows")
+    print("installed next to Windows, Windows is unchanged", flush=True)
+
+    computer, monitor = start(SCREEN="gl")
+    if variant == "nvidia":
+        time.sleep(20)  # the blue screen about the key goes away by itself
+    time.sleep(30)
+    save_screen(f"{OUT}/{variant}-shared-3-disk-password.png")
+    monitor.text("veyl-disk\n")
+    time.sleep(60)
+    save_screen(f"{OUT}/{variant}-shared-4-first-start.png")
+    monitor("system_powerdown")
+    computer.wait(90)
+    if windows() != before:
+        sys.exit("FAIL: Veyl changed Windows")
+    print("started, Windows is unchanged")
+
+
 if __name__ == "__main__":
     action, *rest = sys.argv[1:]
     if action == "vm":
         vm()
     elif action == "check":
         check()
+    elif action == "shared":
+        check_shared()
     elif action == "hash":
         make_disks()
         print(checksum())
