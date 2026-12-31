@@ -40,6 +40,8 @@ async fn secret_tool(args: &[&str], input: &str) -> Result<(bool, String, bool),
     let run = async {
         let mut child = Command::new("/usr/bin/secret-tool")
             .args(args)
+            // It refuses names that are not English in other locales.
+            .env("LC_ALL", "C.UTF-8")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
