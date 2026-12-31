@@ -294,6 +294,12 @@ Scope {
                     }
                 }
             }
+            IconButton {
+                icon: "gear"
+                radius: 15
+                label: I18n.t("settings.window")
+                onClicked: Ui.openSettings("")
+            }
             Pressable {
                 implicitWidth: clockText.implicitWidth + 20
                 implicitHeight: 32
