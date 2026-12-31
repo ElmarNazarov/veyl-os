@@ -8,6 +8,7 @@
 # VEYL_VERSION   version for a release; other builds get a "-dev" version with the time
 # VEYL_IMAGE     name of the built image
 # VEYL_REGISTRY  where installed systems look for updates
+# VEYL_OUTPUT    folder for the finished files, output/ if not set
 # NVIDIA_AKMODS  source of the NVIDIA modules, see image/Containerfile
 set -euo pipefail
 
@@ -41,14 +42,15 @@ storage="veyl-$what-storage-$$"
 work="veyl-$what-work-$$"
 cleanup() { docker volume rm -f "$storage" "$work" >/dev/null; }
 trap cleanup EXIT
-mkdir -p "$root/output"
+out="${VEYL_OUTPUT:-$root/output}"
+mkdir -p "$out"
 
 # in_builder <builder image> <shell script> [arguments]: run a builder with that storage.
 in_builder() {
   local builder="$1" script="$2"
   shift 2
   docker run --rm --privileged --security-opt label=disable \
-    -v "$storage:/var/lib/containers/storage" -v "$work:/work" -v "$root/output:/output" \
+    -v "$storage:/var/lib/containers/storage" -v "$work:/work" -v "$out:/output" \
     -v "$root/image/test/disk.toml:/config.toml:ro" \
     --entrypoint sh "$builder" -euc '
       # Podman in this container needs its own cgroup level, or it has no controllers.
@@ -84,14 +86,14 @@ if [ "$what" = iso ]; then
     rm -rf /work/store
   ' "$installer"
   # shellcheck disable=SC2016
-  docker run --rm -v "$work:/work" -v "$root/output:/output" --entrypoint sh "$installer" -euc '
+  docker run --rm -v "$work:/work" -v "$out:/output" --entrypoint sh "$installer" -euc '
     xorriso -indev "$(find /work/out -name "*.iso")" -outdev /work/veyl.iso \
       -boot_image any replay -map /work/payload /veyl-image
     implantisomd5 --force /work/veyl.iso
     cp /work/veyl.iso "/output/$1.part"
     mv "/output/$1.part" "/output/$1"
   ' sh "veyl-$variant.iso"
-  ls -lh "$root/output/veyl-$variant.iso"
+  ls -lh "$out/veyl-$variant.iso"
   exit 0
 fi
 
@@ -106,4 +108,4 @@ in_builder "$builder" '
   cp /work/out/qcow2/disk.qcow2 /output/veyl.qcow2.part
   mv /output/veyl.qcow2.part /output/veyl.qcow2
 ' "$test_image"
-ls -lh "$root/output/veyl.qcow2"
+ls -lh "$out/veyl.qcow2"

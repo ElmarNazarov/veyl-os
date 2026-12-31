@@ -22,5 +22,6 @@ fi
 docker run --rm --privileged -v /lib/modules:/lib/modules:ro alpine \
   sh -c 'test -e /dev/kvm || modprobe kvm_intel || modprobe kvm_amd; test -e /dev/dri/renderD128 || modprobe vgem'
 
-exec docker run --rm --init --device /dev/kvm --device /dev/dri -v "$root:/src" veyl-dev:45 \
+exec docker run --rm --init --device /dev/kvm --device /dev/dri -v "$root:/src" \
+  -v "${VEYL_OUTPUT:-$root/output}:/src/output" veyl-dev:45 \
   python3 -u /src/image/test/boot.py "$mode"

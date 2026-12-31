@@ -14,7 +14,8 @@ if command -v cygpath >/dev/null; then
   root="$(cygpath -m "$root")"
   export MSYS_NO_PATHCONV=1
 fi
-[ -e "$root/output/veyl-$variant.iso" ] || { echo "first run image/build.sh iso $variant" >&2; exit 66; }
+out="${VEYL_OUTPUT:-$root/output}"
+[ -e "$out/veyl-$variant.iso" ] || { echo "first run image/build.sh iso $variant" >&2; exit 66; }
 
 docker build -q -t veyl-install-test:45 - <<'END'
 FROM veyl-dev:45
@@ -26,7 +27,7 @@ docker run --rm --privileged -v /lib/modules:/lib/modules:ro alpine \
 
 # Only files in a Docker volume serve as disks. No disk of this computer is passed in.
 volume="veyl-install-test"
-box=(--init --device /dev/kvm --device /dev/dri -v "$root:/src" -v "$volume:/disks" -e "VARIANT=$variant")
+box=(--init --device /dev/kvm --device /dev/dri -v "$root:/src" -v "$out:/src/output" -v "$volume:/disks" -e "VARIANT=$variant")
 if [ "$mode" = by-hand ]; then
   echo "In another terminal: docker exec veyl-install-test python3 /src/image/test/install.py shot now"
   exec docker run --rm --name veyl-install-test "${box[@]}" -e "ISO=veyl-$variant.iso" \
