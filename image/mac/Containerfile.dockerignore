@@ -2,6 +2,7 @@
 !Cargo.toml
 !Cargo.lock
 !crates
+!tests
 !shell
 !image/files
 !image/mac

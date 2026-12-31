@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Build Veyl for Macs with an Apple processor. Everything goes to output/mac.
-#   image/mac/build.sh rpm    only the package veyl-*.aarch64.rpm
-#   image/mac/build.sh        the package and the folder output/mac/publish
-# The address the folder will be published at is a setting:
-#   VEYL_MAC_URL=https://example.org/mac image/mac/build.sh
-# Without it the install script asks for the address. Nothing is uploaded here.
+# Build Veyl for Macs with an Apple processor. Nothing is uploaded here.
+#   image/mac/build.sh rpm    only the package, output/mac/veyl-*.aarch64.rpm
+#   image/mac/build.sh        the package and the folder to publish, output/mac/publish
 #
-# On a PC the build runs under emulation. Docker Desktop has it built in; on Linux run
+# VEYL_MAC_URL   address the folder will be published at. Without it the install script
+#                stops and asks for one
+# VEYL_VERSION   version for a release; other builds get a "-dev" version with the time
+# VEYL_OUTPUT    folder instead of output/
+#
+# The programs are cross-compiled. The setup scripts of other packages run under
+# emulation: Docker Desktop has it built in; on Linux run once
 #   docker run --privileged --rm tonistiigi/binfmt --install arm64
 set -euo pipefail
 
@@ -15,9 +18,11 @@ if command -v cygpath >/dev/null; then
   root="$(cygpath -m "$root")"
   export MSYS_NO_PATHCONV=1
 fi
-out="$root/output/mac"
+out="${VEYL_OUTPUT:-$root/output}/mac"
 tools=registry.fedoraproject.org/fedora:45
-version="${VEYL_VERSION:-0.1.$(date -u +%Y%m%d%H%M)}"
+version="${VEYL_VERSION:-$("$root/dev/version.sh")-dev.$(date -u +%Y%m%d%H%M)}"
+version="${version/-/\~}" # how a package says "before the release"
+codex="$(sed -n 's/^ARG CODEX_VERSION=//p' "$root/image/Containerfile")"
 # The official Asahi installer, published again together with the system, as its rules ask.
 installer=v0.9.2
 installer_sha256=484d999e53b4aef27d17c4478e49567e96842f8a6cb35c073a0df5bf0bbe8276
@@ -29,17 +34,17 @@ esac
 
 mkdir -p "$out"
 rm -rf "$out"/veyl-*.rpm
-docker build --platform linux/arm64 -f "$root/image/mac/Containerfile" \
-  --build-arg "VEYL_VERSION=$version" --output "type=local,dest=$out" "$root"
+docker build --platform linux/amd64 -f "$root/image/mac/Containerfile" \
+  --build-arg "VEYL_VERSION=$version" --build-arg "CODEX_VERSION=$codex" --output "type=local,dest=$out" "$root"
 [ "${1:-all}" = all ] || exit 0
 
 rm -rf "$out/publish"
 mkdir -p "$out/publish/installer"
 # The module is needed to open the disk of the system, which is btrfs.
-docker run --rm --privileged -v /lib/modules:/lib/modules:ro alpine modprobe btrfs
+docker run --rm --log-driver none --privileged -v /lib/modules:/lib/modules:ro alpine modprobe btrfs
 work="veyl-mac-build-$$"
 trap 'docker volume rm -f "$work" >/dev/null' EXIT
-docker run --rm --privileged --platform linux/amd64 \
+docker run --rm --log-driver none --privileged --platform linux/amd64 \
   -v "$root:/src:ro" -v "$out:/rpm:ro" -v "$out/publish:/out" -v "$work:/work" \
   "$tools" bash /src/image/mac/make-image.sh "$version"
 mv "$out/publish/packages.txt" "$out/packages.txt"

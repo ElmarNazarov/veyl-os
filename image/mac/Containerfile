@@ -1,26 +1,60 @@
 # The Veyl package for Macs with an Apple processor (aarch64). See docs/mac.md.
-# image/mac/build.sh builds it; on a PC it runs under emulation.
+# image/mac/build.sh builds it on an x86 computer: a cross compiler makes the programs.
 
 FROM registry.fedoraproject.org/fedora:45 AS build
 RUN dnf install -y --setopt=install_weak_deps=False \
-      cargo rust gcc pkgconf-pkg-config sqlite-devel rpm-build systemd-rpm-macros \
+      rustup gcc gcc-aarch64-linux-gnu pkgconf-pkg-config rpm-build systemd-rpm-macros \
     && dnf clean all
+# The libraries of the Mac, to link with.
+RUN mkdir -p /sysroot/usr/lib64 /sysroot/usr/lib \
+    && ln -s usr/lib64 /sysroot/lib64 && ln -s usr/lib /sysroot/lib \
+    && dnf install -y --setopt=install_weak_deps=False --setopt=tsflags=noscripts \
+      --use-host-config --installroot=/sysroot --forcearch=aarch64 --releasever=45 \
+      glibc-devel libgcc sqlite-devel libvirt-devel \
+    && ln -s libgcc_s.so.1 /sysroot/usr/lib64/libgcc_s.so \
+    && dnf clean all && rm -rf /sysroot/var/cache
+
+# Fedora has no Rust library for other processors, so this is the compiler of rust-lang.org.
+ENV PATH=/root/.cargo/bin:/usr/bin:/usr/sbin \
+    CARGO_BUILD_TARGET=aarch64-unknown-linux-gnu \
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-Clink-arg=--sysroot=/sysroot -Cstrip=symbols" \
+    CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc \
+    CFLAGS_aarch64_unknown_linux_gnu=--sysroot=/sysroot \
+    PKG_CONFIG_ALLOW_CROSS=1 \
+    PKG_CONFIG_SYSROOT_DIR=/sysroot \
+    PKG_CONFIG_LIBDIR=/sysroot/usr/lib64/pkgconfig:/sysroot/usr/share/pkgconfig
+RUN rustup-init -y --profile minimal --default-toolchain 1.100.1 --target aarch64-unknown-linux-gnu
+
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
+COPY tests tests
 # Own cache names: the PC image builds the same programs for another processor.
 RUN --mount=type=cache,id=veyl-mac-cargo,target=/root/.cargo/registry \
     --mount=type=cache,id=veyl-mac-target,target=/src/target \
     cargo build --release --locked --bin veyld --bin veylctl \
-    && install -D -m 0755 -t /out target/release/veyld target/release/veylctl
+    && install -D -m 0755 -t /out target/aarch64-unknown-linux-gnu/release/veyl{d,ctl}
+
+# Codex as in image/Containerfile, which also names the version. The sum is the one for
+# aarch64 in codex-package_SHA256SUMS of the same release.
+ARG CODEX_VERSION
+ARG CODEX_SHA256=bb96fb69894e0047233cb116a231cb14048c48245dd3a78cc4133925e5c580d8
+RUN set -eu; \
+    curl -fsSL --proto '=https' --proto-redir '=https' -o /codex.tar.gz \
+      "https://github.com/openai/codex/releases/download/rust-v$CODEX_VERSION/codex-package-aarch64-unknown-linux-musl.tar.gz"; \
+    echo "$CODEX_SHA256  /codex.tar.gz" | sha256sum --check --strict; \
+    install -d /tree/usr/lib/codex; \
+    tar -xzf /codex.tar.gz -C /tree/usr/lib/codex --no-same-owner --exclude='codex-resources/voice*'; \
+    rm /codex.tar.gz
 
 COPY image/files/usr /tree/usr
 # What is different on a Mac replaces the files of the PC image.
 COPY image/mac/files/usr /tree/usr
 COPY shell /tree/usr/share/veyl/shell
 COPY image/mac/veyl.spec /
-ARG VEYL_VERSION=0.1.0
-RUN rpmbuild -bb --define "veyl_version $VEYL_VERSION" --define "_rpmdir /rpm" /veyl.spec
+ARG VEYL_VERSION
+RUN rpmbuild -bb --target aarch64 --define "veyl_version $VEYL_VERSION" --define "_rpmdir /rpm" /veyl.spec
 
 FROM scratch
 COPY --from=build /rpm/aarch64/ /

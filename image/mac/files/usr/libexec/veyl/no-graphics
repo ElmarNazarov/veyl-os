@@ -1,0 +1,10 @@
+#!/bin/sh
+# Explain in the terminal why there is no desktop. Replaces the script of the PC image.
+printf '\033c\nThe graphics driver is not running, so the desktop cannot start.\n'
+printf 'This is a terminal. Your files are safe.\n\n'
+cat <<END
+See what happened:      journalctl -b -k | grep -iE 'asahi|agx|drm'
+Older kernel:           restart and choose the second line of the start menu
+Install updates:        sudo dnf upgrade, then systemctl reboot
+END
+echo

@@ -14,17 +14,15 @@ claude_key=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
 mib=$((1024 * 1024))
 
 dnf install -y --setopt=install_weak_deps=False \
-  btrfs-progs unzip zip jq librsvg2-tools policycoreutils python3 util-linux >/dev/null
+  btrfs-progs unzip zip jq librsvg2-tools policycoreutils python3 systemd util-linux >/dev/null
 
 cd /work
-if ! echo "$base_sha256  $base" | sha256sum --status --check 2>/dev/null; then
-  curl -fSL --proto '=https' -o "$base" "$base_url"
-  echo "$base_sha256  $base" | sha256sum --check
-fi
+curl -fsSL --proto '=https' -o "$base" "$base_url"
+echo "$base_sha256  $base" | sha256sum --check
 rm -rf package
 mkdir package
 unzip -q "$base" -d package
-rm package/fedora.icns
+rm "$base" package/fedora.icns
 
 root=/mnt/veyl
 cleanup() {
@@ -59,6 +57,9 @@ printf '%s\n' '[claude-code]' 'name=Claude Code' \
   'gpgcheck=1' 'repo_gpgcheck=1' 'gpgkey=file:///usr/share/veyl/keys/claude-code.asc' \
   >"$root/etc/yum.repos.d/claude-code.repo"
 rpm --root "$root" --import "$root/usr/share/veyl/keys/claude-code.asc"
+# dnf looks for the key of a repository here, not in the new system.
+mkdir -p /usr/share/veyl
+ln -sfn "$root/usr/share/veyl/keys" /usr/share/veyl/keys
 
 # This container's dnf does the work; only the scripts of the packages are emulated.
 # The package of Veyl itself has no signature yet, see docs/mac.md.
@@ -69,19 +70,26 @@ dnf install -y --installroot="$root" --forcearch=aarch64 --releasever=45 \
 dnf clean all --installroot="$root"
 
 # Settings that belong to other packages, so the Veyl package cannot carry them.
-cp -r /src/image/files/etc/. "$root/etc/"
+cp -r /src/image/files/etc/greetd /src/image/files/etc/xdg "$root/etc/"
+# The start files were made before Veyl was added and still set the name "fedora".
+echo veyl >"$root/etc/hostname"
 sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Veyl OS"/' "$root/etc/default/grub"
 sed -i 's/^title Fedora Linux Asahi Remix/title Veyl OS/' "$root"/boot/loader/entries/*.conf
-systemctl --root="$root" enable greetd.service bluetooth.service
+systemctl --root="$root" enable greetd.service veyl-first-user.socket bluetooth.service
+# The login screen of Veyl asks for the first user, not the text questions of Fedora.
+rm -f "$root/etc/reconfigSys"
+systemctl --root="$root" disable initial-setup.service
 systemctl --root="$root" disable sshd.service
 systemctl --root="$root" set-default graphical.target
 
 # Checks, with the programs of the image itself.
 chroot "$root" sh -euc '
-  command -v nmcli busctl qs veyld veylctl claude bwrap notify-send
+  command -v nmcli busctl qs veyld veylctl claude codex bwrap notify-send npx uvx python3
   claude --version
+  CODEX_HOME=/nonexistent codex --version
   veylctl --help >/dev/null
   niri validate --config /usr/share/veyl/niri/config.kdl
+  niri validate --config /usr/share/veyl/niri/greeter.kdl
   grep "^PRETTY_NAME=\"Veyl OS" /etc/os-release'
 rpm --root "$root" -qa --qf '%{name} %{version}-%{release} %{license}\n' | sort >/out/packages.txt
 
@@ -119,8 +127,8 @@ mkdir -p /out/os
 name="veyl-$version.zip"
 rm -f "$name"
 (cd package && zip -q -r "../$name" .)
-cp "$name" "/out/os/$name"
-rm "$name"
+cp "$name" "/out/os/$name.part"
+mv "/out/os/$name.part" "/out/os/$name"
 
 # The same fields as in Fedora's installer data for the Minimal image.
 jq -n --arg version "$version" --arg package "$name" \
