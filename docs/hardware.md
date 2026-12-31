@@ -8,9 +8,11 @@ Three levels, and nothing is in the first one yet.
 
 ## Tested
 
-No real computer yet. Only a virtual machine (QEMU, UEFI with Secure Boot): installation,
-encryption, start, login. A virtual machine says nothing about graphics cards, Wi-Fi,
-sound or sleep.
+No real computer yet. Only the `nvidia` installer in a virtual machine (QEMU, UEFI with
+Secure Boot): installation next to a disk that looks like a Windows disk, which stayed the
+same byte for byte; encryption; the confirmation of the NVIDIA key; the first start with
+and without a graphics driver. The virtual machine has no NVIDIA card, Wi-Fi or sound, so
+it says nothing about them or about sleep. The `standard` installer was not tried yet.
 
 ## Expected to work
 

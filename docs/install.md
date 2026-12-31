@@ -61,7 +61,8 @@ and short name, for example `Samsung PSSD T7`, `931.51 GiB`, `sda`.
 - Click the disk for Veyl. Only the disk with a check mark is used. If more than one
   has a mark, click the others to clear it.
 - **Encrypt my data** protects the disk with a password that is asked at every start.
-  Nobody can recover a forgotten password.
+  Nobody can recover a forgotten password. The question at the start is plain text, and
+  a line "Failed to start systemd-cryptsetup" next to it is harmless: type the password.
 - Click **Done**. If the disk is not empty, the installer lists what is on it, and you
   decide what to delete. Without your choice nothing is deleted.
 
