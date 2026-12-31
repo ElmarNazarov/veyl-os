@@ -199,7 +199,7 @@ pixels), `glass_clarity` (0 to 100 percent, `null` means automatic),
 `night_light` (`off`, `on`, `schedule`), `night_light_from`, `night_light_to` (`HH:MM`),
 `night_light_kelvin` (2500 to 6000), `displays` (list of `{name, scale, mode?}`, scale in percent,
 mode like `1920x1080@60.000`), `keyboard_layouts` (one to four XKB codes),
-`keyboard_switch` (`alt_shift`, `ctrl_shift`, `caps`).
+`keyboard_switch` (`alt_shift`, `ctrl_shift`, `caps`), `mouse_gestures` (boolean, default true).
 
 `default_agent` (an agent) is changed with `agents.update` only, so no agent can choose itself.
 

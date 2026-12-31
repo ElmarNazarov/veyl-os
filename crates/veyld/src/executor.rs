@@ -94,6 +94,21 @@ impl SettingsSink for Settings {
     fn set(&self, key: &str, value: &Value) -> Result<(), ActionError> {
         self.0
             .set_setting(key, value)
-            .map_err(|error| ActionError::new(error.0.code, error.0.message))
+            .map_err(|error| ActionError::new(error.0.code, error.0.message))?;
+        if key == "mouse_gestures" {
+            restart_mouse_service();
+        }
+        Ok(())
+    }
+}
+
+/// `veyl-mouse` reads the setting when it starts, and ends if the gestures are off.
+fn restart_mouse_service() {
+    let started = tokio::process::Command::new("systemctl")
+        .args(["--user", "--no-block", "restart", "veyl-mouse.service"])
+        .stdin(std::process::Stdio::null())
+        .spawn();
+    if let Err(e) = started {
+        tracing::warn!("cannot restart veyl-mouse: {e}");
     }
 }
