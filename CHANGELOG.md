@@ -8,6 +8,7 @@ of the GitHub release.
 First version.
 
 - Desktop with dock, launcher, settings, lock screen and an agent (Claude Code).
+- Gestures with the thumb button of Logitech MX Master mice.
 - Linux programs from Flathub, Windows programs with Wine.
 - Installer that works without a network, with disk encryption. It keeps disks with
   Windows write-protected.

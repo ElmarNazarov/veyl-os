@@ -14,6 +14,7 @@ FormField 1.0 FormField.qml
 FoundTools 1.0 FoundTools.qml
 HistoryPage 1.0 HistoryPage.qml
 KeyboardPage 1.0 KeyboardPage.qml
+MousePage 1.0 MousePage.qml
 NamedValues 1.0 NamedValues.qml
 NetworkPage 1.0 NetworkPage.qml
 PasteField 1.0 PasteField.qml

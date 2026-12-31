@@ -26,6 +26,7 @@ it says nothing about them or about sleep. The `standard` installer was not trie
 | Wi-Fi, Bluetooth | Intel, MediaTek MT79xx, Realtek, Qualcomm Atheros | both |
 | Sound | HD Audio, USB, laptops with Intel or AMD sound processors (SOF) | both |
 | Laptop | battery, power profiles, screen brightness, touchpad | both |
+| Mouse | Logitech MX Master, 2S, 3 and 3S: gestures with the thumb button, over Bluetooth or a Bolt or Unifying receiver. Tried only with an emulated 3S (`dev/mouse-test.sh`). | both |
 | Disks | NVMe, SATA, USB | both |
 
 Newest hardware may need a newer kernel than the image has. It comes with updates.

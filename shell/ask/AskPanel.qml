@@ -32,6 +32,7 @@ Popover {
         { id: "network", icon: "wifi", page: "network" },
         { id: "bluetooth", icon: "bluetooth", page: "bluetooth" },
         { id: "keyboard", icon: "keyboard", page: "keyboard" },
+        { id: "mouse", icon: "mouse", page: "mouse" },
         { id: "power", icon: "power", page: "power" },
         { id: "performance", icon: "gauge", page: "performance" },
         { id: "agent", icon: "agent", page: "agent" },

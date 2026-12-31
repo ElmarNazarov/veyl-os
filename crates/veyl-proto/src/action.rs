@@ -157,6 +157,9 @@ pub enum Setting {
     /// XKB layout codes in switching order, for example ["us", "ru"]. One to four.
     KeyboardLayouts(Vec<String>),
     KeyboardSwitch(KeyboardSwitch),
+    /// Holding the thumb button of a Logitech MX Master and moving the mouse switches
+    /// desktops and full-screen programs.
+    MouseGestures(bool),
 }
 
 impl Setting {
@@ -186,6 +189,7 @@ impl Setting {
             Self::PanelsOnMain(_) => "panels_on_main",
             Self::KeyboardLayouts(_) => "keyboard_layouts",
             Self::KeyboardSwitch(_) => "keyboard_switch",
+            Self::MouseGestures(_) => "mouse_gestures",
         }
     }
 }

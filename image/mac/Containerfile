@@ -33,8 +33,8 @@ COPY tests tests
 # Own cache names: the PC image builds the same programs for another processor.
 RUN --mount=type=cache,id=veyl-mac-cargo,target=/root/.cargo/registry \
     --mount=type=cache,id=veyl-mac-target,target=/src/target \
-    cargo build --release --locked --bin veyld --bin veylctl \
-    && install -D -m 0755 -t /out target/aarch64-unknown-linux-gnu/release/veyl{d,ctl}
+    cargo build --release --locked --bin veyld --bin veylctl --bin veyl-mouse \
+    && install -D -m 0755 -t /out target/aarch64-unknown-linux-gnu/release/veyl{d,ctl,-mouse}
 
 # Codex as in image/Containerfile, which also names the version. The sum is the one for
 # aarch64 in codex-package_SHA256SUMS of the same release.
