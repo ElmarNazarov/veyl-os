@@ -148,6 +148,10 @@ Column {
         note: root.agent.model ?? ""
         error: root.modelsError
     }
+    ToolList {
+        visible: root.builtIn
+        agent: root.agent
+    }
     SettingRow {
         visible: root.remote
         title: I18n.t("agent.field.address")
