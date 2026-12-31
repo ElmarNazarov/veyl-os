@@ -175,8 +175,9 @@ VEYL_VERSION=0.1.0 VEYL_MAC_URL=https://the.address/mac image/mac/build.sh
 ```
 
 - The server must answer `HEAD` and byte ranges (`Accept-Ranges: bytes`), because the
-  installer reads the system in pieces. The file in `os/` has 1.9 GB, more than the 2 GB
-  a file of a GitHub release may have, and the installer cannot join parts.
+  installer reads the system in pieces. The file in `os/` has 1.9 GB. A file of a
+  GitHub release must stay under 2 GB, so it may soon not fit, and the installer cannot
+  join parts.
 - Asahi Linux [asks][policy] others to host the installer and images themselves and not
   to send their users to its support. Statistics of Asahi stay off.
 - The names and logos of Fedora and Asahi Linux are not used for Veyl. `packages.txt`
