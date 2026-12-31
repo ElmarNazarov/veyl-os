@@ -1,0 +1,22 @@
+[package]
+name = "veyl-tools"
+description = "Tool servers (MCP) and plugins that the user gives to Claude and Codex"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+veyl-agent = { path = "../veyl-agent" }
+veyl-proto.workspace = true
+veyl-remote = { path = "../veyl-remote" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

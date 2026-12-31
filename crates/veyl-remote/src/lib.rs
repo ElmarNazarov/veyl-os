@@ -1,5 +1,6 @@
 //! Agents that work on a server: Alex, and model servers with the OpenAI chat
 //! interface. They get the text of the chat and nothing else of this computer.
+//! Also the connection to tool servers with a web address.
 //!
 //! Error texts are written here, never taken from a library: those may name an
 //! address with the token in it.
@@ -9,6 +10,7 @@ pub mod alex;
 mod http;
 pub mod models;
 mod secret;
+pub mod tools;
 
 pub use address::Address;
 pub use secret::Secret;
