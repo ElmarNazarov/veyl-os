@@ -32,7 +32,7 @@ version="${VEYL_VERSION:-$("$root/dev/version.sh")-dev.$(date -u +%Y%m%d%H%M)}"
 
 args=(--build-arg "VARIANT=$variant" --build-arg "VEYL_VERSION=$version")
 [ -z "${NVIDIA_AKMODS:-}" ] || args+=(--build-arg "NVIDIA_AKMODS=$NVIDIA_AKMODS")
-docker build -f "$root/image/Containerfile" -t "$image" "${args[@]}" "$root"
+docker build --provenance=false -f "$root/image/Containerfile" -t "$image" "${args[@]}" "$root"
 [ "$what" != image ] || exit 0
 
 # The builders read images from container storage. Named volumes hold that storage,
@@ -67,17 +67,30 @@ load() {
 if [ "$what" = iso ]; then
   builder="ghcr.io/osbuild/image-builder-cli:latest"
   installer="localhost/veyl-installer:$variant"
-  docker build -f "$root/image/installer/Containerfile" -t "$installer" --build-arg "PAYLOAD=$image" --build-arg "TARGET=$target" \
-    --build-arg "LABEL=Veyl-$variant" "$root/image/installer"
+  docker build -f "$root/image/installer/Containerfile" -t "$installer" --build-arg "TARGET=$target" \
+    --build-arg "LABEL=Veyl-$variant" --build-arg "VERSION=$version" "$root/image/installer"
+  # The system goes into the ISO as compressed layers, next to the installer. That needs
+  # a third of the disk space of --bootc-installer-payload-ref, which unpacks it first.
+  docker save "$image" | docker run --rm -i -v "$work:/work" --entrypoint sh "$builder" -euc '
+    mkdir /work/saved
+    tar -xC /work/saved
+    skopeo copy --quiet "oci:/work/saved" "oci:/work/payload:veyl"
+    rm -r /work/saved'
   load "$installer" "$builder"
-  load "$image" "$builder"
   # shellcheck disable=SC2016
   in_builder "$builder" '
-    image-builder build --bootc-ref "$1" --bootc-installer-payload-ref "$2" --bootc-default-fs ext4 \
+    image-builder build --bootc-ref "$1" --bootc-default-fs ext4 \
       --cache /work/store --rpmmd-cache /work/rpmmd --output-dir /work/out --progress verbose generic-iso
-    cp "$(find /work/out -name "*.iso")" "/output/$3.part"
-    mv "/output/$3.part" "/output/$3"
-  ' "$installer" "$image" "veyl-$variant.iso"
+    rm -rf /work/store
+  ' "$installer"
+  # shellcheck disable=SC2016
+  docker run --rm -v "$work:/work" -v "$root/output:/output" --entrypoint sh "$installer" -euc '
+    xorriso -indev "$(find /work/out -name "*.iso")" -outdev /work/veyl.iso \
+      -boot_image any replay -map /work/payload /veyl-image
+    implantisomd5 --force /work/veyl.iso
+    cp /work/veyl.iso "/output/$1.part"
+    mv "/output/$1.part" "/output/$1"
+  ' sh "veyl-$variant.iso"
   ls -lh "$root/output/veyl-$variant.iso"
   exit 0
 fi
