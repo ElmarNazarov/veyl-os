@@ -28,9 +28,13 @@ gestures {
     hot-corners { off; }
 }
 
+// Seen until the wallpaper is there; the login screen has the same colour.
+overview {
+    backdrop-color "#0B1C30"
+}
+
 layout {
     gaps 12
-    background-color "#10131a"
     center-focused-column "never"
     default-column-width { proportion 0.5; }
     preset-column-widths {

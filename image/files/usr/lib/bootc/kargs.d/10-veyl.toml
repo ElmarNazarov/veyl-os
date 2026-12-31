@@ -1,2 +1,8 @@
-# Kernel messages would draw over the login screen.
-kargs = ["quiet", "loglevel=3"]
+# Kernel messages would draw over the login screen. The colour black of the text console
+# becomes that of the desktop, for the moment it is seen between login and desktop.
+kargs = [
+  "quiet", "loglevel=3",
+  "vt.default_red=11,170,0,170,0,170,0,170,85,255,85,255,85,255,85,255",
+  "vt.default_grn=28,0,170,85,0,0,170,170,85,85,255,255,85,85,255,255",
+  "vt.default_blu=48,0,0,0,170,170,170,170,85,85,85,85,255,255,255,255",
+]

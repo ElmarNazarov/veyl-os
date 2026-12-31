@@ -29,7 +29,10 @@ graphical() {
     [ "$(cat "$VEYL_GREETER_DIR/exit" 2>/dev/null)" = 0 ]
 }
 
+printf '\033]P00B1C30\033[0m\033[2J\033[H\033[?25l'
 graphical && exit 0
+# Back to the usual console for the text login.
+printf '\033]R\033[0m\033[2J\033[H\033[?25h'
 
 echo "starting the text login" | systemd-cat -t veyl-greeter -p warning
 [ "$(/usr/libexec/veyl/users)" = end ] && /usr/libexec/veyl/first-user-text
