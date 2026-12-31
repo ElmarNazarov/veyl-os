@@ -42,7 +42,7 @@ FROM quay.io/fedora/fedora-bootc:45 AS programs
 
 RUN dnf install -y --setopt=install_weak_deps=False \
       niri quickshell greetd tuigreet xwayland-satellite zram-generator \
-      qt6-qtwayland qt6-qtsvg qt6-qtmultimedia swaybg mesa-dri-drivers mesa-vulkan-drivers \
+      qt6-qtwayland qt6-qtsvg qt6-qtmultimedia swaybg libglvnd-gles mesa-dri-drivers mesa-vulkan-drivers \
       rsms-inter-fonts google-noto-sans-fonts google-noto-color-emoji-fonts \
       jetbrains-mono-fonts adwaita-icon-theme \
       pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit \
