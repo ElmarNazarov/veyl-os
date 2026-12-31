@@ -1,0 +1,4 @@
+[Main]
+Product=Veyl
+Version=@VERSION@
+IsFinal=true

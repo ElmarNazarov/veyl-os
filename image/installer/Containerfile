@@ -17,14 +17,13 @@ RUN dnf install -y --setopt=install_weak_deps=False \
 
 COPY files/ /
 
-# What to install, and which image the installed system follows for updates.
-ARG PAYLOAD
+# The image that the installed system follows for updates.
 ARG TARGET
 ARG LABEL=Veyl
+ARG VERSION=0
 RUN set -eu; \
-    printf 'bootc --source-imgref containers-storage:%s --target-imgref %s\n' "$PAYLOAD" "$TARGET" \
-      > /usr/share/anaconda/interactive-defaults.ks; \
-    sed -i "s|@TARGET@|$TARGET|" /usr/share/anaconda/post-scripts/90-veyl.ks; \
+    sed -i "s|@TARGET@|$TARGET|" /usr/share/anaconda/interactive-defaults.ks; \
+    sed -i "s|@VERSION@|$VERSION|" /.buildstamp; \
     sed -i "s/@LABEL@/$LABEL/" /usr/lib/image-builder/bootc/iso.yaml; \
     sed -i -e 's/^NAME=.*/NAME="Veyl OS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Veyl OS installer"/' /usr/lib/os-release; \
     chmod 0755 /usr/libexec/veyl/*

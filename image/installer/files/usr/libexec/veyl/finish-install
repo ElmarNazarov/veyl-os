@@ -1,0 +1,23 @@
+#!/bin/sh
+# finish-install <root file system> <installed system in it>: what Anaconda leaves out.
+set -eu
+physical="$1"
+system="$2"
+
+# Accept only signed updates. "bootc install" has an option for it, Anaconda does not.
+origin="$(echo "$physical"/ostree/deploy/default/deploy/*.origin)"
+sed -i 's|=ostree-unverified-registry:|=ostree-image-signed:docker://|' "$origin"
+grep -q '=ostree-image-signed:docker://' "$origin"
+
+# Anaconda writes the read-only state of the end of the installation into fstab. The root
+# file system comes from the start menu, its line only makes a service fail.
+sed -i -e '\|^[^#][^ ]*  *\/  *|d' -e '\|^[^#][^ ]*  */boot  *|s| ro | defaults |' "$system/etc/fstab"
+
+# Secure Boot: ask the firmware helper to add the key that signs the NVIDIA modules.
+# Nothing is trusted yet: at the next start the user confirms it on the blue screen. The
+# password only shows that it is the same person. It is in docs/install.md.
+key="$system/usr/share/veyl/nvidia/secure-boot.der"
+if [ -e "$key" ] && mokutil --sb-state | grep -q 'SecureBoot enabled'; then
+    printf 'veyl\nveyl\n' | mokutil --import "$key" ||
+        echo "the key was not registered, the first login explains what to do"
+fi

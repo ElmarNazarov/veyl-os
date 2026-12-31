@@ -1,0 +1,10 @@
+/* Neutral colors instead of the Fedora artwork. */
+.logo-sidebar, AnacondaSpokeWindow #nav-box {
+    background-image: linear-gradient(to bottom, #1b2333, #3b4d73);
+    background-color: #1b2333;
+    color: white;
+}
+.logo, .product-logo {
+    background-image: none;
+    background-color: transparent;
+}
