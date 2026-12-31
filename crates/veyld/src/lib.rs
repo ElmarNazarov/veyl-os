@@ -19,6 +19,8 @@ mod socket;
 mod state;
 mod system;
 mod token;
+mod toolbox;
+mod tools;
 mod vms;
 
 pub use agents::Agents;
@@ -27,4 +29,5 @@ pub use error::{Error, Result};
 pub use keyring::{Keyring, Secrets};
 pub use state::StateHandle;
 pub use token::Token;
+pub use toolbox::Toolbox;
 pub use veyl_remote::Secret;
