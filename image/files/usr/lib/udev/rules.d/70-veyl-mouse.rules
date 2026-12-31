@@ -1,0 +1,21 @@
+# Lets the user at the screen talk to Logitech receivers and mice, for veyl-mouse.
+#
+# Security: every program of this user outside a sandbox gets the same access. It can
+# change the settings of the mouse and its firmware, and through a receiver those of a
+# keyboard paired with it, whose keys it may also read. veyl-mouse also needs /dev/uinput,
+# which steam-devices already gives to the user (60-steam-input.rules): with it a program
+# can type and click by itself. So only the devices with the thumb button are listed,
+# Bluetooth keyboards are not.
+#
+# The number of this file must stay below 73, where systemd gives out the access.
+
+ACTION=="remove", GOTO="veyl_mouse_end"
+SUBSYSTEM!="hidraw", GOTO="veyl_mouse_end"
+
+# Bolt and Unifying receivers. Their third interface is the one for HID++.
+ENV{ID_USB_INTERFACE_NUM}=="02", KERNELS=="0003:046D:C548.*|0003:046D:C52B.*|0003:046D:C532.*", TAG+="uaccess"
+
+# Over Bluetooth: MX Master (two versions), 2S, 3 and 3S.
+KERNELS=="0005:046D:B012.*|0005:046D:B01E.*|0005:046D:B019.*|0005:046D:B023.*|0005:046D:B034.*", TAG+="uaccess"
+
+LABEL="veyl_mouse_end"

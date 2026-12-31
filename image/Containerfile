@@ -15,8 +15,8 @@ COPY crates crates
 COPY tests tests
 RUN --mount=type=cache,target=/root/.cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked --bin veyld --bin veylctl \
-    && install -D -m 0755 -t /out target/release/veyld target/release/veylctl
+    cargo build --release --locked --bin veyld --bin veylctl --bin veyl-mouse \
+    && install -D -m 0755 -t /out target/release/veyld target/release/veylctl target/release/veyl-mouse
 
 
 FROM quay.io/fedora/fedora-bootc:45 AS programs
@@ -140,15 +140,15 @@ RUN set -eu; \
            -e '/^VARIANT/d' /usr/lib/os-release; \
     printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_ID=veyl-os-$VARIANT" "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
     chmod 0755 /usr/libexec/veyl/*; \
-    chmod 0644 /usr/lib/systemd/system/veyl-* /usr/lib/systemd/user/veyl*; \
+    chmod 0644 /usr/lib/systemd/system/veyl-* /usr/lib/systemd/user/veyl* /usr/lib/udev/rules.d/70-veyl-mouse.rules; \
     glib-compile-schemas --strict /usr/share/glib-2.0/schemas; \
     chmod -R u=rwX,go=rX /usr/share/veyl; \
-    command -v nmcli busctl qs veyld veylctl claude codex bwrap wine \
+    command -v nmcli busctl qs veyld veylctl veyl-mouse claude codex bwrap wine \
       virtqemud qemu-system-x86_64 qemu-img swtpm swtpm_setup passt virt-viewer python3 localectl; \
     test -f /etc/pam.d/login -o -f /usr/lib/pam.d/login; \
     wants=/usr/lib/systemd/user/graphical-session.target.wants; \
     install -d "$wants"; \
-    for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub; do \
+    for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub veyl-mouse; do \
       ln -s "../$unit.service" "$wants/$unit.service"; \
     done; \
     systemctl enable greetd.service veyl-first-user.socket bluetooth.service; \

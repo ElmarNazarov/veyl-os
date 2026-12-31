@@ -36,14 +36,14 @@ cp -a /tree/. %{buildroot}/
 rm -r %{buildroot}/usr/lib/bootc %{buildroot}/usr/lib/systemd/zram-generator.conf
 rm %{buildroot}%{_libexecdir}/veyl/memory-compression
 rm %{buildroot}%{_datadir}/polkit-1/actions/org.veyl.memory-compression.policy
-install -D -m 0755 -t %{buildroot}%{_bindir} /out/veyld /out/veylctl
+install -D -m 0755 -t %{buildroot}%{_bindir} /out/veyld /out/veylctl /out/veyl-mouse
 ln -s ../lib/codex/bin/codex %{buildroot}%{_bindir}/codex
 chmod -R u=rwX,go=rX %{buildroot}
-find %{buildroot}%{_prefix}/lib/systemd -type f -exec chmod 0644 {} +
+find %{buildroot}%{_prefix}/lib/systemd %{buildroot}%{_udevrulesdir} -type f -exec chmod 0644 {} +
 chmod 0755 %{buildroot}%{_libexecdir}/veyl/*
 wants=%{buildroot}%{_userunitdir}/graphical-session.target.wants
 install -d "$wants"
-for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub; do
+for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub veyl-mouse; do
     ln -s "../$unit.service" "$wants/$unit.service"
 done
 
@@ -59,6 +59,7 @@ printf '%%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' 'IMAGE_VERSION=%{version}' 
 %files
 %{_bindir}/veyld
 %{_bindir}/veylctl
+%{_bindir}/veyl-mouse
 %{_bindir}/codex
 %{_prefix}/lib/codex/
 %{_libexecdir}/veyl/
@@ -69,5 +70,6 @@ printf '%%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' 'IMAGE_VERSION=%{version}' 
 %{_datadir}/wayland-sessions/veyl.desktop
 %{_tmpfilesdir}/veyl.conf
 %{_userunitdir}/*
+%{_udevrulesdir}/70-veyl-mouse.rules
 %{_unitdir}/veyl-first-user*
 %{_unitdir}/greetd.service.d/
