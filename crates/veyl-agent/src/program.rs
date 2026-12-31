@@ -30,21 +30,25 @@ pub(crate) fn check(home: &Path, command: &[String]) -> Result<Vec<Mount>, Agent
             "the file is not a program: it may not be executed",
         ));
     }
-    let mut mounts = Vec::new();
-    for word in command {
-        let path = Path::new(word);
-        if path.is_absolute() && !path.starts_with("/usr") && path.exists() {
-            mounts.push(Mount::ReadOnly {
-                from: allowed(home, path)?,
-                to: path.to_owned(),
-            });
-        }
-    }
+    let mut mounts = named_files(home, command)?;
     // The sandbox itself shows the program.
     if !program.starts_with("/usr") {
         mounts.remove(0);
     }
     Ok(mounts)
+}
+
+pub(crate) fn named_files(home: &Path, command: &[String]) -> Result<Vec<Mount>, AgentError> {
+    let shown = |path: &&Path| path.is_absolute() && !path.starts_with("/usr") && path.exists();
+    let paths = command.iter().map(Path::new).filter(shown);
+    paths
+        .map(|path| {
+            Ok(Mount::ReadOnly {
+                from: allowed(home, path)?,
+                to: path.to_owned(),
+            })
+        })
+        .collect()
 }
 
 /// The same places are closed as for a project.

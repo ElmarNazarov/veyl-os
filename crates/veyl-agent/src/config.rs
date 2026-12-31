@@ -19,6 +19,11 @@ pub fn claude_config_dir(home: &Path) -> PathBuf {
     home.join(".local/share/veyl/claude")
 }
 
+/// Plugins that the user added, and what tool servers have downloaded.
+pub fn tools_dir(home: &Path) -> PathBuf {
+    home.join(".local/share/veyl/tools")
+}
+
 /// The environment that makes Claude Code use Veyl's configuration. All
 /// processes need both, or they do not find the sign-in.
 pub fn claude_config_env(home: &Path) -> [(OsString, OsString); 2] {

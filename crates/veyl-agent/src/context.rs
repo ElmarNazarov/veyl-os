@@ -28,6 +28,11 @@ const PASSED_ENV: &[&str] = &[
     "NODE_EXTRA_CA_CERTS",
 ];
 
+/// The environment of anything that Veyl starts in the sandbox.
+pub fn base_env(home: &Path) -> Vec<(OsString, OsString)> {
+    env(std::env::vars_os(), home)
+}
+
 /// What is left of the session's environment.
 pub(crate) fn env(
     session: impl Iterator<Item = (OsString, OsString)>,
@@ -43,8 +48,12 @@ pub(crate) fn env(
 
 pub(crate) fn instructions(spec: &RunSpec) -> String {
     let place = match spec.chat_kind {
-        ChatKind::Assistant => {
+        ChatKind::Assistant if spec.tools.is_empty() => {
             "This chat has no project: you have only the Veyl tools, no files and no shell."
+        }
+        ChatKind::Assistant => {
+            "This chat has no project: you have only the Veyl tools and the tools that the user \
+             added, no files and no shell."
         }
         ChatKind::Project { .. } => {
             "This chat belongs to the project in the working directory. You work in a sandbox: \

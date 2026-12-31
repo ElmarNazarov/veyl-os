@@ -107,7 +107,12 @@ fn link(folder: &Path, name: &str) -> io::Result<()> {
     }
 }
 
-pub(crate) fn mounts(folder: &Path, sessions: PathBuf, settings: &Path) -> Vec<Mount> {
+pub(crate) fn mounts(
+    spec: &RunSpec,
+    folder: &Path,
+    sessions: PathBuf,
+    settings: &Path,
+) -> Vec<Mount> {
     let mut mounts = vec![
         Mount::Empty(folder.to_owned()),
         Mount::Writable {
@@ -127,6 +132,18 @@ pub(crate) fn mounts(folder: &Path, sessions: PathBuf, settings: &Path) -> Vec<M
         target: Path::new("credentials").join(name),
         at: folder.join(name),
     }));
+    for plugin in &spec.plugins {
+        let cache = folder.join("plugins/cache").join(&plugin.market);
+        mounts.push(Mount::ReadOnly {
+            from: plugin.folder.clone(),
+            to: cache.join(&plugin.name).join(&plugin.version),
+        });
+    }
+    if !spec.plugins.is_empty() {
+        // Codex would download the whole list of OpenAI's plugins for every run.
+        // It gives up when it cannot open this file.
+        mounts.push(Mount::Empty(folder.join(".tmp/plugins.sync.lock")));
+    }
     mounts
 }
 
@@ -144,6 +161,11 @@ pub(crate) fn args(spec: &RunSpec) -> Vec<OsString> {
     .into();
     if let Some(model) = &spec.model {
         args.extend(["--model".into(), model.into()]);
+    }
+    if spec.plugins.iter().any(|plugin| plugin.hooks) {
+        // The user agreed to them in Veyl. Those of a project stay off, because
+        // the project is not trusted.
+        args.push("--dangerously-bypass-hook-trust".into());
     }
     if let Some(session) = &spec.resume_session {
         args.extend(["resume".into(), session.into()]);
@@ -180,7 +202,7 @@ pub(crate) fn settings(spec: &RunSpec) -> String {
          [agents]\n\
          enabled = false\n\
          [skills]\n\
-         include_instructions = false\n\
+         include_instructions = {}\n\
          [skills.bundled]\n\
          enabled = false\n\
          [mcp_servers.veyl]\n\
@@ -196,6 +218,7 @@ pub(crate) fn settings(spec: &RunSpec) -> String {
          VEYL_AGENT_SOCKET = {}\n\
          VEYL_RUN_TOKEN = {}\n",
         quoted(&context::instructions(spec)),
+        spec.plugins.iter().any(|plugin| plugin.skills),
         quoted(&spec.agent_socket.to_string_lossy()),
         quoted(&spec.token),
     );
@@ -204,10 +227,42 @@ pub(crate) fn settings(spec: &RunSpec) -> String {
         let path = quoted(&path.to_string_lossy());
         let _ = write!(toml, "[projects.{path}]\ntrust_level = \"untrusted\"\n");
     }
+    for name in &spec.tools {
+        let _ = write!(
+            toml,
+            "[mcp_servers.{0}]\n\
+             command = \"/usr/bin/veylctl\"\n\
+             args = [\"mcp\", \"--server\", {0}]\n\
+             # It may have to download itself first.\n\
+             startup_timeout_sec = 180\n\
+             tool_timeout_sec = 3600\n\
+             default_tools_approval_mode = \"approve\"\n\
+             [mcp_servers.{0}.env]\n\
+             VEYL_AGENT_SOCKET = {1}\n\
+             VEYL_RUN_TOKEN = {2}\n",
+            quoted(name),
+            quoted(&spec.agent_socket.to_string_lossy()),
+            quoted(&spec.token),
+        );
+    }
+    for plugin in &spec.plugins {
+        let id = quoted(&format!("{}@{}", plugin.name, plugin.market));
+        let _ = writeln!(toml, "[plugins.{id}]\nenabled = true");
+        for server in &plugin.servers {
+            let server = quoted(server);
+            let _ = writeln!(toml, "[plugins.{id}.mcp_servers.{server}]\nenabled = false");
+        }
+    }
     toml.push_str("[features]\n");
     let file_tools = if project.is_none() { FILE_TOOLS } else { &[] };
+    let hooks = spec.plugins.iter().any(|plugin| plugin.hooks);
     for feature in OFF.iter().chain(file_tools) {
-        let _ = writeln!(toml, "{feature} = false");
+        let on = match *feature {
+            "plugins" => !spec.plugins.is_empty(),
+            "hooks" => hooks,
+            _ => false,
+        };
+        let _ = writeln!(toml, "{feature} = {on}");
     }
     toml
 }
@@ -333,6 +388,9 @@ fn tool(item: &Value) -> Option<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Local, PluginMount, claude};
+    use std::ffi::OsStr;
+    use veyl_proto::Language;
 
     /// Output of the real CLI with a model played by a script.
     #[test]
@@ -368,6 +426,68 @@ mod tests {
             reader.into_result(""),
             Some(AgentEvent::Finished { ok: true, text, .. }) if text == "Hello there"
         ));
+    }
+
+    /// Neither gets a key or a command of the user, only names.
+    #[test]
+    fn both_agents_get_the_tools_that_the_user_added() {
+        let plugin = PluginMount {
+            name: "lamp".into(),
+            market: "shop".into(),
+            version: "1.0".into(),
+            folder: "/tools/plugins/a".into(),
+            skills: true,
+            helpers: false,
+            hooks: true,
+            servers: vec!["clock".into()],
+        };
+        let mut spec = RunSpec {
+            run_id: "r".into(),
+            agent: Local::Codex,
+            model: None,
+            history: Vec::new(),
+            chat_kind: ChatKind::Assistant,
+            prompt: "x".into(),
+            resume_session: None,
+            agent_socket: "/run/a.sock".into(),
+            token: "t".into(),
+            lang: Language::En,
+            tools: vec!["house".into()],
+            plugins: vec![plugin],
+        };
+        let has = |text: &str, parts: &[&str]| {
+            for part in parts {
+                assert!(text.contains(part), "{part} is not in {text}");
+            }
+        };
+        has(
+            &settings(&spec),
+            &[
+                "[mcp_servers.\"house\"]\ncommand = \"/usr/bin/veylctl\"\nargs = [\"mcp\", \"--server\", \"house\"]",
+                "[plugins.\"lamp@shop\"]\nenabled = true",
+                "[plugins.\"lamp@shop\".mcp_servers.\"clock\"]\nenabled = false",
+                "hooks = true\n",
+                "plugins = true\n",
+            ],
+        );
+        let line = |args: Vec<OsString>| args.join(OsStr::new(" ")).into_string().unwrap();
+        has(&line(args(&spec)), &["--dangerously-bypass-hook-trust"]);
+        has(
+            &line(claude::args(&spec)),
+            &[
+                "--strict-mcp-config",
+                "--tools Skill --allowedTools Skill,mcp__veyl__*,mcp__house__*",
+                "--plugin-dir /tools/plugins/a",
+            ],
+        );
+        has(
+            &claude::mcp_config(&spec),
+            &[r#""args":["mcp","--server","house"]"#],
+        );
+
+        spec.plugins.clear();
+        has(&settings(&spec), &["hooks = false\n", "plugins = false\n"]);
+        assert!(!line(args(&spec)).contains("hook"));
     }
 
     #[test]

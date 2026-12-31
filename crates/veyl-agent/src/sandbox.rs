@@ -22,6 +22,11 @@ pub enum Mount {
         from: PathBuf,
         to: PathBuf,
     },
+    /// Looks like the path of the host, but what changes is gone afterwards.
+    Scratch {
+        from: PathBuf,
+        to: PathBuf,
+    },
     Link {
         target: PathBuf,
         at: PathBuf,
@@ -39,7 +44,8 @@ pub struct Sandbox {
     pub git_dir: Option<PathBuf>,
     /// The agent's own configuration, in this order.
     pub mounts: Vec<Mount>,
-    pub agent_socket: PathBuf,
+    /// `None` for a program that may not ask for Veyl actions.
+    pub agent_socket: Option<PathBuf>,
 }
 
 /// A program with its arguments, never a shell string.
@@ -65,6 +71,11 @@ pub fn command(sandbox: &Sandbox, program: &Path, args: Vec<OsString>) -> Comman
             Mount::Empty(path) => argv.word("--tmpfs").path(path),
             Mount::Writable { from, to } => argv.word("--bind").path(from).path(to),
             Mount::ReadOnly { from, to } => argv.word("--ro-bind").path(from).path(to),
+            Mount::Scratch { from, to } => argv
+                .word("--overlay-src")
+                .path(from)
+                .word("--tmp-overlay")
+                .path(to),
             Mount::Link { target, at } => argv.word("--symlink").path(target).path(at),
         };
     }
@@ -80,7 +91,9 @@ pub fn command(sandbox: &Sandbox, program: &Path, args: Vec<OsString>) -> Comman
         argv.same("--ro-bind-try", &git_dir.join("config"));
         argv.same("--ro-bind-try", &git_dir.join("hooks"));
     }
-    argv.same("--ro-bind", &sandbox.agent_socket);
+    if let Some(agent_socket) = &sandbox.agent_socket {
+        argv.same("--ro-bind", agent_socket);
+    }
     argv.word("--chdir")
         .path(sandbox.project.as_ref().unwrap_or(&sandbox.home));
     argv.word("--").path(program);
@@ -127,6 +140,7 @@ pub fn check_project(home: &Path, project: &Path) -> Result<PathBuf, AgentError>
     let inside_settings = [
         config::claude_config_dir(&real_home),
         codex::home(&real_home),
+        config::tools_dir(&real_home),
     ]
     .into_iter()
     .map(|settings| settings.canonicalize().unwrap_or(settings))
