@@ -28,6 +28,13 @@ RUN set -eu; \
     sed -i -e 's/^NAME=.*/NAME="Veyl OS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Veyl OS installer"/' /usr/lib/os-release; \
     chmod 0755 /usr/libexec/veyl/*
 
+# Anaconda expects every bootc source on the network and would open a network page first.
+# Ours is on the ISO.
+RUN set -eu; \
+    source="$(ls /usr/lib64/python3*/site-packages/pyanaconda/modules/payloads/source/bootc/bootc.py)"; \
+    sed -i '/def network_required/,/return True/s/return True/return False/' "$source"; \
+    grep -A6 'def network_required' "$source" | grep -q 'return False'
+
 # What lorax normally does to make Anaconda start.
 RUN set -eu; \
     echo 'install:x:0:0:root:/root:/usr/libexec/anaconda/run-anaconda' >> /etc/passwd; \
