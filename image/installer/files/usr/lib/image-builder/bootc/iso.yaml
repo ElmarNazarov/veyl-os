@@ -1,0 +1,14 @@
+label: "@LABEL@"
+grub2:
+  timeout: 15
+  entries:
+    # nomodeset: the picture comes from the firmware, so it works with every graphics card.
+    - name: "Install Veyl (disks with Windows are protected)"
+      linux: ${kernelpath} ${root} inst.graphical nomodeset quiet
+      initrd: ${initrdpath}
+    - name: "Install Veyl in text mode (disks with Windows are protected)"
+      linux: ${kernelpath} ${root} inst.text nomodeset
+      initrd: ${initrdpath}
+    - name: "Install Veyl and ALLOW ERASING a disk with Windows"
+      linux: ${kernelpath} ${root} inst.graphical nomodeset quiet veyl.allow-windows-disks
+      initrd: ${initrdpath}

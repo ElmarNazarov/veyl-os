@@ -1,0 +1,25 @@
+#!/bin/sh
+# Explain in the terminal why there is no desktop.
+key=/usr/share/veyl/nvidia/secure-boot.der
+
+printf '\033c\nThe graphics driver is not running, so the desktop cannot start.\n'
+printf 'This is a terminal. Your files are safe.\n\n'
+if [ -e "$key" ] && mokutil --sb-state 2>/dev/null | grep -q 'SecureBoot enabled' \
+    && ! mokutil --test-key "$key" 2>/dev/null | grep -q 'already enrolled'; then
+    cat <<END
+Secure Boot is on and does not know the key of the NVIDIA driver yet. To add it:
+
+  1. sudo mokutil --import $key
+     (make up a password, it is needed only once)
+  2. systemctl reboot
+  3. On the blue screen: Enroll MOK, Continue, Yes, the password, Reboot.
+
+Or turn off Secure Boot in the firmware settings of the computer.
+END
+else
+    cat <<END
+See what happened:      journalctl -b -k | grep -iE 'nvidia|nouveau|drm'
+Previous system:        sudo bootc rollback, then systemctl reboot
+END
+fi
+echo

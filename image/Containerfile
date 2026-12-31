@@ -1,5 +1,10 @@
 # The Veyl system image. Build it with image/build.sh from the repository root.
 
+# "standard" or "nvidia".
+ARG VARIANT=standard
+# Prebuilt and signed NVIDIA modules. Only the nvidia variant downloads them.
+ARG NVIDIA_AKMODS=ghcr.io/ublue-os/akmods-nvidia-open:main-45
+
 FROM registry.fedoraproject.org/fedora:45 AS build
 RUN dnf install -y --setopt=install_weak_deps=False \
       cargo rust gcc pkgconf-pkg-config sqlite-devel libvirt-devel \
@@ -14,7 +19,7 @@ RUN --mount=type=cache,target=/root/.cargo/registry \
     && install -D -m 0755 -t /out target/release/veyld target/release/veylctl
 
 
-FROM quay.io/fedora/fedora-bootc:45
+FROM quay.io/fedora/fedora-bootc:45 AS programs
 
 RUN dnf install -y --setopt=install_weak_deps=False \
       niri quickshell greetd tuigreet xwayland-satellite zram-generator \
@@ -32,11 +37,18 @@ RUN dnf install -y --setopt=install_weak_deps=False \
 
 # Only the 64-bit packages: they also run 32-bit Windows programs. wine-systemd is
 # left out on purpose. It lets the kernel start any .exe directly, which would go
-# around the approval and the sandbox.
+# around the approval and the sandbox. Fedora ships the Windows libraries of Wine with
+# debug information; without it they take 0.9 GB less.
 RUN dnf install -y --setopt=install_weak_deps=False \
       wine-core.x86_64 wine-common wine-pulseaudio.x86_64 \
       wine-mono mingw32-wine-gecko mingw64-wine-gecko \
     && ! rpm -q wine-systemd wine-desktop \
+    && dnf install -y --setopt=install_weak_deps=False mingw32-binutils mingw64-binutils \
+    && cd /usr/lib64/wine-wow64/wine \
+    && i686-w64-mingw32-strip --strip-debug i386-windows/* \
+    && x86_64-w64-mingw32-strip --strip-debug x86_64-windows/* \
+    && grep -qa 'Wine builtin DLL' x86_64-windows/kernel32.dll \
+    && dnf remove -y mingw32-binutils mingw64-binutils \
     && dnf clean all
 
 # Virtual machines. They run in libvirt's session mode, as the user, so none of its
@@ -88,17 +100,43 @@ RUN set -eu; \
     ln -s ../lib/codex/bin/codex /usr/bin/codex; \
     test "$(CODEX_HOME=/nonexistent codex --version 2>/dev/null)" = "codex-cli $CODEX_VERSION"
 
+# Hardware support that the base image leaves out: Intel Wi-Fi and Bluetooth, laptop
+# sound and cameras, video decoding on Intel graphics. Only for x86 computers.
+RUN dnf install -y --setopt=install_weak_deps=False \
+      iwlwifi-mvm-firmware iwlwifi-mld-firmware iwlbluetooth-firmware \
+      alsa-sof-firmware alsa-ucm intel-vsc-firmware libva-intel-media-driver \
+      thermald \
+    && dnf clean all
+
+
+FROM programs AS variant-standard
+
+
+FROM ${NVIDIA_AKMODS} AS akmods
+
+
+FROM programs AS variant-nvidia
+COPY image/nvidia/install.sh image/nvidia/negativo17.asc image/nvidia/secure-boot.der /usr/share/veyl/nvidia/
+RUN --mount=type=bind,from=akmods,target=/akmods \
+    bash /usr/share/veyl/nvidia/install.sh && rm /usr/share/veyl/nvidia/install.sh
+COPY image/nvidia/files/ /
+
+
+FROM variant-${VARIANT}
 COPY image/files/ /
 COPY --from=build /out/ /usr/bin/
 COPY shell/ /usr/share/veyl/shell/
 
 # Keep ID=fedora: bootc tools and dnf choose their behavior by it.
 ARG VEYL_VERSION=0.1.0
+ARG VARIANT=standard
 RUN set -eu; \
     sed -i -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Veyl OS (Fedora 45)"/' \
+           -e 's/^DEFAULT_HOSTNAME=.*/DEFAULT_HOSTNAME="veyl"/' \
            -e '/^VARIANT/d' /usr/lib/os-release; \
-    printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
+    printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_ID=veyl-os-$VARIANT" "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
     chmod 0755 /usr/libexec/veyl/*; \
+    chmod 0644 /usr/lib/systemd/system/veyl-* /usr/lib/systemd/user/veyl*; \
     glib-compile-schemas --strict /usr/share/glib-2.0/schemas; \
     chmod -R u=rwX,go=rX /usr/share/veyl; \
     command -v nmcli busctl qs veyld veylctl claude codex bwrap wine \
@@ -110,6 +148,7 @@ RUN set -eu; \
       ln -s "../$unit.service" "$wants/$unit.service"; \
     done; \
     systemctl enable greetd.service veyl-first-user.socket bluetooth.service; \
+    if [ "$VARIANT" = nvidia ]; then systemctl enable veyl-nvidia.service; fi; \
     systemctl disable sshd.service; \
     systemctl mask bootc-fetch-apply-updates.timer; \
     niri validate --config /usr/share/veyl/niri/config.kdl; \

@@ -1,0 +1,6 @@
+# The signatures are stored next to the images. policy.json requires them.
+docker:
+  ghcr.io/elmarnazarov/veyl-os:
+    use-sigstore-attachments: true
+  ghcr.io/elmarnazarov/veyl-os-nvidia:
+    use-sigstore-attachments: true

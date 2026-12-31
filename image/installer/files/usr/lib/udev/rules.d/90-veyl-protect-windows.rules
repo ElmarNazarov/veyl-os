@@ -1,0 +1,2 @@
+# e3c9e316-...: the partition that Windows Setup reserves on its disk.
+ACTION!="remove", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ENV{ID_PART_ENTRY_TYPE}=="e3c9e316-0b5c-4db8-817d-f92df00215ae", RUN+="/usr/libexec/veyl/protect-windows-disk %k"

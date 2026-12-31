@@ -1,0 +1,52 @@
+# The installer: Fedora's Anaconda started from an ISO. image/build.sh iso puts the
+# Veyl image itself next to it, so the installation needs no network.
+# Based on the "Anaconda Installer" example of image-builder:
+# https://osbuild.org/docs/developer-guide/projects/image-builder/advanced/bootc/isos/
+
+FROM quay.io/fedora/fedora-bootc:45
+
+RUN dnf install -y --setopt=install_weak_deps=False \
+      anaconda-core anaconda-gui anaconda-tui anaconda-install-img-deps anaconda-dracut \
+      gnome-kiosk mesa-dri-drivers dracut-config-generic dracut-network dracut-live \
+      net-tools mokutil grub2-efi-x64-cdboot grub2-pc-modules jq \
+      default-fonts-core-sans google-noto-sans-fonts adwaita-icon-theme \
+      glibc-langpack-en glibc-langpack-ru \
+      xorriso isomd5sum squashfs-tools \
+    && dnf clean all \
+    && mkdir -p /boot/efi && cp -ra /usr/lib/efi/*/*/EFI /boot/efi
+
+COPY files/ /
+
+# The image that the installed system follows for updates.
+ARG TARGET
+ARG LABEL=Veyl
+ARG VERSION=0
+RUN set -eu; \
+    sed -i "s|@TARGET@|$TARGET|" /usr/share/anaconda/interactive-defaults.ks; \
+    sed -i "s|@VERSION@|$VERSION|" /.buildstamp; \
+    sed -i "s/@LABEL@/$LABEL/" /usr/lib/image-builder/bootc/iso.yaml; \
+    sed -i -e 's/^NAME=.*/NAME="Veyl OS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Veyl OS installer"/' /usr/lib/os-release; \
+    chmod 0755 /usr/libexec/veyl/*
+
+# Anaconda expects every bootc source on the network and would open a network page first.
+# Ours is on the ISO.
+RUN set -eu; \
+    source="$(ls /usr/lib64/python3*/site-packages/pyanaconda/modules/payloads/source/bootc/bootc.py)"; \
+    sed -i '/def network_required/,/return True/s/return True/return False/' "$source"; \
+    grep -A6 'def network_required' "$source" | grep -q 'return False'
+
+# What lorax normally does to make Anaconda start.
+RUN set -eu; \
+    echo 'install:x:0:0:root:/root:/usr/libexec/anaconda/run-anaconda' >> /etc/passwd; \
+    echo 'install::14438:0:99999:7:::' >> /etc/shadow; \
+    passwd -d root; \
+    mv /usr/share/anaconda/list-harddrives-stub /usr/bin/list-harddrives; \
+    mv /etc/yum.repos.d /etc/anaconda.repos.d; \
+    ln -sf /usr/lib/systemd/system/anaconda.target /etc/systemd/system/default.target; \
+    rm /usr/lib/systemd/system-generators/systemd-gpt-auto-generator; \
+    ln -s /usr/lib/systemd/system/anaconda-shell@.service /usr/lib/systemd/system/autovt@.service; \
+    mkdir -p "$(realpath -m /root)"; \
+    systemctl mask bootloader-update.service bootc-fetch-apply-updates.timer; \
+    kernel="$(ls /usr/lib/modules)"; \
+    DRACUT_NO_XATTR=1 dracut --force --zstd --reproducible --no-hostonly --add anaconda \
+      "/usr/lib/modules/$kernel/initramfs.img" "$kernel"
