@@ -6,6 +6,7 @@
 !shell
 !image/files
 !image/nvidia
+!image/niri
 **/target
 shell/tests
 shell/assets/make_wallpaper.py
