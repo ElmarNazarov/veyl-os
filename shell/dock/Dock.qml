@@ -12,7 +12,10 @@ Scope {
     required property var modelData
     readonly property bool autohide: Veyld.setting("dock_autohide", false) === true
     readonly property bool focused: Ui.dockFocused && Ui.focusedScreen === modelData
-    readonly property bool shown: !autohide || peek || focused || (Ui.panel === "dock-menu" && Ui.panelScreen === modelData.name)
+    // A window in full screen covers the dock; the bottom edge brings it back above it.
+    readonly property bool fullscreen: Niri.fullscreenOn(modelData.name) !== null
+    readonly property bool hides: autohide || fullscreen
+    readonly property bool shown: !hides || peek || focused || (Ui.panel === "dock-menu" && Ui.panelScreen === modelData.name)
     property bool peek: false
     // 0 is below the edge of the screen, 1 in place: the dock slides.
     property real slide: shown ? 1 : 0
@@ -44,15 +47,15 @@ Scope {
 
     // Thin strip at the edge that brings a hidden dock back.
     LazyLoader {
-        active: root.autohide
+        active: root.hides
         onActiveChanged: if (!active) root.atEdge = false
         PanelWindow {
             screen: root.modelData
             color: "transparent"
             implicitWidth: root.modelData.width * 0.5
-            implicitHeight: 3
+            implicitHeight: root.fullscreen ? 2 : 3
             exclusionMode: ExclusionMode.Ignore
-            WlrLayershell.layer: WlrLayer.Top
+            WlrLayershell.layer: root.fullscreen ? WlrLayer.Overlay : WlrLayer.Top
             WlrLayershell.namespace: "veyl-reserve"
             anchors.bottom: true
             MouseArea {
@@ -85,7 +88,7 @@ Scope {
             implicitHeight: Tokens.dockHeight
             exclusiveZone: root.autohide ? 0 : Tokens.dockHeight + 8
             exclusionMode: root.autohide ? ExclusionMode.Ignore : ExclusionMode.Normal
-            WlrLayershell.layer: WlrLayer.Top
+            WlrLayershell.layer: root.fullscreen ? WlrLayer.Overlay : WlrLayer.Top
             WlrLayershell.namespace: "veyl-dock"
             WlrLayershell.keyboardFocus: root.focused ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
             anchors.bottom: true
