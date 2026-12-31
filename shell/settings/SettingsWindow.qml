@@ -123,6 +123,23 @@ WindowFrame {
                 contentHeight: page.height + 24
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
+                // What the keyboard reaches must be on the screen.
+                readonly property Item focused: Window.activeFocusItem
+                onFocusedChanged: reveal()
+                onContentHeightChanged: Qt.callLater(reveal)
+                function reveal(): void {
+                    let parent = focused;
+                    while (parent && parent !== page)
+                        parent = parent.parent;
+                    if (!parent)
+                        return;
+                    const top = focused.mapToItem(page, 0, 0).y;
+                    const bottom = top + Math.min(focused.height, height);
+                    if (top < contentY)
+                        contentY = Math.max(0, top - 12);
+                    else if (bottom > contentY + height)
+                        contentY = Math.min(contentHeight, bottom + 24) - height;
+                }
                 Loader {
                     id: page
                     x: 28
