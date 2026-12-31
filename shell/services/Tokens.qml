@@ -41,6 +41,14 @@ Singleton {
         if (solid)
             return surfaceSolid;
         const base = Qt.color(dark ? "#10253A" : "#E4EFF6");
+        const clarity = size("glass_clarity", -1);
+        if (clarity >= 0)
+            return Qt.rgba(base.r, base.g, base.b, 1 - clarity / 100);
+        return Qt.rgba(base.r, base.g, base.b, readableAlpha);
+    }
+    // What keeps text readable on this wallpaper; the user may choose otherwise.
+    readonly property real readableAlpha: {
+        const base = Qt.color(dark ? "#10253A" : "#E4EFF6");
         const floor = flat ? 0.88 : (dark ? 0.60 : 0.64) - (glass === "rich" ? 0.08 : 0);
         let alpha = floor;
         for (const c of wallpaperColors.colors) {
@@ -50,7 +58,7 @@ Singleton {
                     break;
             }
         }
-        return Qt.rgba(base.r, base.g, base.b, wallpaperColors.colors.length ? alpha : 0.9);
+        return wallpaperColors.colors.length ? alpha : 0.9;
     }
 
     readonly property string wallpaper: {
@@ -65,10 +73,13 @@ Singleton {
     readonly property string mono: "monospace"
     readonly property var fontFeatures: ({ "cv11": 1, "ss01": 1 })
 
-    readonly property int barHeight: 42
+    // Values of sliders that are being moved: shown at once, saved a moment later.
+    property var preview: ({})
+    readonly property int barHeight: size("bar_height", 42)
     readonly property int barTop: 11
     readonly property int edge: 16
-    readonly property int dockHeight: 65
+    readonly property int dockHeight: size("dock_height", 65)
+    readonly property real dockScale: dockHeight / 65
     readonly property int dockBottom: 15
     // What the bar and the dock keep free of windows.
     readonly property int reservedTop: barTop + barHeight + 8
@@ -78,6 +89,10 @@ Singleton {
 
     readonly property int fast: reducedMotion ? 0 : 110
     readonly property int medium: reducedMotion ? 0 : 170
+
+    function size(key: string, fallback: real): real {
+        return root.preview[key] ?? Veyld.setting(key, fallback);
+    }
 
     function luminance(c: color): real {
         const f = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);

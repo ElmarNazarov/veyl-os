@@ -14,5 +14,6 @@ ProgramsPage 1.0 ProgramsPage.qml
 ScreenTrial 1.0 ScreenTrial.qml
 SettingRow 1.0 SettingRow.qml
 SettingsWindow 1.0 SettingsWindow.qml
+SlideRow 1.0 SlideRow.qml
 SoundPage 1.0 SoundPage.qml
 SystemPage 1.0 SystemPage.qml

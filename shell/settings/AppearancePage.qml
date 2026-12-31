@@ -57,6 +57,17 @@ Column {
             }
         }
     }
+    SlideRow {
+        key: "glass_clarity"
+        title: I18n.t("key.glass_clarity")
+        note: I18n.t(Tokens.solid ? "note.glass_clarity.off" : Tokens.size("glass_clarity", -1) < 0 ? "note.glass_clarity.auto" : "note.glass_clarity")
+        enabled: !Tokens.solid
+        opacity: enabled ? 1 : 0.6
+        step: 5
+        usual: Math.round((1 - Tokens.readableAlpha) * 100)
+        recommended: null
+        unit: " %"
+    }
     SettingRow {
         id: wallpaper
         last: true

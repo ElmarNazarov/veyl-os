@@ -3,6 +3,24 @@ import qs.components
 import qs.services
 
 Column {
+    SlideRow {
+        key: "bar_height"
+        title: I18n.t("key.bar_height")
+        from: 34
+        to: 64
+        usual: 42
+        recommended: 42
+        unit: " px"
+    }
+    SlideRow {
+        key: "dock_height"
+        title: I18n.t("key.dock_height")
+        from: 44
+        to: 100
+        usual: 65
+        recommended: 65
+        unit: " px"
+    }
     SettingRow {
         id: labels
         title: I18n.t("key.dock_labels")
