@@ -1,6 +1,7 @@
 """Virtual computer for the installer check, started by image/install-test.sh.
 
 It has two disks: A looks like a Windows disk, B is an empty USB disk of another maker.
+install.py check  the whole check: install, compare disk A, start the result
 install.py vm     create the disks if needed and run the computer until it is powered off
 install.py hash   print a checksum of the whole disk A
 install.py shot NAME | key a-b c | type TEXT | click X Y    control the running computer
@@ -14,13 +15,15 @@ import subprocess
 import sys
 import time
 
+from screen import save_screen
+
 DISKS = "/disks"
 OUT = "/src/output/install"
 QMP = "/tmp/install.qmp"
 FIRMWARE = "/usr/share/edk2/ovmf"
 KEYS = {" ": "spc", "-": "minus", ".": "dot", "/": "slash", "=": "equal", "\n": "ret", ",": "comma",
         ";": "semicolon", "'": "apostrophe"}
-SHIFTED = {"_": "minus", "|": "backslash", ":": "semicolon", ">": "dot", '"': "apostrophe", "*": "8", "&": "7", "$": "4"}
+SHIFTED = {"_": "minus", "?": "slash", "+": "equal", "(": "9", ")": "0", "{": "bracket_left", "}": "bracket_right", "!": "1", "^": "6", "|": "backslash", ":": "semicolon", ">": "dot", '"': "apostrophe", "*": "8", "&": "7", "$": "4"}
 
 
 def run(*command, **options):
@@ -60,12 +63,12 @@ def checksum():
 
 
 def vm():
-    """ISO=file in /src/output, KICKSTART=file, NO_DISK_A=1 are read from the environment."""
+    """Environment: ISO=file in /src/output, KICKSTART=file, SCREEN=gl for a screen with OpenGL."""
     make_disks()
     os.makedirs(OUT, exist_ok=True)
     command = [
         "qemu-system-x86_64", "-machine", "q35,smm=on", "-accel", "kvm", "-cpu", "host",
-        "-smp", "6", "-m", "6144", "-display", "none", "-vga", "std",
+        "-smp", "6", "-m", "6144", "-vnc", "127.0.0.1:0",
         "-global", "driver=cfi.pflash01,property=secure,value=on",
         "-drive", f"if=pflash,format=qcow2,readonly=on,file={FIRMWARE}/OVMF_CODE_4M.secboot.qcow2",
         "-drive", f"if=pflash,format=qcow2,file={DISKS}/vars.qcow2",
@@ -74,10 +77,13 @@ def vm():
         "-device", "usb-bot,id=external",
         "-drive", f"if=none,id=b,format=raw,discard=unmap,file={DISKS}/b.raw",
         "-device", "scsi-hd,bus=external.0,scsi-id=0,lun=0,drive=b,vendor=Samsung,product=PSSD T7,serial=B0002,bootindex=2",
+        "-drive", f"if=none,id=a,format=raw,file={DISKS}/a.raw",
+        "-device", "nvme,drive=a,serial=A0001,bootindex=3",
     ]
-    if not os.environ.get("NO_DISK_A"):
-        command += ["-drive", f"if=none,id=a,format=raw,file={DISKS}/a.raw",
-                    "-device", "nvme,drive=a,serial=A0001,bootindex=3"]
+    # The plain screen has no driver that niri can use, like a card without its driver.
+    command += (["-display", "egl-headless,rendernode=/dev/dri/renderD128", "-vga", "none",
+                 "-device", "virtio-vga-gl,xres=1280,yres=800"]
+                if os.environ.get("SCREEN") == "gl" else ["-vga", "std"])
     if iso := os.environ.get("ISO"):
         command += ["-drive", f"if=none,id=iso,format=raw,readonly=on,file=/src/output/{iso}",
                     "-device", "usb-storage,drive=iso,removable=on,bootindex=1"]
@@ -131,19 +137,81 @@ class Monitor:
             time.sleep(0.1)
             self("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": down}}])
 
-    def shot(self, name):
-        self("screendump", filename=f"{OUT}/{name}.png", format="png")
+
+def start(**environment):
+    if os.path.exists(QMP):
+        os.remove(QMP)
+    computer = subprocess.Popen([sys.executable, __file__, "vm"], env=os.environ | environment)
+    while not os.path.exists(QMP):
+        time.sleep(0.2)
+    time.sleep(0.5)
+    return computer, Monitor()
+
+
+def check():
+    """Pictures are for a look afterwards, only the checksum and the time limits can fail."""
+    variant = os.environ["VARIANT"]
+
+    def shot(name):
+        save_screen(f"{OUT}/{variant}-{name}.png")
+
+    def stop(computer, monitor):
+        monitor("system_powerdown")
+        computer.wait(90)
+        if checksum() != before:
+            sys.exit("FAIL: the Windows disk changed")
+
+    make_disks()
+    before = checksum()
+    computer, monitor = start(ISO=f"veyl-{variant}.iso", KICKSTART="/src/image/test/install.ks")
+    time.sleep(150)
+    shot("1-installing")
+    computer.wait(1200)
+    if checksum() != before:
+        sys.exit("FAIL: the installer changed the Windows disk")
+    print("installed, the Windows disk is unchanged", flush=True)
+
+    # A screen without a driver: text instead of the desktop.
+    computer, monitor = start()
+    if variant == "nvidia":
+        time.sleep(7)
+        monitor.key("spc")
+        time.sleep(2)
+        shot("2-secure-boot")
+        for _ in range(3):
+            monitor.key("down")
+            monitor.key("ret")
+            time.sleep(1)
+        monitor.text("veyl\n")
+        time.sleep(1)
+        monitor.key("ret")
+    time.sleep(30)
+    shot("3-disk-password")
+    monitor.text("veyl-disk\n")
+    time.sleep(70)
+    shot("4-no-driver")
+    stop(computer, monitor)
+
+    computer, monitor = start(SCREEN="gl")
+    time.sleep(30)
+    monitor.text("veyl-disk\n")
+    time.sleep(45)
+    shot("5-first-start")
+    stop(computer, monitor)
+    print("started twice, the Windows disk is unchanged")
 
 
 if __name__ == "__main__":
     action, *rest = sys.argv[1:]
     if action == "vm":
         vm()
+    elif action == "check":
+        check()
     elif action == "hash":
         make_disks()
         print(checksum())
     elif action == "shot":
-        Monitor().shot(rest[0])
+        save_screen(f"{OUT}/{rest[0]}.png")
     elif action == "key":
         monitor = Monitor()
         for chord in rest:
