@@ -112,7 +112,8 @@ while the user decides. A refusal or expiry gives `DENIED`. Any other method giv
 `theme` (`dark`, `light`), `accent` (`#RRGGBB`), `glass` (`auto`, `solid`, `reduced`, `balanced`, `rich`),
 `wallpaper` (path or `default`), `dock_labels` (`never`, `active`, `always`),
 `dock_autohide`, `do_not_disturb`, `reduced_motion` (booleans), `language` (`ru`, `en`),
-`dock_pinned` (list of program identifiers),
+`dock_pinned` (list of program identifiers), `dock_height` (44 to 100 pixels), `bar_height` (34 to 64
+pixels), `glass_clarity` (0 to 100 percent, `null` means automatic),
 `idle_lock_minutes`, `idle_screen_off_minutes` (0 to 240, 0 means never), `idle_keep_awake` (boolean),
 `night_light` (`off`, `on`, `schedule`), `night_light_from`, `night_light_to` (`HH:MM`),
 `night_light_kelvin` (2500 to 6000), `displays` (list of `{name, scale, mode?}`, scale in percent,
