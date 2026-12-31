@@ -1,5 +1,5 @@
 use rusqlite::{OptionalExtension, Row, params};
-use veyl_proto::{Chat, Message, Provider, Role, Worktree};
+use veyl_proto::{Chat, Message, Role, Worktree};
 
 use crate::codec::{from_name, name, new_id, now};
 use crate::{Result, Store, StoreError};
@@ -11,7 +11,7 @@ fn chat(row: &Row) -> rusqlite::Result<Chat> {
         id: row.get("id")?,
         project_id: row.get("project_id")?,
         title: row.get("title")?,
-        provider: from_name(row, "provider")?,
+        agent_id: row.get("agent_id")?,
         worktree: path
             .zip(branch)
             .map(|(path, branch)| Worktree { path, branch }),
@@ -38,22 +38,23 @@ impl Store {
         &self,
         project_id: Option<&str>,
         title: &str,
-        provider: Provider,
+        agent_id: &str,
         worktree: Option<&Worktree>,
     ) -> Result<Chat> {
         if let Some(project_id) = project_id {
             self.project(project_id)?;
         }
+        self.agent(agent_id)?;
         let id = new_id();
         self.conn.execute(
-            "INSERT INTO chats (id, project_id, title, provider, worktree_path, worktree_branch,
+            "INSERT INTO chats (id, project_id, title, agent_id, worktree_path, worktree_branch,
                                 updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 id,
                 project_id,
                 title,
-                name(&provider)?,
+                agent_id,
                 worktree.map(|w| &w.path),
                 worktree.map(|w| &w.branch),
                 now()
