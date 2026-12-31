@@ -10,6 +10,8 @@ Popover {
     required property var item
     readonly property bool isProposal: item.key !== undefined
 
+    readonly property bool isQuestion: item.yes !== undefined
+
     signal putAside
 
     contentWidth: 412
@@ -17,10 +19,19 @@ Popover {
     takesFocus: false
 
     ApprovalCard {
+        visible: !root.isQuestion
         width: root.contentWidth
         titleInset: 28
-        approval: root.isProposal ? null : root.item
+        approval: root.isProposal || root.isQuestion ? null : root.item
         proposal: root.isProposal ? root.item : null
+        showChat: true
+        onOpenChat: Ui.openChat(root.item.chat_id)
+    }
+    QuestionCard {
+        visible: root.isQuestion
+        width: root.contentWidth
+        titleInset: 28
+        question: root.isQuestion ? root.item : null
         showChat: true
         onOpenChat: Ui.openChat(root.item.chat_id)
     }

@@ -15,14 +15,13 @@ Singleton {
     property bool waitedLong: false
     readonly property bool unavailable: !ready && waitedLong
 
-    property var agents: []       // state of each provider
-    // Neutral signs, not the logos of the providers.
-    readonly property var providers: [{ id: "claude", name: "Claude", program: "Claude Code", icon: "agent" }, { id: "codex", name: "Codex", program: "Codex", icon: "agent-square" }]
+    property var agents: []       // also the removed ones, for the names in old chats
     property var settings: ({})
     property var projects: []
     property var chats: []
     property var runs: ({})       // chat id -> newest known run
     property var approvals: []    // pending only
+    property var questions: []    // of agents about their own work, open only
     property var apps: []
     property var journal: []
     property var messages: ({})   // chat id -> list, oldest first
@@ -32,9 +31,9 @@ Singleton {
     // Actions waiting for a direct "yes" of the user: {key, action, state, error, since}
     property var proposals: []
 
-    // The provider of a new chat unless the user picks another.
-    readonly property var agent: agentOf("claude")
-    readonly property bool agentUsable: usable("claude")
+    readonly property var enabledAgents: agents.filter(a => a.enabled && !a.removed)
+    // The agent of a new chat unless the user picks another.
+    readonly property string defaultAgent: (enabledAgents.find(a => a.id === setting("default_agent", "claude")) ?? enabledAgents[0])?.id ?? ""
     readonly property var activeRuns: Object.values(runs).filter(r => !isFinal(r.state))
     readonly property var workingRuns: activeRuns.filter(r => r.state !== "waiting_approval")
     readonly property int requestCount: approvals.length + proposals.filter(p => p.state !== "done").length
@@ -55,28 +54,53 @@ Singleton {
         return ["completed", "failed", "cancelled", "interrupted"].includes(state);
     }
 
-    function provider(id: string): var {
-        return root.providers.find(p => p.id === id) ?? { id: id, name: id, program: id, icon: "agent" };
+    // Agents. Neutral signs, not the logos of companies.
+
+    function agentOf(id: string): var {
+        return root.agents.find(a => a.id === id) ?? null;
     }
 
-    function agentOf(provider: string): var {
-        return root.agents.find(a => a.provider === provider) ?? null;
+    function nameOf(id: string): string {
+        return agentOf(id)?.name ?? "";
     }
 
-    function usable(provider: string): bool {
-        const agent = agentOf(provider);
-        return root.ready && agent !== null && agent.installed && agent.signed_in;
+    function signIcon(sign: string): string {
+        return sign === "ring" ? "agent" : "agent-" + sign;
     }
 
-    function checkAgent(provider: string): void {
-        request("agent.status", { provider: provider }, r => {
-            if (r)
-                takeAgent(r);
+    function iconOf(id: string): string {
+        return signIcon(agentOf(id)?.sign ?? "ring");
+    }
+
+    // On a server: it sees no files of this computer.
+    function isRemote(agent: var): bool {
+        return ["alex", "models"].includes(agent?.kind);
+    }
+
+    function usable(id: string): bool {
+        const agent = agentOf(id);
+        return root.ready && agent !== null && agent.enabled && !agent.removed && agent.state === "ready";
+    }
+
+    // Empty if the name says it already.
+    function kindText(agent: var): string {
+        const kind = I18n.t("agent.kind." + agent.kind);
+        return kind === agent.name ? "" : kind;
+    }
+
+    function stateText(agent: var): string {
+        return I18n.t("agent.state." + (!agent.enabled ? "off" : agent.state === "ready" && isRemote(agent) ? "connected" : agent.state));
+    }
+
+    function checkAgent(id: string): void {
+        request("agents.status", { id: id }, agent => {
+            if (agent)
+                takeAgent(agent);
         });
     }
 
-    function takeAgent(status: var): void {
-        root.agents = root.agents.filter(a => a.provider !== status.provider).concat([status]);
+    function takeAgent(agent: var): void {
+        root.agents = upsert(root.agents, agent, true);
     }
 
     function chat(id: string): var {
@@ -151,10 +175,10 @@ Singleton {
 
     // Sends one request, creating the conversation first if there is none.
     // The caller keeps the key until it succeeds, so a retry cannot start a second run.
-    // start: {project, provider, worktree} of a new conversation. done(chatId, error)
+    // start: {project, agent, worktree} of a new conversation. done(chatId, error)
     function ask(chatId: string, start: var, prompt: string, key: string, done: var): void {
         if (chatId === "") {
-            const params = { title: prompt.split("\n")[0].slice(0, 60), provider: start.provider };
+            const params = { title: prompt.split("\n")[0].slice(0, 60), agent_id: start.agent };
             if (start.project) {
                 params.project_id = start.project;
                 params.worktree = start.worktree;
@@ -218,6 +242,7 @@ Singleton {
             root.chats = byTime(s.chats);
             root.apps = s.apps;
             root.approvals = s.approvals.filter(a => a.state === "pending");
+            root.questions = s.questions;
             const runs = {};
             for (const r of s.runs)
                 runs[r.chat_id] = r;
@@ -295,6 +320,11 @@ Singleton {
         case "approval.changed":
             root.approvals = p.state === "pending" ? upsert(root.approvals, p, true) : root.approvals.filter(a => a.id !== p.id);
             break;
+        case "question.changed": {
+            const others = root.questions.filter(q => q.id !== p.id || q.run_id !== p.run_id);
+            root.questions = p.open ? others.concat([p]) : others;
+            break;
+        }
         case "action.proposed":
             propose(p.action);
             break;

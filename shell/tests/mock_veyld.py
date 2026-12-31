@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pretends to be veyld for looking at the shell. Speaks docs/protocol.md.
 
-Usage: mock_veyld.py [--state busy|empty|signed-out] [--set key=json ...] [--fail action ...]
+Usage: mock_veyld.py [--state busy|empty|signed-out] [--own-agents] [--set key=json ...] [--fail action ...]
 """
 
 import argparse
@@ -34,6 +34,15 @@ APPS = [
 ]
 
 
+def agent(kind, name, sign, state, id=None, **more):
+    return dict(dict(id=id or kind, kind=kind, name=name, sign=sign, enabled=True, removed=False, address=None,
+                     account=None, command=[], model=None, state=state, version=None), **more)
+
+
+MODELS = [dict(id=m, name=m) for m in ("qwen3:8b", "llama3.3:70b", "gemma3:12b")]
+CLAUDE_MODELS = [dict(id=m.lower(), name=m) for m in ("Fable", "Opus", "Sonnet", "Haiku")]
+
+
 class State:
     def __init__(self, options):
         self.lock = threading.RLock()
@@ -43,9 +52,15 @@ class State:
         self.keys = {}
         signed_in = options.state != "signed-out"
         self.agents = [
-            dict(provider="claude", installed=True, version="2.1.352", signed_in=signed_in),
-            dict(provider="codex", installed=True, version="0.180.0", signed_in=False),
+            agent("claude", "Claude", "ring", "ready" if signed_in else "signed_out", version="2.1.352"),
+            agent("codex", "Codex", "square", "signed_out", version="0.180.0"),
         ]
+        self.questions = []
+        if options.own_agents:
+            self.agents += [
+                agent("alex", "Alex", "diamond", "ready", id="a1", address="https://alex.example.com", account="sam"),
+                agent("models", "Домашняя модель", "wave", "unreachable", id="a2", address="http://localhost:11434/v1", model="qwen3:8b"),
+            ]
         self.settings = dict(
             theme="dark", accent=None, glass=None, wallpaper="default", dock_labels="active",
             dock_autohide=False, do_not_disturb=False, reduced_motion=False, language="ru",
@@ -83,9 +98,9 @@ class State:
             self.say("c1", "user", "Сделай страницу меню: напитки, еда, цены. Чтобы удобно с телефона.", "r1")
             self.approvals.append(self.approval("r0", "c0", {"type": "app.remove", "args": {"app_id": "org.inkscape.Inkscape"}}))
 
-    def chat(self, id, project, title, provider, worktree):
+    def chat(self, id, project, title, agent_id, worktree):
         own = dict(path=f"/home/user/.local/share/veyl/worktrees/form-{id}/web", branch=f"veyl/form-{id[:6]}") if worktree else None
-        return dict(id=id, project_id=project, title=title, provider=provider, worktree=own, archived=False,
+        return dict(id=id, project_id=project, title=title, agent_id=agent_id, worktree=own, archived=False,
                     agent_session=None, updated_at=int(time.time()))
 
     def entry(self, action, run, undo, state="succeeded"):
@@ -111,7 +126,9 @@ class State:
 
 
 class Failure(Exception):
-    pass
+    def __init__(self, code, field=None, reason=None):
+        super().__init__(code)
+        self.details = reason and dict(field=field, reason=reason)
 
 
 def find(rows, id):
@@ -147,7 +164,7 @@ class Client(socketserver.StreamRequestHandler):
         except AttributeError:
             reply["error"] = dict(code="UNAUTHORIZED", message="unknown method", retryable=False)
         except Failure as e:
-            reply["error"] = dict(code=str(e), message="reported by the mock", retryable=str(e) == "NETWORK")
+            reply["error"] = dict(code=str(e), message="reported by the mock", retryable=str(e) == "NETWORK", details=e.details)
         self.send(reply)
         if after:
             after()
@@ -155,15 +172,15 @@ class Client(socketserver.StreamRequestHandler):
     def state_snapshot(self):
         s = STATE
         return dict(seq=s.seq, agents=s.agents, settings=s.settings, projects=s.projects, chats=s.chats,
-                    runs=[r for r in s.runs if r["ended_at"] is None], approvals=s.approvals, apps=s.apps)
+                    runs=[r for r in s.runs if r["ended_at"] is None], approvals=s.approvals, questions=s.questions, apps=s.apps)
 
     def events_subscribe(self, after_seq=None):
         missed = [e for e in STATE.events if after_seq is not None and e["seq"] > after_seq]
         STATE.clients.append(self)
         return dict(seq=STATE.seq, resync=False), lambda: [self.send(e) for e in missed]
 
-    def chats_create(self, title, project_id=None, provider="claude", worktree=False):
-        chat = STATE.chat(uuid.uuid4().hex, project_id, title, provider, worktree)
+    def chats_create(self, title, project_id=None, agent_id="claude", worktree=False):
+        chat = STATE.chat(uuid.uuid4().hex, project_id, title, agent_id, worktree)
         STATE.chats.append(chat)
         STATE.messages[chat["id"]] = []
         return chat, lambda: STATE.emit("chat.changed", chat)
@@ -200,6 +217,14 @@ class Client(socketserver.StreamRequestHandler):
         ids = dict(chat_id=run["chat_id"], run_id=run["id"])
         STATE.emit("message.added", STATE.say(run["chat_id"], "user", prompt, run["id"]))
         STATE.emit("run.changed", run)
+        if next(c for c in STATE.chats if c["id"] == run["chat_id"])["agent_id"] == "a1":
+            question = dict(ids, id="q1", text="Отправить письмо бухгалтеру со счётом за декабрь?", yes="Отправить",
+                            no="Не надо", other="Изменить", open=True, created_at=NOW)
+            STATE.questions.append(question)
+            run["state"] = "waiting_approval"
+            STATE.emit("question.changed", question)
+            STATE.emit("run.changed", run)
+            return
         time.sleep(0.8)
         STATE.emit("run.tool", dict(ids, name="appearance_set", summary="Меняю оформление", state="started"))
         time.sleep(0.8)
@@ -273,8 +298,68 @@ class Client(socketserver.StreamRequestHandler):
             STATE.emit("settings.changed", dict(key=key, value=value))
         return entry, lambda: STATE.emit("journal.changed", entry)
 
-    def agent_status(self, provider="claude"):
-        return next(a for a in STATE.agents if a["provider"] == provider)
+    def questions_answer(self, run_id, question_id, answer):
+        question = find(STATE.questions, question_id)
+        STATE.questions.remove(question)
+        question["open"] = False
+        run = find(STATE.runs, run_id)
+
+        def after():
+            STATE.emit("question.changed", question)
+            STATE.emit("message.added", STATE.say(run["chat_id"], "assistant", "Готово.", run_id))
+            self.end(run, "completed")
+        return question, after
+
+    def changed(self, row):
+        return row, lambda: STATE.emit("agent.changed", row)
+
+    def agents_status(self, id):
+        return find(STATE.agents, id)
+
+    def agents_check(self, kind, name="", sign="", address=None, account=None, command=None, model=None, secret=None):
+        time.sleep(0.4)
+        if kind == "program":
+            if not command[0]:
+                raise Failure("INVALID_ARGUMENT", "command", "command_empty")
+            return dict(address=None, plain=False, models=[])
+        if not address:
+            raise Failure("INVALID_ARGUMENT", "address", "address_empty")
+        if "off" in address:
+            raise Failure("NETWORK", "address", "address_unreachable")
+        return dict(address=address, plain=not address.startswith("https"), models=MODELS if kind == "models" else [])
+
+    def agents_add(self, **draft):
+        if not draft["name"]:
+            raise Failure("INVALID_ARGUMENT", "name", "name_empty")
+        self.agents_check(**draft)
+        if draft["kind"] == "alex" and draft["secret"] == "wrong":
+            raise Failure("UNAUTHORIZED", "secret", "password_wrong")
+        draft.pop("secret", None)
+        row = agent(draft.pop("kind"), draft.pop("name"), draft.pop("sign"), "ready", id=uuid.uuid4().hex, **draft)
+        STATE.agents.append(row)
+        return self.changed(row)
+
+    def agents_update(self, id, default=False, **changes):
+        row = find(STATE.agents, id)
+        row.update(changes)
+        if default:
+            STATE.settings["default_agent"] = id
+            STATE.emit("settings.changed", dict(key="default_agent", value=id))
+        return self.changed(row)
+
+    def agents_login(self, id, secret):
+        if secret == "wrong":
+            raise Failure("UNAUTHORIZED", "secret", "password_wrong")
+        return self.agents_update(id, state="ready")
+
+    def agents_logout(self, id):
+        return self.agents_update(id, state="signed_out")
+
+    def agents_remove(self, id):
+        return self.agents_update(id, enabled=False, removed=True)
+
+    def agents_models(self, id):
+        return dict(models=dict(claude=CLAUDE_MODELS, models=MODELS).get(find(STATE.agents, id)["kind"], []))
 
     def system_status(self):
         return dict(version="45.20261231.0", staged_version=None, rollback_available=True)
@@ -287,6 +372,7 @@ class Server(socketserver.ThreadingUnixStreamServer):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--state", choices=["busy", "empty", "signed-out"], default="busy")
+    parser.add_argument("--own-agents", action="store_true", help="also an Alex and a model server")
     parser.add_argument("--set", action="append", metavar="KEY=JSON")
     parser.add_argument("--fail", action="append", default=[], metavar="ACTION", help="action type or settings key that fails")
     options = parser.parse_args()

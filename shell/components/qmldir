@@ -1,5 +1,6 @@
 module qs.components
 AgentMark 1.0 AgentMark.qml
+AgentPicker 1.0 AgentPicker.qml
 AppIcon 1.0 AppIcon.qml
 ApprovalCard 1.0 ApprovalCard.qml
 Backdrop 1.0 Backdrop.qml
@@ -15,6 +16,7 @@ PanelHead 1.0 PanelHead.qml
 PasswordPill 1.0 PasswordPill.qml
 Popover 1.0 Popover.qml
 Pressable 1.0 Pressable.qml
+QuestionCard 1.0 QuestionCard.qml
 Segmented 1.0 Segmented.qml
 SignIn 1.0 SignIn.qml
 StatusDot 1.0 StatusDot.qml

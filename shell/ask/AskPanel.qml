@@ -35,6 +35,7 @@ Popover {
         { id: "power", icon: "power", page: "power" },
         { id: "performance", icon: "gauge", page: "performance" },
         { id: "agent", icon: "agent", page: "agent" },
+        { id: "add_agent", icon: "plus", page: "agent" },
         { id: "programs", icon: "package", page: "programs" },
         { id: "history", icon: "clock", page: "history" },
         { id: "system", icon: "info", page: "system" },
@@ -84,7 +85,11 @@ Popover {
             Ui.newChat(item.id);
             break;
         case "command":
-            if (item.command.page) {
+            if (item.command.id === "agent") {
+                Ui.openAgent("");
+            } else if (item.command.id === "add_agent") {
+                Ui.openAgent("new");
+            } else if (item.command.page) {
                 Ui.openSettings(item.command.page);
             } else if (item.command.id === "systems") {
                 Ui.openSystems();
@@ -106,13 +111,13 @@ Popover {
     function send(): void {
         if (root.sending || root.query === "")
             return;
-        if (!Veyld.agentUsable) {
+        if (!Veyld.usable(Veyld.defaultAgent)) {
             root.explain = true;
             return;
         }
         root.sending = true;
         root.error = null;
-        Veyld.ask(root.draftChat, { provider: "claude" }, root.query, root.draftKey, (chatId, error) => {
+        Veyld.ask(root.draftChat, { agent: Veyld.defaultAgent }, root.query, root.draftKey, (chatId, error) => {
             root.sending = false;
             root.draftChat = chatId;
             if (error)
@@ -278,6 +283,7 @@ Popover {
                             }
                             AgentMark {
                                 visible: result.agent
+                                icon: Veyld.iconOf(Veyld.defaultAgent)
                                 size: 28
                             }
                             Icon {
@@ -320,6 +326,7 @@ Popover {
         }
         SignIn {
             visible: root.explain && reason !== ""
+            agentId: Veyld.defaultAgent
             x: 8
             width: parent.width - 16
         }
