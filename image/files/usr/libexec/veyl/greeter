@@ -29,7 +29,9 @@ graphical() {
     [ "$(cat "$VEYL_GREETER_DIR/exit" 2>/dev/null)" = 0 ]
 }
 
-printf '\033]P00B1C30\033[0m\033[2J\033[H\033[?25l'
+# See session. The kernel draws no console, only black, before its first letter: an
+# invisible dot.
+printf '\033]P00B1C30\033[0m\033[2J\033[H\033[?25l\033[30m.\033[0m\r'
 graphical && exit 0
 # Back to the usual console for the text login.
 printf '\033]R\033[0m\033[2J\033[H\033[?25h'

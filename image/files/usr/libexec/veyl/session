@@ -9,7 +9,7 @@ fi
 
 # The console is seen for a moment while the graphics change hands: make it the colour
 # of the desktop, without text and cursor.
-printf '\033]P00B1C30\033[0m\033[2J\033[H\033[?25l'
+printf '\033]P00B1C30\033[0m\033[2J\033[H\033[?25l\033[30m.\033[0m\r'
 
 # LANG comes from the login screen, or else from /etc/locale.conf through the profile.
 export NIRI_CONFIG=/usr/share/veyl/niri/config.kdl
