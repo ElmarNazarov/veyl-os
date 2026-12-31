@@ -21,6 +21,44 @@ Singleton {
         return entry.state === "succeeded" ? what : I18n.t("journal." + entry.state, { what: what });
     }
 
+    // A line of an agent's work. An added tool says which server it belongs to.
+    function tool(entry: var): string {
+        const parts = /^mcp__(?!veyl__)(.+?)__(.+)$/.exec(entry.name);
+        if (!parts)
+            return entry.summary || entry.name;
+        let given = entry.summary ?? "";
+        try {
+            given = Object.entries(JSON.parse(given)).map(e => e[0] + ": " + (typeof e[1] === "string" ? e[1] : JSON.stringify(e[1]))).join(", ");
+        } catch (e) {}
+        return parts[1].replace(/^plugin_/, "").replace("_", " ") + ": " + parts[2] + (given ? " · " + given : "");
+    }
+
+    // Splits a command as a terminal would, without filling anything in.
+    function words(line: string): var {
+        const found = [];
+        for (const part of line.match(/(?:[^\s"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*'|["'\\])+/g) ?? [])
+            found.push(part.replace(/"((?:[^"\\]|\\.)*)"|'([^']*)'|\\(.)/g, (all, double, single, one) => double !== undefined ? double.replace(/\\(["\\])/g, "$1") : single ?? one));
+        return found;
+    }
+
+    function line(words: var): string {
+        return words.map(w => w === "" || /[\s"'\\]/.test(w) ? "'" + w.replace(/'/g, "'\\''") + "'" : w).join(" ");
+    }
+
+    // Where a tool server comes from.
+    function origin(server: var): string {
+        if (server.address)
+            return I18n.t("tools.from.address", { name: server.address.replace(/^https?:\/\//, "").split("/")[0] });
+        const program = (server.command[0] ?? "").split("/").pop();
+        const kind = ({ npx: "npm", uvx: "pypi" })[program];
+        if (!kind)
+            return I18n.t("tools.from.program", { name: server.command[0] ?? "" });
+        const rest = server.command.slice(1);
+        const flag = rest.findIndex(w => ["-p", "--package", "--from"].includes(w.split("=")[0]));
+        const name = flag < 0 ? rest.find(w => !w.startsWith("-")) : rest[flag].includes("=") ? rest[flag].split("=")[1] : rest[flag + 1];
+        return I18n.t("tools.from." + kind, { name: name ?? "" });
+    }
+
     function setting(key: string, value: var): string {
         const shown = typeof value === "boolean" ? I18n.t(value ? "on" : "off") : I18n.has("value." + key + "." + value) ? I18n.t("value." + key + "." + value) : Array.isArray(value) ? value.map(id => Apps.byId(id)?.name ?? id).join(", ") : String(value).split("/").pop();
         return I18n.t("key." + key) + ": " + shown;

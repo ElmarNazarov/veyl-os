@@ -44,7 +44,7 @@ RowLayout {
                 case "change":
                     return Labels.change(root.entry);
                 case "tool":
-                    return root.entry.summary || root.entry.name;
+                    return Labels.tool(root.entry);
                 case "wait":
                     return I18n.t("chat.working");
                 case "end":
