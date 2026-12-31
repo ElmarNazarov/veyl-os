@@ -37,11 +37,18 @@ RUN dnf install -y --setopt=install_weak_deps=False \
 
 # Only the 64-bit packages: they also run 32-bit Windows programs. wine-systemd is
 # left out on purpose. It lets the kernel start any .exe directly, which would go
-# around the approval and the sandbox.
+# around the approval and the sandbox. Fedora ships the Windows libraries of Wine with
+# debug information; without it they take 0.9 GB less.
 RUN dnf install -y --setopt=install_weak_deps=False \
       wine-core.x86_64 wine-common wine-pulseaudio.x86_64 \
       wine-mono mingw32-wine-gecko mingw64-wine-gecko \
     && ! rpm -q wine-systemd wine-desktop \
+    && dnf install -y --setopt=install_weak_deps=False mingw32-binutils mingw64-binutils \
+    && cd /usr/lib64/wine-wow64/wine \
+    && i686-w64-mingw32-strip --strip-debug i386-windows/* \
+    && x86_64-w64-mingw32-strip --strip-debug x86_64-windows/* \
+    && grep -qa 'Wine builtin DLL' x86_64-windows/kernel32.dll \
+    && dnf remove -y mingw32-binutils mingw64-binutils \
     && dnf clean all
 
 # Virtual machines. They run in libvirt's session mode, as the user, so none of its
@@ -125,9 +132,11 @@ ARG VEYL_VERSION=0.1.0
 ARG VARIANT=standard
 RUN set -eu; \
     sed -i -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Veyl OS (Fedora 45)"/' \
+           -e 's/^DEFAULT_HOSTNAME=.*/DEFAULT_HOSTNAME="veyl"/' \
            -e '/^VARIANT/d' /usr/lib/os-release; \
     printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_ID=veyl-os-$VARIANT" "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
     chmod 0755 /usr/libexec/veyl/*; \
+    chmod 0644 /usr/lib/systemd/system/veyl-* /usr/lib/systemd/user/veyl*; \
     chmod -R u=rwX,go=rX /usr/share/veyl; \
     command -v nmcli busctl qs veyld veylctl claude codex bwrap wine \
       virtqemud qemu-system-x86_64 qemu-img swtpm swtpm_setup passt virt-viewer python3 localectl; \
