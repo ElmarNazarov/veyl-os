@@ -98,6 +98,17 @@ Singleton {
     }
 
     // Exact, then prefix, then word start, then anywhere, then letters in order.
+    // Programs on Flathub that can be installed. done([{id, name, summary, icon}], error)
+    property var storeNames: ({})
+    function searchStore(query: string, done: var): void {
+        Veyld.execute({ type: "app.search", args: { query: query } }, false, (result, error) => {
+            const found = Array.isArray(result?.outcome.data) ? result.outcome.data : result?.outcome.data?.apps ?? [];
+            for (const app of found)
+                root.storeNames[app.id] = app.name;
+            done(found.filter(a => !a.installed), error);
+        });
+    }
+
     function score(text: string, query: string): real {
         const t = text.toLowerCase(), q = query.toLowerCase().trim();
         if (!q)
