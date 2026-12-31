@@ -64,6 +64,26 @@ Column {
         }
     }
     SettingRow {
+        id: agentCards
+        title: I18n.t("key.agent_cards")
+        note: I18n.t("note.agent_cards")
+        Toggle {
+            label: agentCards.title
+            checked: Veyld.setting("agent_cards", true) === true
+            onClicked: Veyld.setSetting("agent_cards", !checked, agentCards.result)
+        }
+    }
+    SettingRow {
+        id: noteCards
+        title: I18n.t("key.notification_cards")
+        note: I18n.t("note.notification_cards")
+        Toggle {
+            label: noteCards.title
+            checked: Veyld.setting("notification_cards", true) === true
+            onClicked: Veyld.setSetting("notification_cards", !checked, noteCards.result)
+        }
+    }
+    SettingRow {
         id: quiet
         title: I18n.t("key.do_not_disturb")
         note: I18n.t("note.do_not_disturb")

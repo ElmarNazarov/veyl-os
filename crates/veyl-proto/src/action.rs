@@ -126,6 +126,10 @@ pub enum Setting {
     GlassClarity(Option<u8>),
     /// Keep the piece in the middle of the bar when nothing happens.
     IslandAlways(bool),
+    /// Open the middle of the bar into a card when an agent has finished.
+    AgentCards(bool),
+    /// The same for notifications of programs. Without it they are one line there.
+    NotificationCards(bool),
     /// Where the icons of programs in the background are.
     TrayIcons(TrayIcons),
     DoNotDisturb(bool),
@@ -162,6 +166,8 @@ impl Setting {
             Self::BarHeight(_) => "bar_height",
             Self::GlassClarity(_) => "glass_clarity",
             Self::IslandAlways(_) => "island_always",
+            Self::AgentCards(_) => "agent_cards",
+            Self::NotificationCards(_) => "notification_cards",
             Self::TrayIcons(_) => "tray_icons",
             Self::DoNotDisturb(_) => "do_not_disturb",
             Self::ReducedMotion(_) => "reduced_motion",

@@ -17,14 +17,17 @@ PanelWindow {
     property bool overWindow: false     // a window in full screen is below
 
     readonly property bool mayOpen: screen === Ui.focusedScreen && Ui.panel === "" && !Ui.askOpen
-    readonly property var notes: mayOpen ? Notifs.toasts.map(id => Notifs.list.find(n => n.id === id)).filter(n => n) : []
+    readonly property bool noteCards: Veyld.setting("notification_cards", true) === true
+    readonly property var arrived: mayOpen ? Notifs.toasts.map(id => Notifs.list.find(n => n.id === id)).filter(n => n) : []
+    readonly property var notes: noteCards ? arrived : []
+    readonly property var brief: noteCards ? null : arrived[0] ?? null    // one line instead of a card
     readonly property string problem: mayOpen ? Apps.error : ""
-    readonly property var news: mayOpen && notes.length === 0 && problem === "" ? Finished.news : null
+    readonly property var news: Veyld.setting("agent_cards", true) === true && mayOpen && notes.length === 0 && problem === "" ? Finished.news : null
     readonly property bool open: notes.length > 0 || problem !== "" || news !== null
 
     // What the pill says, most urgent first.
     readonly property var working: Veyld.workingRuns
-    readonly property string mode: Veyld.requestCount > 0 ? "decide" : working.length > 0 ? "working" : Finished.list.length > 0 ? "finished" : "idle"
+    readonly property string mode: brief ? "note" : Veyld.requestCount > 0 ? "decide" : working.length > 0 ? "working" : Finished.list.length > 0 ? "finished" : "idle"
     property int turn: 0
     readonly property string chatId: mode === "working" ? working[turn % working.length].chat_id : mode === "finished" ? Finished.list[0].chat_id : ""
     readonly property var chat: Veyld.chat(chatId)
@@ -89,7 +92,7 @@ PanelWindow {
             implicitHeight: Math.min(32, Tokens.barHeight - 8)
             radius: 15
             label: [title.text, what.text].filter(s => s).join(", ")
-            onClicked: Ui.togglePanel("activity", root.screen.name)
+            onClicked: Ui.togglePanel(root.mode === "note" ? "notifications" : "activity", root.screen.name)
 
             Row {
                 id: line
@@ -99,8 +102,8 @@ PanelWindow {
                     id: sign
                     anchors.verticalCenter: parent.verticalCenter
                     size: 17
-                    name: root.mode === "finished" ? (Finished.list[0].failed ? "alert" : "check") : root.mode === "working" ? Veyld.iconOf(root.chat?.agent_id ?? "") : "agent"
-                    color: root.mode === "decide" ? Tokens.warning : root.mode === "finished" ? (Finished.list[0].failed ? Tokens.danger : Tokens.success) : root.mode === "working" ? Tokens.accent : Tokens.textTertiary
+                    name: root.mode === "note" ? "bell" : root.mode === "finished" ? (Finished.list[0].failed ? "alert" : "check") : root.mode === "working" ? Veyld.iconOf(root.chat?.agent_id ?? "") : "agent"
+                    color: root.mode === "decide" ? Tokens.warning : root.mode === "finished" ? (Finished.list[0].failed ? Tokens.danger : Tokens.success) : ["working", "note"].includes(root.mode) ? Tokens.accent : Tokens.textTertiary
                     SequentialAnimation on opacity {
                         running: root.mode === "working" && root.visible && !Tokens.reducedMotion
                         loops: Animation.Infinite
@@ -116,7 +119,7 @@ PanelWindow {
                     font.weight: Font.DemiBold
                     secondary: root.mode === "idle"
                     color: root.mode === "decide" ? Tokens.warning : secondary ? Tokens.textSecondary : Tokens.text
-                    text: root.mode === "decide" ? I18n.t("activity.decide") : root.mode === "idle" ? I18n.t("island.idle") : I18n.t("island." + (root.mode === "working" ? "working" : Finished.list[0].failed ? "failed" : "finished"), { name: root.who })
+                    text: root.mode === "note" ? root.brief.appName || I18n.t("notifications.unknown") : root.mode === "decide" ? I18n.t("activity.decide") : root.mode === "idle" ? I18n.t("island.idle") : I18n.t("island." + (root.mode === "working" ? "working" : Finished.list[0].failed ? "failed" : "finished"), { name: root.who })
                 }
                 VText {
                     id: what
@@ -125,7 +128,7 @@ PanelWindow {
                     width: Math.min(implicitWidth, 210)
                     font.pixelSize: 13
                     secondary: true
-                    text: root.chat?.title ?? ""
+                    text: root.brief ? root.brief.summary : root.chat?.title ?? ""
                 }
                 CountBadge {
                     visible: root.count > 1 || root.mode === "decide"
