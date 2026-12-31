@@ -12,6 +12,7 @@ mod projects;
 mod recover;
 mod runs;
 mod settings;
+mod tools;
 
 pub use error::{Result, StoreError};
 pub use recover::RecoveryReport;
@@ -31,6 +32,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0005_settings.sql"),
     include_str!("../migrations/0006_providers.sql"),
     include_str!("../migrations/0007_agents.sql"),
+    include_str!("../migrations/0008_tools.sql"),
 ];
 
 pub struct Store {
