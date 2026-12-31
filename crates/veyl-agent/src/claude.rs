@@ -40,6 +40,9 @@ pub(crate) fn args(spec: &RunSpec) -> Vec<OsString> {
     ]
     .map(OsString::from)
     .into();
+    if let Some(model) = &spec.model {
+        args.extend(["--model".into(), model.into()]);
+    }
     if let Some(session) = &spec.resume_session {
         args.extend(["--resume".into(), session.into()]);
     }

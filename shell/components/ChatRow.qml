@@ -14,7 +14,7 @@ Pressable {
 
     implicitHeight: showProject ? 46 : 36
     radius: 11
-    label: (chat?.title ?? "") + ", " + Veyld.provider(chat?.provider ?? "").name + (phase !== "idle" ? ", " + I18n.t("run." + phase) : "")
+    label: (chat?.title ?? "") + ", " + Veyld.nameOf(chat?.agent_id ?? "") + (phase !== "idle" ? ", " + I18n.t("run." + phase) : "")
     fill: current ? Tokens.selected : "transparent"
     stroke: current ? Tokens.outlineStrong : "transparent"
     onClicked: if (chat) Ui.openChat(chat.id)
@@ -45,7 +45,7 @@ Pressable {
             }
         }
         Icon {
-            name: Veyld.provider(root.chat?.provider ?? "").icon
+            name: Veyld.iconOf(root.chat?.agent_id ?? "")
             size: 13
             color: Tokens.textTertiary
         }

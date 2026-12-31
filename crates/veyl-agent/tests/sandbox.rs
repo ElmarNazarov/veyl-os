@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 use veyl_agent::{
-    Agent, AgentEvent, ChatKind, RunHandle, RunSpec, Worktrees, claude_config_dir, git_dir,
+    Agent, AgentEvent, ChatKind, Local, RunHandle, RunSpec, Worktrees, claude_config_dir, git_dir,
 };
-use veyl_proto::{ErrorCode, Language, Provider};
+use veyl_proto::{AgentState, ErrorCode, Language, Role, Turn};
 
 struct Desk {
     root: tempfile::TempDir,
@@ -69,10 +69,12 @@ impl Desk {
         }
     }
 
-    fn start(&self, provider: Provider, chat_kind: ChatKind, script: &str) -> RunHandle {
+    fn start(&self, agent: Local, chat_kind: ChatKind, script: &str) -> RunHandle {
         let spec = RunSpec {
             run_id: "r".into(),
-            provider,
+            agent,
+            model: None,
+            history: Vec::new(),
             chat_kind,
             prompt: "x".into(),
             resume_session: None,
@@ -108,7 +110,7 @@ while :; do sleep 0.05; done
     .replace("$VEYLD", desk.user_socket.to_str().unwrap())
     .replace("$AGENT", desk.agent_socket.to_str().unwrap());
 
-    let mut run = desk.start(Provider::Claude, desk.in_project(), &script);
+    let mut run = desk.start(Local::Claude, desk.in_project(), &script);
     let seen = run.events.recv().await.unwrap();
     let expected = " index.html agent.sock mcp.json";
     assert_eq!(seen, AgentEvent::Text(expected.into()));
@@ -150,11 +152,7 @@ echo '{"type":"result","is_error":false,"result":"'"$found"'"}'
         (desk.in_project(), plant, "planted"),
         (ChatKind::Assistant, look, credentials),
     ] {
-        let end = desk
-            .start(Provider::Claude, chat, script)
-            .events
-            .recv()
-            .await;
+        let end = desk.start(Local::Claude, chat, script).events.recv().await;
         assert!(
             matches!(&end, Some(AgentEvent::Finished { text, .. }) if text == expected),
             "{end:?}"
@@ -184,8 +182,8 @@ fn mode(path: &Path) -> u32 {
 async fn a_codex_run_keeps_the_sign_in_and_nothing_else() {
     let Some(desk) = Desk::new() else { return };
     let signed_in = |desk: &Desk| desk.agent("[ -s \"$CODEX_HOME/auth.json\" ]");
-    let status = signed_in(&desk).probe(Provider::Codex).await;
-    assert!(!status.signed_in);
+    let status = signed_in(&desk).probe(&Local::Codex).await;
+    assert_eq!(status.state, AgentState::SignedOut);
 
     // Codex replaces its sign-in by renaming a file in the folder of the real one.
     let plant = r#"
@@ -209,21 +207,77 @@ echo '{"type":"turn.failed","error":{"message":"'"$found$seen"'"}}'
     .replace("$VEYLD", desk.user_socket.to_str().unwrap())
     .replace("$AGENT", desk.agent_socket.to_str().unwrap());
 
-    let mut run = desk.start(Provider::Codex, desk.in_project(), plant);
+    let mut run = desk.start(Local::Codex, desk.in_project(), plant);
     let said = run.events.recv().await;
     assert_eq!(said, Some(AgentEvent::Text("done".into())));
     let end = run.events.recv().await;
     assert!(matches!(end, Some(AgentEvent::Finished { ok: true, .. })));
 
-    let mut run = desk.start(Provider::Codex, ChatKind::Assistant, &look);
+    let mut run = desk.start(Local::Codex, ChatKind::Assistant, &look);
     let end = run.events.recv().await;
     let Some(AgentEvent::Failed { message, .. }) = end else {
         panic!("{end:?}");
     };
     assert_eq!(message, "./credentials/auth.json agent.sock");
 
-    let status = signed_in(&desk).probe(Provider::Codex).await;
-    assert!(status.signed_in);
+    let status = signed_in(&desk).probe(&Local::Codex).await;
+    assert_eq!(status.state, AgentState::Ready);
+}
+
+#[tokio::test]
+async fn a_program_of_the_user_answers_from_the_sandbox() {
+    let Some(desk) = Desk::new() else { return };
+    let folder = desk.home().join("agents");
+    fs::create_dir_all(&folder).unwrap();
+    let (program, notes) = (folder.join("mine"), folder.join("notes.txt"));
+    // It may see only what the command names, and cannot change that.
+    let script = r#"#!/usr/bin/bash
+read -r request
+[[ $request == *'"history":[{"role":"user","text":"before"}]'* && $request == *'"token":"t"'* ]] || exit 1
+echo x 2>/dev/null >> "$1" && exit 2
+echo '{"type":"tool","name":"look","summary":"notes","state":"started"}'
+echo '{"type":"tool","name":"look","state":"ok"}'
+echo 'not json'
+printf '{"type":"message","text":"%s: %s"}\n' "$(cat "$1")" "$(ls "$HOME/agents" | tr '\n' ' ')"
+echo '{"type":"done"}'
+"#;
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(&notes, "seen").unwrap();
+    fs::write(folder.join("other.txt"), "private").unwrap();
+    let command = [&program, &notes].map(|path| path.to_str().unwrap().to_owned());
+    let spec = RunSpec {
+        run_id: "r".into(),
+        agent: Local::Program(command.into()),
+        model: None,
+        history: vec![Turn {
+            role: Role::User,
+            text: "before".into(),
+        }],
+        chat_kind: ChatKind::Assistant,
+        prompt: "x".into(),
+        resume_session: None,
+        agent_socket: desk.agent_socket.clone(),
+        token: "t".into(),
+        lang: Language::En,
+    };
+    let mut run = desk.agent("").start(spec).unwrap();
+    let mut events = Vec::new();
+    while let Some(event) = run.events.recv().await {
+        events.push(event);
+    }
+    assert!(
+        matches!(
+            &events[..],
+            [
+                AgentEvent::ToolStarted { .. },
+                AgentEvent::ToolFinished { ok: true, .. },
+                AgentEvent::Text(text),
+                AgentEvent::Finished { ok: true, .. },
+            ] if text == "seen: mine notes.txt "
+        ),
+        "{events:?}"
+    );
 }
 
 fn git(folder: &Path, args: &[&str]) -> String {
@@ -280,11 +334,7 @@ echo '{"type":"turn.completed"}'
         path: first.path.clone().into(),
         git_dir: git_dir(project),
     };
-    let end = desk
-        .start(Provider::Codex, chat, commit)
-        .events
-        .recv()
-        .await;
+    let end = desk.start(Local::Codex, chat, commit).events.recv().await;
     assert!(
         matches!(end, Some(AgentEvent::Finished { ok: true, .. })),
         "{end:?}"

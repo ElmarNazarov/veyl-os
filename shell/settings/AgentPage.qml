@@ -1,39 +1,38 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
-import qs.components
 import qs.services
 
-Column {
-    spacing: 16
+// All agents, one of them, or the form for a new one.
+Loader {
+    id: root
 
-    Repeater {
-        model: Veyld.providers
+    readonly property var agent: Veyld.agentOf(Ui.settingsAgent)
 
-        Column {
-            id: entry
+    sourceComponent: Ui.settingsAgent === "new" ? form : agent && !agent.removed ? details : list
 
-            required property var modelData
-            readonly property var agent: Veyld.agentOf(modelData.id)
+    // The place in the page is gone with the old view, so Tab starts at the new one.
+    property bool moved: false
+    onLoaded: {
+        if (Ui.settingsAgent === "new")
+            item.start();
+        else if (moved)
+            item.forceActiveFocus();
+        moved = true;
+    }
 
-            width: parent.width
-            spacing: 16
-
-            SettingRow {
-                title: entry.modelData.program
-                last: signIn.visible
-                note: !entry.agent ? "" : !entry.agent.installed ? I18n.t("provider.missing", { name: title }) : [entry.agent.version, I18n.t(entry.agent.signed_in ? "agent.signed_in" : "agent.signed_out")].filter(s => s).join(" · ")
-            }
-            SignIn {
-                id: signIn
-                width: parent.width
-                provider: entry.modelData.id
-            }
+    Component {
+        id: list
+        AgentList {}
+    }
+    Component {
+        id: details
+        AgentDetails {
+            agent: root.agent
         }
     }
-    VText {
-        width: parent.width
-        wrapMode: Text.Wrap
-        secondary: true
-        lineHeight: 1.35
-        text: I18n.t("agent.limits")
+    Component {
+        id: form
+        AgentForm {}
     }
 }

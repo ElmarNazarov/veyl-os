@@ -2,14 +2,17 @@
 //! runs agents and serves the two sockets of `docs/protocol.md`.
 
 mod actions;
+mod agents;
 mod api;
 mod chats;
 mod daemon;
 mod error;
 mod hub;
+mod keyring;
 mod limits;
 pub mod notify;
 pub mod ports;
+mod roster;
 mod runs;
 mod server;
 mod socket;
@@ -18,7 +21,10 @@ mod system;
 mod token;
 mod vms;
 
+pub use agents::Agents;
 pub use daemon::{Config, Daemon, Prepared};
 pub use error::{Error, Result};
+pub use keyring::{Keyring, Secrets};
 pub use state::StateHandle;
 pub use token::Token;
+pub use veyl_remote::Secret;

@@ -8,12 +8,14 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::{Arc, mpsc};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tokio::sync::{Notify, oneshot};
+use tokio::sync::{Notify, mpsc as async_mpsc, oneshot};
 use veyl_proto::{
-    Action, ActionOutcome, AgentStatus, AppEntry, Approval, ApprovalState, Chat, Decision,
-    ErrorCode, JournalEntry, JournalState, Language, Project, Provider, Role, Run, RunState,
-    Timestamp, UndoData,
+    Action, ActionOutcome, Agent, AgentStatus, Answer, AppEntry, Approval, ApprovalState, Chat,
+    Decision, ErrorCode, JournalEntry, JournalState, Language, Project, Question, Role, Run,
+    RunState, Timestamp, Turn, UndoData,
 };
+use veyl_proto::{CLAUDE, ErrorBody};
+use veyl_remote::problem;
 use veyl_store::Store;
 
 use crate::error::{Error, Result};
@@ -22,6 +24,10 @@ use crate::limits::{PAYLOAD_BYTES, TEXT_BYTES, cut, fitting, json_len};
 use crate::token::Token;
 
 const MAX_WAITING_PER_RUN: usize = 8;
+/// Written by the daemon only: an agent may change settings, but not this one.
+const DEFAULT_AGENT: &str = "default_agent";
+/// Earlier text that goes to an agent without a memory of its own.
+const HISTORY_BYTES: usize = 256 * 1024;
 
 pub fn now() -> Timestamp {
     SystemTime::now()
@@ -52,16 +58,15 @@ impl StateHandle {
         let base = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_micros() as u64);
+        let agents = store.list_agents()?;
         let mut state = State {
             store,
             hub: Hub::new(base),
             live: BTreeMap::new(),
             waiting: HashMap::new(),
             apps: Vec::new(),
-            agents: Provider::ALL.map(|provider| AgentStatus {
-                provider,
-                ..AgentStatus::default()
-            }),
+            agents,
+            questions: Vec::new(),
             executing: 0,
             closing: false,
         };
@@ -143,6 +148,7 @@ struct Live {
     /// The agent has asked for at least one action.
     acted: bool,
     cancel: Arc<Notify>,
+    answers: async_mpsc::UnboundedSender<(String, Answer)>,
 }
 
 struct Waiting {
@@ -160,6 +166,9 @@ pub struct NewRun {
     pub language: Option<Language>,
     pub token: Token,
     pub cancel: Arc<Notify>,
+    pub agent: Agent,
+    /// What the user answered to questions of the agent.
+    pub answers: async_mpsc::UnboundedReceiver<(String, Answer)>,
 }
 
 pub struct State {
@@ -168,8 +177,10 @@ pub struct State {
     live: BTreeMap<String, Live>,
     waiting: HashMap<String, Waiting>,
     apps: Vec<AppEntry>,
-    /// One for each provider.
-    agents: [AgentStatus; Provider::ALL.len()],
+    /// Also the removed ones, for the names in old chats.
+    agents: Vec<Agent>,
+    /// Only open ones.
+    questions: Vec<Question>,
     executing: usize,
     closing: bool,
 }
@@ -214,6 +225,7 @@ impl State {
         let mut snapshot = json!({
             "seq": self.hub.seq(),
             "agents": self.agents,
+            "questions": self.questions,
             "settings": settings,
             "projects": self.store.list_projects()?,
             "chats": [],
@@ -227,18 +239,168 @@ impl State {
         Ok(snapshot)
     }
 
-    pub fn set_agent(&mut self, status: AgentStatus) {
-        for known in &mut self.agents {
-            if known.provider == status.provider && *known != status {
-                self.hub.emit("agent.changed", &status);
-                *known = status.clone();
-            }
+    // Agents
+
+    pub fn agents(&self) -> &[Agent] {
+        &self.agents
+    }
+
+    /// An agent that was not removed.
+    pub fn present_agent(&self, id: &str) -> Result<Agent> {
+        match self.agents.iter().find(|a| a.id == id) {
+            Some(agent) if !agent.removed => Ok(agent.clone()),
+            Some(agent) => Err(ErrorBody::new(
+                ErrorCode::AgentUnavailable,
+                format!("{} was removed", agent.name),
+            )
+            .with(json!({"reason": "agent_removed"}))
+            .into()),
+            None => Err(Error::new(ErrorCode::NotFound, "agent not found")),
         }
     }
 
-    pub fn agent(&self, provider: Provider) -> AgentStatus {
-        let known = self.agents.iter().find(|a| a.provider == provider);
-        known.cloned().unwrap_or_default()
+    pub fn set_agent_status(&mut self, id: &str, status: AgentStatus) -> Result<Agent> {
+        let mut agent = self.present_agent(id)?;
+        if agent.status != status {
+            agent.status = status;
+            self.show_agent(agent.clone());
+        }
+        Ok(agent)
+    }
+
+    fn show_agent(&mut self, agent: Agent) {
+        self.hub.emit("agent.changed", &agent);
+        match self.agents.iter_mut().find(|a| a.id == agent.id) {
+            Some(known) => *known = agent,
+            None => self.agents.push(agent),
+        }
+    }
+
+    pub fn save_agent(&mut self, agent: Agent) -> Result<Agent> {
+        self.store.save_agent(&agent)?;
+        self.show_agent(agent.clone());
+        Ok(agent)
+    }
+
+    /// Two agents with one name could not be told apart. `own` may keep its name.
+    pub fn check_free(&self, name: &str, own: Option<&str>) -> Result<()> {
+        let name = name.to_lowercase();
+        let taken =
+            |a: &&Agent| !a.removed && Some(a.id.as_str()) != own && a.name.to_lowercase() == name;
+        if self.agents.iter().find(taken).is_some() {
+            return Err(problem(
+                ErrorCode::Conflict,
+                "name",
+                "name_taken",
+                "another agent already has this name",
+            )
+            .into());
+        }
+        Ok(())
+    }
+
+    pub fn check_agent_idle(&self, id: &str) -> Result<()> {
+        for live in self.live.values() {
+            if self.chat(&live.run.chat_id)?.agent_id == id {
+                return Err(Error::new(ErrorCode::Busy, "the agent is still working"));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn set_default_agent(&mut self, agent: &Agent) -> Result<()> {
+        let id = json!(agent.id);
+        self.store.set_setting(DEFAULT_AGENT, &id)?;
+        self.hub.emit(
+            "settings.changed",
+            json!({"key": DEFAULT_AGENT, "value": id}),
+        );
+        Ok(())
+    }
+
+    /// The one that was asked for, or else the default. While that is turned
+    /// off, the first that is on.
+    pub fn agent_for_new_chat(&self, wanted: Option<&str>) -> Result<Agent> {
+        if let Some(id) = wanted {
+            return self.present_agent(id);
+        }
+        let default = self.store.get_setting(DEFAULT_AGENT)?;
+        let default = default.as_ref().and_then(Value::as_str).unwrap_or(CLAUDE);
+        let on = |a: &&Agent| a.enabled && !a.removed;
+        let chosen = self.agents.iter().find(|a| on(a) && a.id == default);
+        let chosen = chosen.or_else(|| self.agents.iter().find(on));
+        chosen
+            .cloned()
+            .ok_or_else(|| Error::new(ErrorCode::AgentUnavailable, "every agent is turned off"))
+    }
+
+    /// The end of a chat before this run, oldest first.
+    pub fn turns(&self, chat_id: &str, run_id: &str) -> Result<Vec<Turn>> {
+        let mut room = HISTORY_BYTES;
+        let mut turns = Vec::new();
+        for message in self.store.history(chat_id, None, 200)?.into_iter().rev() {
+            if message.role == Role::System || message.run_id.as_deref() == Some(run_id) {
+                continue;
+            }
+            let Some(left) = room.checked_sub(message.text.len()) else {
+                break;
+            };
+            room = left;
+            turns.push(Turn {
+                role: message.role,
+                text: message.text,
+            });
+        }
+        turns.reverse();
+        Ok(turns)
+    }
+
+    // Questions of agents about their own work
+
+    pub fn ask_user(&mut self, question: Question) -> Result<()> {
+        self.check_open()?;
+        let run_id = question.run_id.clone();
+        if !matches!(
+            self.run_state(&run_id),
+            Some(RunState::Running | RunState::WaitingApproval)
+        ) {
+            return Ok(());
+        }
+        let of_run = self.questions.iter().filter(|q| q.run_id == run_id);
+        if of_run.clone().any(|q| q.id == question.id) || of_run.count() >= MAX_WAITING_PER_RUN {
+            return Ok(());
+        }
+        self.hub.emit("question.changed", &question);
+        self.questions.push(question);
+        if self.run_state(&run_id) == Some(RunState::Running) {
+            self.set_run(&run_id, RunState::WaitingApproval, None)?;
+        }
+        Ok(())
+    }
+
+    /// Closes a question. `None` if it was not open.
+    pub fn settle(&mut self, run_id: &str, id: &str) -> Result<Option<Question>> {
+        let at = self
+            .questions
+            .iter()
+            .position(|q| q.run_id == run_id && q.id == id);
+        let Some(at) = at else {
+            return Ok(None);
+        };
+        let mut question = self.questions.remove(at);
+        question.open = false;
+        self.hub.emit("question.changed", &question);
+        self.resume(run_id)?;
+        Ok(Some(question))
+    }
+
+    pub fn answer(&mut self, run_id: &str, id: &str, answer: Answer) -> Result<Question> {
+        let gone = || Error::new(ErrorCode::NotFound, "the agent no longer waits for this");
+        let answers = self.live.get(run_id).ok_or_else(gone)?.answers.clone();
+        let question = self.settle(run_id, id)?.ok_or_else(gone)?;
+        // The agent asks again if the answer does not arrive.
+        let _ = answers.send((id.into(), answer));
+        Ok(question)
     }
 
     pub fn set_apps(&mut self, apps: Vec<AppEntry>) {
@@ -281,11 +443,13 @@ impl State {
             .store
             .get_setting("language")?
             .and_then(|v| serde_json::from_value(v).ok());
+        let agent = self.present_agent(&chat.agent_id)?;
         let (run, created) = self.store.start_run(chat_id, prompt, key)?;
         if !created {
             return Ok((run, None));
         }
         let (token, cancel) = (Token::random(), Arc::new(Notify::new()));
+        let (answers, answered) = async_mpsc::unbounded_channel();
         self.live.insert(
             run.id.clone(),
             Live {
@@ -293,6 +457,7 @@ impl State {
                 token: Some(token.clone()),
                 acted: false,
                 cancel: cancel.clone(),
+                answers,
             },
         );
         self.hub.emit("run.changed", &run);
@@ -308,6 +473,8 @@ impl State {
             language,
             token,
             cancel,
+            agent,
+            answers: answered,
         };
         Ok((run, Some(new)))
     }
@@ -325,6 +492,10 @@ impl State {
             // The store has already expired them.
             for id in self.waiting_for(run_id) {
                 self.expired(&id);
+            }
+            for mut question in self.questions.extract_if(.., |q| q.run_id == run_id) {
+                question.open = false;
+                self.hub.emit("question.changed", &question);
             }
         }
         self.hub.emit("run.changed", &run);
@@ -520,6 +691,7 @@ impl State {
 
     fn resume(&mut self, run_id: &str) -> Result<()> {
         if self.waiting_for(run_id).is_empty()
+            && !self.questions.iter().any(|q| q.run_id == run_id)
             && self.run_state(run_id) == Some(RunState::WaitingApproval)
         {
             self.set_run(run_id, RunState::Running, None)?;

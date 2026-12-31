@@ -13,8 +13,11 @@ FocusScope {
     readonly property string chatId: Ui.chatId
     readonly property var chat: Veyld.chat(chatId)
     readonly property var project: Veyld.project(chatId === "" ? Ui.chatProject : chat?.project_id)
-    readonly property string provider: chatId === "" ? Ui.chatProvider : chat?.provider ?? "claude"
-    readonly property bool usable: Veyld.usable(provider)
+    // An agent on a server cannot see the files of a project.
+    readonly property var choices: Veyld.enabledAgents.filter(a => Ui.chatProject === "" || !Veyld.isRemote(a))
+    readonly property string agentId: chatId !== "" ? chat?.agent_id ?? "" : [Ui.chatAgent, Veyld.defaultAgent].find(id => choices.some(a => a.id === id)) ?? choices[0]?.id ?? ""
+    readonly property string agentKind: Veyld.agentOf(agentId)?.kind ?? ""
+    readonly property bool usable: Veyld.usable(agentId)
     readonly property var run: Veyld.run(chatId)
     readonly property bool busy: run !== null && !Veyld.isFinal(run.state)
     property bool sending: false
@@ -23,7 +26,7 @@ FocusScope {
     // Created, but its first request failed; another try goes to the same chat.
     property string draftChat: ""
     property string keptFolder: ""
-    readonly property string draftKind: Ui.chatProject + Ui.chatProvider + Ui.chatWorktree
+    readonly property string draftKind: Ui.chatProject + agentId + Ui.chatWorktree
     onDraftKindChanged: {
         draftChat = "";
         error = null;
@@ -51,6 +54,9 @@ FocusScope {
         for (const a of Veyld.approvals)
             if (a.chat_id === chatId)
                 out.push({ key: "a" + a.id, kind: "approval", data: a });
+        for (const q of Veyld.questions)
+            if (q.chat_id === chatId)
+                out.push({ key: "q" + q.id, kind: "question", data: q });
         if (busy && live === "" && run.state !== "waiting_approval")
             out.push({ key: "wait", kind: "wait", data: null });
         if (run && ["failed", "interrupted", "cancelled"].includes(run.state))
@@ -85,7 +91,7 @@ FocusScope {
         root.sending = true;
         root.error = null;
         root.keptFolder = "";
-        const start = { project: Ui.chatProject, provider: Ui.chatProvider, worktree: Ui.chatWorktree };
+        const start = { project: Ui.chatProject, agent: root.agentId, worktree: Ui.chatWorktree };
         Veyld.ask(root.chatId || root.draftChat, start, prompt, root.draftKey, (id, error) => {
             root.sending = false;
             if (error) {
@@ -123,7 +129,7 @@ FocusScope {
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: 24
-            Layout.rightMargin: 96
+            Layout.rightMargin: 124
             Layout.topMargin: 14
             Layout.bottomMargin: 10
             spacing: 4
@@ -141,7 +147,7 @@ FocusScope {
                     Layout.fillWidth: true
                     spacing: 6
                     Icon {
-                        name: Veyld.provider(root.provider).icon
+                        name: Veyld.iconOf(root.agentId)
                         size: 13
                         color: Tokens.textSecondary
                     }
@@ -149,7 +155,7 @@ FocusScope {
                         Layout.maximumWidth: 320
                         secondary: true
                         font.pixelSize: 12
-                        text: [Veyld.provider(root.provider).name, root.project?.name ?? I18n.t("chat.assistant"), root.run ? I18n.t("run." + root.run.state) : ""].filter(s => s).join(" · ")
+                        text: [Veyld.nameOf(root.agentId), root.project?.name ?? I18n.t("chat.assistant"), root.run ? I18n.t("run." + root.run.state) : ""].filter(s => s).join(" · ")
                     }
                     Icon {
                         Layout.leftMargin: 4
@@ -219,7 +225,7 @@ FocusScope {
                         readonly property real room: Math.min(760, slot.width - 48)
                         x: (slot.width - room) / 2
                         width: room
-                        sourceComponent: slot.modelData.kind === "approval" ? approvalPart : slot.modelData.kind === "user" || slot.modelData.kind === "assistant" || slot.modelData.kind === "live" ? messagePart : linePart
+                        sourceComponent: slot.modelData.kind === "approval" ? approvalPart : slot.modelData.kind === "question" ? questionPart : slot.modelData.kind === "user" || slot.modelData.kind === "assistant" || slot.modelData.kind === "live" ? messagePart : linePart
                     }
                     Component {
                         id: messagePart
@@ -233,6 +239,23 @@ FocusScope {
                         ChatLine {
                             kind: slot.modelData.kind
                             entry: slot.modelData.kind === "change" ? Veyld.journal.find(e => e.id === slot.modelData.data.id) ?? slot.modelData.data : slot.modelData.data
+                        }
+                    }
+                    Component {
+                        id: questionPart
+                        Rectangle {
+                            implicitHeight: asked.implicitHeight + 28
+                            radius: 16
+                            color: Tokens.warningFill
+                            border.width: 1
+                            border.color: Tokens.alpha(Tokens.warning, 0.24)
+                            QuestionCard {
+                                id: asked
+                                x: 14
+                                y: 14
+                                width: parent.width - 28
+                                question: slot.modelData.data
+                            }
                         }
                     }
                     Component {
@@ -260,20 +283,19 @@ FocusScope {
                 width: Math.min(420, parent.width - 48)
                 visible: root.items.length === 0
                 spacing: 14
-                Segmented {
-                    Layout.alignment: Qt.AlignHCenter
+                AgentPicker {
+                    Layout.fillWidth: true
                     visible: Veyld.ready && root.chatId === ""
-                    label: I18n.t("chat.provider")
-                    options: Veyld.providers.map(p => ({ value: p.id, text: p.name }))
-                    value: Ui.chatProvider
-                    onPicked: value => {
+                    agents: root.choices
+                    value: root.agentId
+                    onPicked: id => {
                         if (!root.sending)
-                            Ui.chatProvider = value;
+                            Ui.chatAgent = id;
                     }
                 }
                 SignIn {
                     Layout.fillWidth: true
-                    provider: root.provider
+                    agentId: root.agentId
                 }
                 VText {
                     Layout.fillWidth: true
@@ -292,7 +314,7 @@ FocusScope {
                     wrapMode: Text.Wrap
                     secondary: true
                     lineHeight: 1.3
-                    text: I18n.t(!root.project ? "chat.scope" : Ui.chatWorktree ? "chat.scope_branch" : "chat.scope_project")
+                    text: I18n.t(["alex", "models"].includes(root.agentKind) ? "chat.scope_" + root.agentKind : !root.project ? "chat.scope" : Ui.chatWorktree ? "chat.scope_branch" : "chat.scope_project")
                 }
                 RowLayout {
                     Layout.alignment: Qt.AlignHCenter
@@ -317,7 +339,7 @@ FocusScope {
             Layout.leftMargin: 24
             Layout.rightMargin: 24
             Layout.bottomMargin: 6
-            provider: root.provider
+            agentId: root.agentId
             refused: root.run?.state === "failed" && String(root.run.error).startsWith("NOT_SIGNED_IN")
             visible: reason !== "" && root.items.length > 0
         }
