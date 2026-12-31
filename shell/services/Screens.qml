@@ -101,9 +101,14 @@ Singleton {
         if (!after[output.name].off && !after[output.name].position)
             after[output.name].position = { x: 1e5, y: 0 };
         const settled = root.outputs.length > 1 ? settle(after, output.name) : after;
+        send(before, settled);
+        // A new place cannot leave anyone without a picture.
+        if (Object.keys(change).join() === "position") {
+            save(before, settled);
+            return;
+        }
         root.trial = { name: output.name, before: before, after: settled };
         root.secondsLeft = 15;
-        send(before, settled);
     }
 
     // The other screens keep a place only if they had one: a single screen needs none.
@@ -126,11 +131,15 @@ Singleton {
         const t = root.trial;
         root.trial = null;
         Niri.fitWindows();
-        Veyld.setSetting("displays", entries(t.after, root.main), (r, e) => {
+        save(t.before, t.after);
+    }
+
+    function save(before: var, after: var): void {
+        Veyld.setSetting("displays", entries(after, root.main), (r, e) => {
             if (!e)
                 return;
             root.error = e;
-            send(t.after, t.before);
+            send(after, before);
         });
     }
 

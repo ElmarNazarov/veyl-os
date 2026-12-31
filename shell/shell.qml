@@ -191,7 +191,8 @@ ShellRoot {
     }
 
     LazyLoader {
-        active: Screens.trial !== null
+        // A screen being turned off would take the question with it.
+        active: Screens.trial !== null && !(Screens.trial.after[Screens.trial.name].off && Quickshell.screens.some(s => s.name === Screens.trial.name))
         ScreenTrial {
             screen: Quickshell.screens.find(s => s.name === Screens.trial?.name) ?? Ui.focusedScreen
         }
