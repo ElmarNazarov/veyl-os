@@ -73,6 +73,20 @@ Then **Begin Installation**. It takes a few minutes and needs no network.
 To replace Windows, choose the third line of the start menu, **ALLOW ERASING a disk with
 Windows**. All disks are in the list then, and nothing is protected.
 
+### Next to Windows on the same disk
+
+Veyl can use the free space of the disk that Windows starts from. Both stay installed.
+
+1. In Windows, back up the disk and save the BitLocker key. In Disk Management, delete or
+   shrink a partition, so that there are at least 40 GB **unallocated**. Leave the small
+   EFI partition, the recovery partition and `C:` alone.
+2. Start the installer with the third line, **ALLOW ERASING a disk with Windows**. The
+   write protection is off then, so check every step.
+3. Choose the disk and click **Done**. Veyl goes into the free space. If the installer
+   offers to delete partitions, there is not enough free space: cancel and go back to 1.
+
+Veyl uses the EFI partition of Windows and only adds its own folder there.
+
 ## 5. First start
 
 Take out the USB stick when the computer restarts.
