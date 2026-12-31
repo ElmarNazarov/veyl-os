@@ -18,7 +18,8 @@ pub(crate) fn args(spec: &RunSpec) -> Vec<OsString> {
     if spec.plugins.iter().any(|plugin| plugin.skills) {
         tools.push("Skill");
     }
-    if spec.plugins.iter().any(|plugin| plugin.helpers) && !tools.is_empty() {
+    let in_project = matches!(spec.chat_kind, ChatKind::Project { .. });
+    if in_project && spec.plugins.iter().any(|plugin| plugin.helpers) {
         tools.push("Agent");
     }
     let mut allowed: Vec<String> = tools.iter().map(|tool| (*tool).to_owned()).collect();
