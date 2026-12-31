@@ -43,8 +43,8 @@ Newest hardware may need a newer kernel than the image has. It comes with update
 ## Not supported
 
 - Computers without UEFI (BIOS or "Legacy/CSM" start only).
-- 32-bit processors, and ARM computers including Apple Silicon Macs. An image for those
-  Macs is separate work.
+- 32-bit processors, and ARM computers. Macs with M1 or M2 have their own version, see
+  [mac.md](mac.md).
 - Fingerprint readers and automatic screen rotation: nothing is set up for them.
 - Broadcom Wi-Fi that needs the `wl` driver, as in older Intel Macs.
 

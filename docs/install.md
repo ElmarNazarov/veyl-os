@@ -4,6 +4,8 @@ Veyl is early software. No version has been tested on real hardware yet, see
 [hardware.md](hardware.md). Have a backup of everything important on the computer,
 also of disks you do not plan to touch.
 
+For a Mac with an M1 or M2 processor, see [mac.md](mac.md) instead.
+
 ## 1. Choose the installer
 
 | Graphics | Installer |
