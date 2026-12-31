@@ -73,6 +73,9 @@ fn problem(kind: VmProblemKind, message: impl Into<String>, blocks: &[VmOs]) -> 
 
 /// Everything that can be seen without libvirt.
 pub fn problems(host: Host, disk_free_gib: u64) -> Vec<VmProblem> {
+    if let Some(other) = processor(std::env::consts::ARCH) {
+        return vec![other]; // Nothing below could change that.
+    }
     let mut found = Vec::new();
     found.extend(kvm());
 
@@ -128,6 +131,18 @@ pub fn problems(host: Host, disk_free_gib: u64) -> Vec<VmProblem> {
         ));
     }
     found
+}
+
+/// Hardware virtualization runs only systems for the computer's own processor, and the
+/// machines made here are x86 computers.
+pub fn processor(arch: &str) -> Option<VmProblem> {
+    (arch != "x86_64").then(|| {
+        problem(
+            VmProblemKind::Processor,
+            format!("virtual machines need an x86 processor, and this one is {arch}"),
+            &VmOs::ALL,
+        )
+    })
 }
 
 fn kvm() -> Option<VmProblem> {

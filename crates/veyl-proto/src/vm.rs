@@ -80,6 +80,8 @@ pub struct VmDefaults {
 pub enum VmProblemKind {
     /// The processor cannot do it, or the computer's firmware hides it.
     Cpu,
+    /// Not an x86 computer, for example a Mac.
+    Processor,
     KvmMissing,
     KvmDenied,
     Programs,

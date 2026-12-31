@@ -415,7 +415,7 @@
   "memory.running": "Running: {size} GB, {used} GB in use.",
   "memory.stopped": "Not running now.",
   "memory.title": "Memory compression",
-  "memory.unavailable": "It can be changed only on an installed system.",
+  "memory.unavailable": "It cannot be changed on this system.",
   "minutes": {
     "many": "{n} minutes",
     "one": "{n} minute"
@@ -731,6 +731,7 @@
   "vms.problem.kvm_missing": "The processor supports virtualization, but it is not available. Turn it on in the BIOS settings of this computer.",
   "vms.problem.libvirt": "The virtual machine service does not answer.",
   "vms.problem.memory": "Too little memory is free to start another system now.",
+  "vms.problem.processor": "Other systems cannot run on this computer. Veyl makes them for x86 processors, and this computer has a different one, like every new Mac.",
   "vms.problem.programs": "Parts for virtual machines are missing. Update the system to get them back.",
   "vms.problem.tpm": "The TPM 2.0 emulator that Windows 11 needs is missing. Update the system to get it back.",
   "vms.shutdown": "Shut down",

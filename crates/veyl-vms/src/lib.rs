@@ -182,6 +182,8 @@ impl Vms {
         let mut problems = host::problems(host, disk_free_gib);
         let running = match self.running() {
             Ok(running) => running,
+            // Not even installed there.
+            Err(_) if host::processor(std::env::consts::ARCH).is_some() => Vec::new(),
             Err(e) => {
                 problems.push(VmProblem {
                     kind: VmProblemKind::Libvirt,
