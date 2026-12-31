@@ -82,7 +82,7 @@ pub struct AppearanceArgs {
     pub accent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub glass: Option<Glass>,
-    /// Absolute path of an image file, or "default".
+    /// Absolute path of an image or a video (MP4, WebM), or "default".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wallpaper: Option<String>,
 }
@@ -124,6 +124,10 @@ pub enum Setting {
     /// How clear the glass is in percent: 0 is opaque, 100 has no tint at all. Null
     /// lets the shell choose what keeps text readable on the wallpaper.
     GlassClarity(Option<u8>),
+    /// Keep the piece in the middle of the bar when nothing happens.
+    IslandAlways(bool),
+    /// Where the icons of programs in the background are.
+    TrayIcons(TrayIcons),
     DoNotDisturb(bool),
     ReducedMotion(bool),
     Language(Language),
@@ -157,6 +161,8 @@ impl Setting {
             Self::DockHeight(_) => "dock_height",
             Self::BarHeight(_) => "bar_height",
             Self::GlassClarity(_) => "glass_clarity",
+            Self::IslandAlways(_) => "island_always",
+            Self::TrayIcons(_) => "tray_icons",
             Self::DoNotDisturb(_) => "do_not_disturb",
             Self::ReducedMotion(_) => "reduced_motion",
             Self::Language(_) => "language",
@@ -181,6 +187,14 @@ pub enum DockLabels {
     Never,
     Active,
     Always,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TrayIcons {
+    /// Behind an arrow in the bar.
+    Menu,
+    Bar,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

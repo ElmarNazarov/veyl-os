@@ -46,7 +46,11 @@ pub(crate) fn open_regular(path: &Path) -> io::Result<File> {
 
 fn check_image(path: &str) -> Result<String> {
     // One message for all cases, so the answer says nothing about other files.
-    let refused = || ActionError::invalid("the wallpaper must be a PNG, JPEG or WebP file");
+    let refused = || {
+        ActionError::invalid(
+            "the wallpaper must be a PNG, JPEG or WebP picture or an MP4 or WebM video",
+        )
+    };
     if !Path::new(path).is_absolute() || path.contains(char::is_control) {
         return Err(refused());
     }
@@ -58,7 +62,9 @@ fn check_image(path: &str) -> Result<String> {
         .map_err(|_| refused())?;
     let known = head.starts_with(b"\x89PNG\r\n\x1a\n")
         || head.starts_with(b"\xff\xd8\xff")
-        || (head.starts_with(b"RIFF") && head.ends_with(b"WEBP"));
+        || (head.starts_with(b"RIFF") && head.ends_with(b"WEBP"))
+        || head.get(4..8) == Some(b"ftyp")
+        || head.starts_with(b"\x1a\x45\xdf\xa3");
     match real.to_str() {
         Some(real) if known && !real.contains(char::is_control) => Ok(real.to_owned()),
         _ => Err(refused()),
@@ -102,5 +108,8 @@ mod tests {
         set(&sink, &wallpaper(&image)).unwrap();
         let real = fs::canonicalize(&image).unwrap();
         assert_eq!(sink.get("wallpaper"), Some(json!(real)));
+        let video = dir.path().join("a.mp4");
+        fs::write(&video, b"\0\0\0\x20ftypisom").unwrap();
+        set(&sink, &wallpaper(&video)).unwrap();
     }
 }
