@@ -176,22 +176,24 @@ Singleton {
         put(id, t);
     }
 
-    // After a change of the screen: no window may be larger than the free space.
-    function fitWindows(): void {
-        for (const w of root.windows) {
-            const a = area(w);
-            const at = w.layout.tile_pos_in_workspace_view;
-            if (!a || !w.is_floating || !at || isMinimized(w))
-                continue;
-            const side = placement(w);
-            const [width, height] = w.layout.tile_size;
-            const y = at[1] - Tokens.reservedTop;
-            if (side === "" && (at[0] < 0 || y < 0 || at[0] + width > a.w || y + height > a.h)) {
-                const t = { w: Math.min(width, a.w - 16), h: Math.min(height, a.h) };
-                put(w.id, Object.assign(t, { x: Math.max(8, Math.min(at[0], a.w - t.w - 8)), y: Math.max(0, Math.min(y, a.h - t.h)) }));
-            }
+    // Moves and shrinks a window that sticks out of the free space.
+    function fit(w: var): void {
+        const a = area(w);
+        const at = w.layout.tile_pos_in_workspace_view;
+        if (!a || !w.is_floating || !at || isMinimized(w) || placement(w) !== "")
+            return;
+        const [width, height] = w.layout.tile_size;
+        const y = at[1] - Tokens.reservedTop;
+        if (at[0] < 0 || y < 0 || at[0] + width > a.w || y + height > a.h) {
+            const t = { w: Math.min(width, a.w - 16), h: Math.min(height, a.h) };
+            put(w.id, Object.assign(t, { x: Math.max(8, Math.min(at[0], a.w - t.w - 8)), y: Math.max(0, Math.min(y, a.h - t.h)) }));
         }
     }
+    // After a change of the screen.
+    function fitWindows(): void {
+        root.windows.forEach(fit);
+    }
+    property var opened: []         // ids of new windows that were not fitted yet
 
     function restoreSize(id: int): void {
         const w = window(id);
@@ -335,8 +337,10 @@ Singleton {
         case "WindowOpenedOrChanged": {
             const w = e.window;
             const before = window(w.id);
-            if (!before)
+            if (!before) {
                 cascade(w);
+                root.opened.push(w.id);
+            }
             else if (before.is_floating && !w.is_floating)
                 noteTiled(before);
             let list = root.windows.some(x => x.id === w.id) ? root.windows.map(x => x.id === w.id ? w : x) : root.windows.concat([w]);
@@ -433,6 +437,7 @@ Singleton {
         onTriggered: {
             root.leaveShelf();
             root.adoptMaximized();
+            root.opened.splice(0).map(root.window).filter(w => w).forEach(root.fit);
         }
     }
 
