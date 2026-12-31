@@ -9,10 +9,11 @@ use tokio::net::UnixStream;
 use tokio::sync::{Notify, mpsc};
 use tokio::time::timeout;
 use veyl_proto::{
-    Action, ActionOutcome, AgentStatus, AppEntry, ErrorBody, Project, Provider, UndoData, paths,
+    Action, ActionOutcome, Agent, AgentState, AgentStatus, AppEntry, ErrorBody, Model, Project,
+    UndoData, paths,
 };
-use veyld::ports::{ActionPort, AgentEvent, AgentHandle, AgentPort, AgentRun};
-use veyld::{Config, Daemon, Prepared};
+use veyld::ports::{ActionPort, AgentEvent, AgentHandle, AgentPort, AgentRun, Checked};
+use veyld::{Config, Daemon, Prepared, Secret};
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -69,13 +70,30 @@ impl Started {
 #[async_trait]
 impl AgentPort for FakeAgent {
     /// Only Claude is signed in.
-    async fn probe(&self, provider: Provider) -> AgentStatus {
+    async fn probe(&self, agent: &Agent) -> AgentStatus {
         AgentStatus {
-            provider,
-            installed: true,
+            state: match agent.id.as_str() {
+                "claude" => AgentState::Ready,
+                _ => AgentState::SignedOut,
+            },
             version: None,
-            signed_in: provider == Provider::Claude,
         }
+    }
+
+    async fn check(&self, _: &Agent, _: Option<Secret>) -> Result<Checked, ErrorBody> {
+        Ok(Checked::default())
+    }
+
+    async fn sign_in(&self, _: &Agent, _: Secret) -> Result<(), ErrorBody> {
+        Ok(())
+    }
+
+    async fn sign_out(&self, _: &Agent) -> Result<(), ErrorBody> {
+        Ok(())
+    }
+
+    async fn models(&self, _: &Agent) -> Result<Vec<Model>, ErrorBody> {
+        Ok(Vec::new())
     }
 
     async fn start(&self, run: AgentRun) -> Result<AgentHandle, ErrorBody> {
@@ -90,6 +108,7 @@ impl AgentPort for FakeAgent {
         Ok(AgentHandle {
             events: receiver,
             cancel: Box::new(move || cancel.notify_one()),
+            answers: None,
         })
     }
 }
@@ -105,7 +124,8 @@ impl World {
     pub async fn start() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let actions = Arc::new(FakeActions::default());
-        let (daemon, agents) = launch(dir.path(), actions.clone());
+        let (started, agents) = mpsc::unbounded_channel();
+        let daemon = launch(dir.path(), actions.clone(), Arc::new(FakeAgent(started)));
         Self {
             dir,
             daemon: Some(daemon),
@@ -114,13 +134,43 @@ impl World {
         }
     }
 
+    /// With real agents instead of the fake one.
+    pub async fn with(agents: Arc<dyn AgentPort>) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let actions = Arc::new(FakeActions::default());
+        Self {
+            daemon: Some(launch(dir.path(), actions.clone(), agents)),
+            dir,
+            actions,
+            agents: mpsc::unbounded_channel().1.into(),
+        }
+    }
+
+    /// Looks into every file that the daemon has written.
+    pub fn has_no(&self, secrets: &[&str]) {
+        let mut files = 0;
+        for entry in std::fs::read_dir(self.dir.path()).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_file() {
+                files += 1;
+                let bytes = std::fs::read(&path).unwrap();
+                for secret in secrets {
+                    let found = bytes.windows(secret.len()).any(|w| w == secret.as_bytes());
+                    assert!(!found, "a secret is in {path:?}");
+                }
+            }
+        }
+        assert!(files > 0);
+    }
+
     /// Ends the daemon without giving it a chance to clean up.
     pub async fn crash_and_restart(&mut self) {
         drop(self.daemon.take());
         // Both daemons live in this process, so let the old one settle.
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let (daemon, agents) = launch(self.dir.path(), self.actions.clone());
-        self.daemon = Some(daemon);
+        let (started, agents) = mpsc::unbounded_channel();
+        let agent = Arc::new(FakeAgent(started));
+        self.daemon = Some(launch(self.dir.path(), self.actions.clone(), agent));
         self.agents = agents.into();
     }
 
@@ -149,12 +199,10 @@ impl World {
     }
 }
 
-fn launch(dir: &Path, actions: Arc<FakeActions>) -> (Daemon, mpsc::UnboundedReceiver<Started>) {
-    let (started, agents) = mpsc::unbounded_channel();
+fn launch(dir: &Path, actions: Arc<FakeActions>, agent: Arc<dyn AgentPort>) -> Daemon {
     let config = Config::new(dir.into(), dir.join("state.db"));
     let prepared = Prepared::new(config).unwrap();
-    let daemon = prepared.start(actions, Arc::new(FakeAgent(started)));
-    (daemon.unwrap(), agents)
+    prepared.start(actions, agent).unwrap()
 }
 
 pub struct Client {
@@ -203,11 +251,15 @@ impl Client {
     }
 
     pub async fn err(&mut self, method: &str, params: Value) -> String {
+        let error = self.failure(method, params).await;
+        error["code"].as_str().unwrap().into()
+    }
+
+    pub async fn failure(&mut self, method: &str, params: Value) -> Value {
         self.send(method, params).await;
-        let response = self.response().await;
-        let code = response["error"]["code"].as_str();
-        code.unwrap_or_else(|| panic!("{method}: {response}"))
-            .into()
+        let mut response = self.response().await;
+        assert!(response["error"].is_object(), "{method}: {response}");
+        response["error"].take()
     }
 
     /// Skips events until one matches, and returns its payload.

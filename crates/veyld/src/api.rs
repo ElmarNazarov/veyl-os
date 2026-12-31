@@ -5,7 +5,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
-use veyl_proto::{Action, Decision, ErrorCode, Message, Provider};
+use veyl_proto::{Action, Answer, Decision, ErrorCode, Message};
 
 use crate::chats::NewChat;
 use crate::daemon::Core;
@@ -40,8 +40,7 @@ struct Subscribe {
 struct CreateChat {
     project_id: Option<String>,
     title: String,
-    #[serde(default)]
-    provider: Provider,
+    agent_id: Option<String>,
     #[serde(default)]
     worktree: bool,
 }
@@ -55,8 +54,15 @@ struct ArchiveChat {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WhichAgent {
-    #[serde(default)]
-    provider: Provider,
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnswerQuestion {
+    run_id: String,
+    question_id: String,
+    answer: Answer,
 }
 
 #[derive(Deserialize)]
@@ -133,6 +139,12 @@ pub fn params<T: DeserializeOwned>(params: Value) -> Result<T> {
     serde_json::from_value(params).map_err(|e| Error::invalid(e.to_string()))
 }
 
+/// Like [`params`], but the error never repeats a value: one is a secret.
+fn private<T: DeserializeOwned>(given: Value) -> Result<T> {
+    serde_json::from_value(given)
+        .map_err(|_| Error::invalid("the details of the agent are not complete or not valid"))
+}
+
 fn title(title: String) -> Result<String> {
     let title = title.trim();
     if title.is_empty() || title.chars().count() > MAX_TITLE_CHARS {
@@ -178,7 +190,7 @@ pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply>
             let created = core.create_chat(NewChat {
                 project_id: new.project_id,
                 title: title(new.title)?,
-                provider: new.provider,
+                agent_id: new.agent_id,
                 worktree: new.worktree,
             });
             json!(created.await?)
@@ -247,9 +259,30 @@ pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply>
             let Undo { entry_id } = params(given)?;
             json!(core.undo(entry_id).await?)
         }
-        "agent.status" => {
-            let WhichAgent { provider } = params(given)?;
-            json!(core.probe_agent(provider).await?)
+        "agents.status" => {
+            let WhichAgent { id } = params(given)?;
+            json!(core.probe_agent(id).await?)
+        }
+        "agents.check" => core.check_draft(private(given)?).await?,
+        "agents.add" => json!(core.add_agent(private(given)?).await?),
+        "agents.update" => json!(core.change_agent(params(given)?).await?),
+        "agents.login" => json!(core.sign_in_agent(private(given)?).await?),
+        "agents.logout" => {
+            let WhichAgent { id } = params(given)?;
+            json!(core.sign_out_agent(id).await?)
+        }
+        "agents.models" => {
+            let WhichAgent { id } = params(given)?;
+            json!({"models": core.models_of(id).await?})
+        }
+        "agents.remove" => {
+            let WhichAgent { id } = params(given)?;
+            json!(core.remove_agent(id).await?)
+        }
+        "questions.answer" => {
+            let q: AnswerQuestion = params(given)?;
+            let answered = state.call(move |s| s.answer(&q.run_id, &q.question_id, q.answer));
+            json!(answered.await?)
         }
         "system.status" => {
             params::<Nothing>(given)?;

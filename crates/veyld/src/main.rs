@@ -1,7 +1,5 @@
-mod agents;
 mod executor;
 
-use agents::Agents;
 use executor::Actions;
 use std::error::Error;
 use std::path::PathBuf;
@@ -9,7 +7,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use tokio::signal::unix::{SignalKind, signal};
 use veyl_proto::Language;
-use veyld::{Config, Prepared, notify};
+use veyld::{Agents, Config, Keyring, Prepared, notify};
 
 fn main() -> ExitCode {
     // Before any thread or file exists.
@@ -45,7 +43,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
 
     let prepared = Prepared::new(config)?;
     let actions = Actions::new(prepared.state.clone())?;
-    let daemon = prepared.start(Arc::new(actions), Arc::new(Agents))?;
+    let daemon = prepared.start(Arc::new(actions), Arc::new(Agents::new(Arc::new(Keyring))))?;
     notify::notify("READY=1");
     tokio::select! {
         _ = terminate.recv() => {}
