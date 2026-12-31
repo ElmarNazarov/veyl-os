@@ -99,6 +99,7 @@ RUN set -eu; \
            -e '/^VARIANT/d' /usr/lib/os-release; \
     printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
     chmod 0755 /usr/libexec/veyl/*; \
+    glib-compile-schemas --strict /usr/share/glib-2.0/schemas; \
     chmod -R u=rwX,go=rX /usr/share/veyl; \
     command -v nmcli busctl qs veyld veylctl claude codex bwrap wine \
       virtqemud qemu-system-x86_64 qemu-img swtpm swtpm_setup passt virt-viewer python3 localectl; \
