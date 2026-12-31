@@ -39,6 +39,8 @@ RUN dnf install -y --setopt=install_weak_deps=False \
 # left out on purpose. It lets the kernel start any .exe directly, which would go
 # around the approval and the sandbox. Fedora ships the Windows libraries of Wine with
 # debug information; without it they take 0.9 GB less.
+# SELinux: 32-bit programs change their code while loading, which this read-only system
+# allows only for textrel_shlib_t. Fedora's policy names the older folder /usr/lib/wine.
 RUN dnf install -y --setopt=install_weak_deps=False \
       wine-core.x86_64 wine-common wine-pulseaudio.x86_64 \
       wine-mono mingw32-wine-gecko mingw64-wine-gecko \
@@ -49,7 +51,9 @@ RUN dnf install -y --setopt=install_weak_deps=False \
     && x86_64-w64-mingw32-strip --strip-debug x86_64-windows/* \
     && grep -qa 'Wine builtin DLL' x86_64-windows/kernel32.dll \
     && dnf remove -y mingw32-binutils mingw64-binutils \
-    && dnf clean all
+    && dnf clean all \
+    && semanage fcontext -a -t textrel_shlib_t '/usr/lib/wine-wow64/wine/.+-windows/.+' \
+    && matchpathcon /usr/lib64/wine-wow64/wine/i386-windows/ntdll.dll | grep -q textrel_shlib_t
 
 # Virtual machines. They run in libvirt's session mode, as the user, so none of its
 # system services is started. swtpm and the firmware with Secure Boot are for
