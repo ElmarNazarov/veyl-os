@@ -25,6 +25,21 @@ pub enum AgentEvent {
         name: String,
         ok: bool,
     },
+    /// Something the user should know that the agent did not say itself.
+    Note(String),
+    /// The agent asks about its own work and waits. Asking again with the same
+    /// identifier opens the question again.
+    Asked {
+        id: String,
+        text: String,
+        yes: String,
+        no: String,
+        other: Option<String>,
+    },
+    /// The question was answered somewhere else, or nobody waits any more.
+    Settled {
+        id: String,
+    },
     /// The agent ended its turn. With `ok: false` the text says what went wrong.
     Finished {
         ok: bool,
