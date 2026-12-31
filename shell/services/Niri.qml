@@ -208,6 +208,24 @@ Singleton {
             place(id, "max");
     }
 
+    // The window that has a whole screen for itself, without bar and dock.
+    // niri does not report full screen, but only such a tiled window has that size.
+    function fullscreenOn(output: string): var {
+        const screen = Quickshell.screens.find(s => s.name === output);
+        const here = root.workspaces.find(w => w.output === output && w.is_active);
+        if (!screen || !here)
+            return null;
+        return root.windows.find(w => w.workspace_id === here.id && !w.is_floating && w.layout.tile_size[0] >= screen.width - 1 && w.layout.tile_size[1] >= screen.height - 1) ?? null;
+    }
+    // The window in front on one screen.
+    function frontOn(output: string): var {
+        const here = root.workspaces.find(w => w.output === output && w.is_active);
+        return here ? windowsOf(w => w.workspace_id === here.id)[0] ?? null : null;
+    }
+    function toggleFullscreen(id: int): void {
+        action({ FullscreenWindow: { id: id } });
+    }
+
     // The maximise button inside a program asks niri, which moves the window to the
     // tiled layer. Such a window is as wide as the screen; one in full screen is also as high.
     function adoptMaximized(): void {

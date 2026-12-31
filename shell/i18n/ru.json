@@ -653,6 +653,8 @@
   "vms.unreadable": "Не удалось прочитать список систем.",
   "wallpaper.default": "Стандартные обои",
   "window.close": "Закрыть",
+  "window.fullscreen": "На весь экран",
+  "window.fullscreen_exit": "Выйти из полного экрана",
   "window.left": "Прижать влево",
   "window.maximize": "Развернуть",
   "window.minimize": "Свернуть",

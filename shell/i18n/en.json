@@ -628,6 +628,8 @@
   "vms.unreadable": "The list of systems could not be read.",
   "wallpaper.default": "Default wallpaper",
   "window.close": "Close",
+  "window.fullscreen": "Full screen",
+  "window.fullscreen_exit": "Leave full screen",
   "window.left": "Snap left",
   "window.maximize": "Maximize",
   "window.minimize": "Minimize",

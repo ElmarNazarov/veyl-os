@@ -92,7 +92,7 @@ binds {
     Mod+Q repeat=false { close-window; }
     Alt+F4 repeat=false hotkey-overlay-title=null { close-window; }
     Mod+O repeat=false { toggle-overview; }
-    Mod+Shift+F { fullscreen-window; }
+    Mod+Shift+F repeat=false hotkey-overlay-title="Full screen" { fullscreen-window; }
 
     // Tiling for those who want it. Snapping, minimising and desktops by number are
     // in shell-binds.kdl, because the shell carries them out.
