@@ -197,7 +197,7 @@ while the user decides. A refusal or expiry gives `DENIED`. Any other method giv
 pixels), `glass_clarity` (0 to 100 percent, `null` means automatic),
 `idle_lock_minutes`, `idle_screen_off_minutes` (0 to 240, 0 means never), `idle_keep_awake` (boolean),
 `night_light` (`off`, `on`, `schedule`), `night_light_from`, `night_light_to` (`HH:MM`),
-`night_light_kelvin` (2500 to 6000), `displays` (list of `{name, scale, mode?}`, scale in percent,
+`night_light_kelvin` (2500 to 6000), `panels_on_main`, `displays` (list of `{name, scale, mode?, position?, rotation?, off?, main?}`, scale in percent,
 mode like `1920x1080@60.000`), `keyboard_layouts` (one to four XKB codes),
 `keyboard_switch` (`alt_shift`, `ctrl_shift`, `caps`).
 

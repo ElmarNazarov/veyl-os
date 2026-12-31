@@ -27,22 +27,64 @@ Column {
         });
     }
 
+    ScreenMap {
+        visible: Screens.lit.length > 1
+        width: root.width
+    }
+    SettingRow {
+        id: panels
+        visible: Screens.lit.length > 1
+        height: visible ? implicitHeight : 0
+        title: I18n.t("key.panels_on_main")
+        note: I18n.t("note.panels_on_main")
+        Toggle {
+            label: panels.title
+            checked: Screens.panelsOnMain
+            onClicked: Veyld.setSetting("panels_on_main", !checked, panels.result)
+        }
+    }
+
     Repeater {
         model: Screens.outputs
         Column {
             id: screen
             required property var modelData
+            required property int index
             readonly property var now: Screens.now(modelData)
             width: root.width
             VText {
                 visible: Screens.outputs.length > 1
                 width: parent.width
-                topPadding: 10
-                text: [modelData.make, modelData.model].filter(s => s && s !== "Unknown").join(" ") + " (" + screen.modelData.name + ")"
+                topPadding: 14
+                text: (screen.index + 1) + ". " + [modelData.make, modelData.model].filter(s => s && s !== "Unknown").join(" ") + " (" + screen.modelData.name + ")"
                 font.weight: Font.DemiBold
                 secondary: true
             }
+            SettingRow {
+                visible: Screens.outputs.length > 1
+                height: visible ? implicitHeight : 0
+                title: I18n.t("display.on")
+                Toggle {
+                    label: I18n.t("display.on")
+                    checked: !screen.now.off
+                    enabled: screen.now.off || Screens.lit.length > 1
+                    onClicked: Screens.attempt(screen.modelData, { off: checked })
+                }
+            }
+            SettingRow {
+                visible: Screens.lit.length > 1 && !screen.now.off
+                height: visible ? implicitHeight : 0
+                title: I18n.t("display.main")
+                note: I18n.t("display.main_note")
+                Toggle {
+                    label: I18n.t("display.main")
+                    checked: Screens.main === screen.modelData.name
+                    enabled: !checked
+                    onClicked: Screens.makeMain(screen.modelData)
+                }
+            }
             PickRow {
+                visible: !screen.now.off
                 title: I18n.t("display.scale")
                 note: I18n.t("display.scale_note")
                 error: Screens.error
@@ -54,6 +96,17 @@ Column {
                 }
             }
             PickRow {
+                visible: !screen.now.off
+                title: I18n.t("display.rotation")
+                value: screen.now.rotation
+                options: [0, 90, 180, 270].map(v => ({ value: v, text: I18n.t("display.rotation." + v) }))
+                onPicked: value => {
+                    if (value !== screen.now.rotation)
+                        Screens.attempt(screen.modelData, { rotation: value });
+                }
+            }
+            PickRow {
+                visible: !screen.now.off
                 title: I18n.t("display.mode")
                 note: options.length > 1 ? "" : I18n.t("display.one_mode")
                 value: screen.now.mode

@@ -66,11 +66,11 @@ ShellRoot {
         }
     }
     Variants {
-        model: Quickshell.screens
+        model: Screens.withPanels
         Bar {}
     }
     Variants {
-        model: Quickshell.screens
+        model: Screens.withPanels
         Dock {}
     }
 

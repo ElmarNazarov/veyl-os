@@ -23,6 +23,7 @@ PluginContents 1.0 PluginContents.qml
 PluginForm 1.0 PluginForm.qml
 PowerPage 1.0 PowerPage.qml
 ProgramsPage 1.0 ProgramsPage.qml
+ScreenMap 1.0 ScreenMap.qml
 ScreenTrial 1.0 ScreenTrial.qml
 SettingRow 1.0 SettingRow.qml
 SettingsWindow 1.0 SettingsWindow.qml

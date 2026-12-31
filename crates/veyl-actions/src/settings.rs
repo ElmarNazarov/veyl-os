@@ -49,8 +49,11 @@ fn check(setting: &Setting) -> Result<()> {
         Setting::Displays(list) => {
             let names: Vec<_> = list.iter().map(|d| d.name.clone()).collect();
             (
-                list.len() <= 16 && all_different(&names) && list.iter().all(is_display),
-                "a screen needs its connector name, a scale of 100 to 300 and a mode like 1920x1080@60.000",
+                list.len() <= 16
+                    && all_different(&names)
+                    && list.iter().all(is_display)
+                    && (list.is_empty() || list.iter().any(|d| !d.off)),
+                "a screen needs its connector name, a scale of 100 to 300, a mode like 1920x1080@60.000, a rotation in steps of 90, and one has to stay on",
             )
         }
         Setting::KeyboardLayouts(codes) => (
@@ -93,6 +96,7 @@ fn is_time(text: &str) -> bool {
 fn is_display(display: &Display) -> bool {
     is_word(&display.name, "-_.")
         && (100..=300).contains(&display.scale)
+        && [0, 90, 180, 270].contains(&display.rotation)
         && display.mode.as_deref().is_none_or(|mode| {
             mode.contains('x')
                 && mode
@@ -212,6 +216,10 @@ pub(crate) mod tests {
                 name: name.into(),
                 scale,
                 mode: mode.map(Into::into),
+                position: None,
+                rotation: 0,
+                off: false,
+                main: false,
             }])
         };
         for bad in [

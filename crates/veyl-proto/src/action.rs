@@ -152,6 +152,8 @@ pub enum Setting {
     NightLightKelvin(u16),
     /// Screens with a chosen size or resolution. The others keep the automatic one.
     Displays(Vec<Display>),
+    /// Bar and dock on the main screen only instead of on every screen.
+    PanelsOnMain(bool),
     /// XKB layout codes in switching order, for example ["us", "ru"]. One to four.
     KeyboardLayouts(Vec<String>),
     KeyboardSwitch(KeyboardSwitch),
@@ -181,6 +183,7 @@ impl Setting {
             Self::NightLightTo(_) => "night_light_to",
             Self::NightLightKelvin(_) => "night_light_kelvin",
             Self::Displays(_) => "displays",
+            Self::PanelsOnMain(_) => "panels_on_main",
             Self::KeyboardLayouts(_) => "keyboard_layouts",
             Self::KeyboardSwitch(_) => "keyboard_switch",
         }
@@ -237,6 +240,32 @@ pub struct Display {
     /// Resolution and refresh rate, for example "1920x1080@60.000".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
+    /// Left top corner among the other screens, in the units left after scaling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<Position>,
+    /// Clockwise in degrees: 0, 90, 180 or 270.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rotation: u16,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub off: bool,
+    /// The session starts on this screen.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub main: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Position {
+    pub x: i32,
+    pub y: i32,
+}
+
+fn is_zero(n: &u16) -> bool {
+    *n == 0
+}
+
+fn is_false(b: &bool) -> bool {
+    !b
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
