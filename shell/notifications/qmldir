@@ -2,4 +2,3 @@ module qs.notifications
 NotificationPanel 1.0 NotificationPanel.qml
 NotificationView 1.0 NotificationView.qml
 RequestCard 1.0 RequestCard.qml
-Toasts 1.0 Toasts.qml

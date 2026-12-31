@@ -30,9 +30,40 @@ ShellRoot {
     readonly property var nextRequest: Veyld.proposals.concat(Veyld.approvals, Veyld.questions).find(r => !aside.includes(r.key ?? r.id)) ?? null
     readonly property bool requestIsInChat: nextRequest?.chat_id !== undefined && Ui.chatOpen && Ui.chatId === nextRequest.chat_id && Niri.focusedWindow?.app_id === "org.quickshell"
 
+    // For the next login: veyl-first-picture shows this file until the shell is there.
+    readonly property string picture: decodeURIComponent(Tokens.wallpaper.replace("file://", ""))
+    property bool started: false
+    function hasPicture(): void {
+        if (!Veyld.ready && !Veyld.waitedLong)
+            return;
+        Quickshell.execDetached(["sh", "-c", "mkdir -p ~/.local/state/veyl && ln -sfn \"$1\" ~/.local/state/veyl/wallpaper", "sh", root.picture]);
+        if (!root.started)
+            Quickshell.execDetached(["sh", "-c", "sleep 0.5; systemctl --user stop veyl-first-picture.service"]);
+        root.started = true;
+    }
+    Connections {
+        target: Veyld
+        function onReadyChanged(): void {
+            if (Veyld.ready)
+                firstPicture.start();
+        }
+    }
+    // The settings come with the daemon; until then the picture may be the wrong one.
+    Timer {
+        id: firstPicture
+        interval: 400
+        onTriggered: root.hasPicture()
+    }
+
+    LiveWallpaper {
+        id: live
+    }
     Variants {
         model: Quickshell.screens
-        Wallpaper {}
+        Wallpaper {
+            live: live.shown
+            onShown: root.hasPicture()
+        }
     }
     Variants {
         model: Quickshell.screens
@@ -94,6 +125,17 @@ ShellRoot {
         }
     }
     LazyLoader {
+        active: Ui.panel === "tray"
+        TrayPanel {
+            id: trayPanel
+            screen: Ui.screenOfPanel
+            anchors.top: true
+            anchors.right: true
+            margins.right: Math.max(Tokens.edge, (trayPanel.screen?.width ?? 0) - Ui.menuX - trayPanel.width / 2)
+            onDismissed: Ui.closeAll()
+        }
+    }
+    LazyLoader {
         active: Ui.panel === "activity"
         ActivityPanel {
             screen: Ui.screenOfPanel
@@ -124,21 +166,13 @@ ShellRoot {
     }
 
     LazyLoader {
-        active: (Notifs.toasts.length > 0 || Apps.error !== "") && Ui.panel === ""
-        Toasts {
-            screen: Ui.focusedScreen
-            anchors.top: true
-            anchors.right: true
-            margins.right: Tokens.edge
-        }
-    }
-    LazyLoader {
         active: root.nextRequest !== null && !root.requestIsInChat && Ui.panel === "" && !Ui.askOpen
         RequestCard {
             id: requestCard
             item: root.nextRequest ?? ({ key: "" })
             screen: Ui.focusedScreen
             anchors.top: true
+            margins.top: Ui.islandExtra
             onPutAside: root.aside = root.aside.concat([requestCard.item.key ?? requestCard.item.id])
         }
     }

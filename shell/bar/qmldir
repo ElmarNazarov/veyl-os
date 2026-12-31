@@ -3,5 +3,9 @@ ActivityPanel 1.0 ActivityPanel.qml
 Bar 1.0 Bar.qml
 BatteryIcon 1.0 BatteryIcon.qml
 CalendarPanel 1.0 CalendarPanel.qml
+Island 1.0 Island.qml
+LiveWallpaper 1.0 LiveWallpaper.qml
 QuickPanel 1.0 QuickPanel.qml
+TrayIcon 1.0 TrayIcon.qml
+TrayPanel 1.0 TrayPanel.qml
 Wallpaper 1.0 Wallpaper.qml

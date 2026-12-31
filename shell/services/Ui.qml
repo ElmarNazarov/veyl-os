@@ -7,10 +7,12 @@ import Quickshell
 Singleton {
     id: root
 
-    property string panel: ""        // quick, notifications, activity, calendar, dock-menu
+    property string panel: ""        // quick, notifications, activity, calendar, tray, dock-menu
     property string panelScreen: ""
     property var menuApp: null       // program whose dock menu is open
     property real menuX: 0
+
+    property real islandExtra: 0     // height of the open card in the middle of the bar
 
     property bool askOpen: false
     property bool askAllApps: false

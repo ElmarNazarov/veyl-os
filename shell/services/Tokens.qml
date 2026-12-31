@@ -61,8 +61,18 @@ Singleton {
         return wallpaperColors.colors.length ? alpha : 0.9;
     }
 
-    readonly property string wallpaper: {
+    // A moving wallpaper runs as a program of its own (live.qml). Everything else, like
+    // the lock screen, shows the picture that program saved of it.
+    readonly property string video: {
         const chosen = Veyld.setting("wallpaper", "default");
+        return /\.(mp4|m4v|mov|webm|mkv)$/i.test(chosen) ? chosen : "";
+    }
+    readonly property string posterPath: video ? Quickshell.env("HOME") + "/.cache/veyl/posters/" + Qt.md5(video) + ".jpg" : ""
+    property string poster: ""
+    onVideoChanged: poster = ""
+
+    readonly property string wallpaper: {
+        const chosen = video ? poster : Veyld.setting("wallpaper", "default");
         if (chosen && chosen !== "default")
             return "file://" + chosen.split("/").map(encodeURIComponent).join("/");
         return defaultWallpaper;

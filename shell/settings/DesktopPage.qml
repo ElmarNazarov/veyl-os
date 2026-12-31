@@ -43,6 +43,27 @@ Column {
         }
     }
     SettingRow {
+        id: tray
+        title: I18n.t("key.tray_icons")
+        Segmented {
+            width: 300
+            label: tray.title
+            value: Veyld.setting("tray_icons", "menu")
+            options: ["menu", "bar"].map(v => ({ value: v, text: I18n.t("value.tray_icons." + v) }))
+            onPicked: value => Veyld.setSetting("tray_icons", value, tray.result)
+        }
+    }
+    SettingRow {
+        id: island
+        title: I18n.t("key.island_always")
+        note: I18n.t("note.island_always")
+        Toggle {
+            label: island.title
+            checked: Veyld.setting("island_always", true) === true
+            onClicked: Veyld.setSetting("island_always", !checked, island.result)
+        }
+    }
+    SettingRow {
         id: quiet
         title: I18n.t("key.do_not_disturb")
         note: I18n.t("note.do_not_disturb")

@@ -24,6 +24,20 @@ layer-rule {
     }
 }
 
+// Pill or card: the shell gives its glass the same radius.
+layer-rule {
+    match namespace="^veyl-island$"
+    geometry-corner-radius 24
+    background-effect { blur true; }
+    shadow {
+        on
+        softness 30
+        spread 0
+        offset x=0 y=9
+        color "#00132148"
+    }
+}
+
 layer-rule {
     match namespace="^veyl-dock$"
     geometry-corner-radius 25
@@ -57,6 +71,7 @@ layout {
 
 layer-rule {
     match namespace="^veyl-wallpaper$"
+    match namespace="^wallpaper$"
     place-within-backdrop true
 }
 

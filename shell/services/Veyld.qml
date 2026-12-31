@@ -42,6 +42,7 @@ Singleton {
 
     // Events that another service of the shell handles.
     signal otherEvent(type: string, payload: var)
+    signal runEnded(run: var)
 
     property int lastId: 0
     property var pending: ({})
@@ -320,6 +321,8 @@ Singleton {
             if (isFinal(p.state)) {
                 delete root.deltaBuffer[p.chat_id];
                 put("live", p.chat_id, "");
+                if (before && !isFinal(before.state) || before?.id !== p.id)
+                    root.runEnded(p);
             }
             break;
         }

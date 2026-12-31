@@ -1,0 +1,9 @@
+[Unit]
+Description=Wallpaper until the Veyl shell has started
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+# The shell keeps the link up to date and stops this service (shell/bar/Wallpaper.qml).
+ExecStart=/bin/sh -c 'p="$HOME/.local/state/veyl/wallpaper"; [ -r "$p" ] || p=/usr/share/veyl/shell/assets/wallpaper-dark.jpg; exec swaybg -c 0B1C30 -m fill -i "$p"'
+Slice=session.slice

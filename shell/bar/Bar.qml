@@ -13,6 +13,7 @@ Scope {
 
     required property var modelData
     readonly property string output: modelData.name
+    readonly property bool trayBehindArrow: Veyld.setting("tray_icons", "menu") === "menu"
 
     // A window in full screen covers the bar. Pushing the pointer against the top edge
     // slides the bar in above that window.
@@ -167,64 +168,11 @@ Scope {
         }
     }
 
-    // Quiet when nothing happens: then there is no middle piece at all.
-    LazyLoader {
-        active: Veyld.workingRuns.length > 0 || Veyld.requestCount > 0
-        Piece {
-            contentWidth: activity.implicitWidth
-
-            Pressable {
-                id: activity
-                anchors.centerIn: parent
-                implicitWidth: middle.implicitWidth + 22
-                implicitHeight: 32
-                radius: 15
-                label: [Veyld.workingRuns.length ? I18n.n("activity.running", Veyld.workingRuns.length) : "", Veyld.requestCount ? I18n.n("activity.requests", Veyld.requestCount) : ""].filter(s => s).join(", ")
-                onClicked: Ui.togglePanel("activity", root.output)
-                Row {
-                    id: middle
-                    anchors.centerIn: parent
-                    spacing: 8
-                    Icon {
-                        name: "agent"
-                        size: 18
-                        color: Tokens.accent
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    VText {
-                        visible: Veyld.workingRuns.length > 0
-                        text: I18n.t("activity.working")
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    CountBadge {
-                        count: Veyld.workingRuns.length
-                        tone: "running"
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    VText {
-                        visible: Veyld.requestCount > 0
-                        text: I18n.t("activity.decide")
-                        color: Tokens.warning
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    CountBadge {
-                        count: Veyld.requestCount
-                        tone: "waiting"
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    Icon {
-                        name: "chevron-down"
-                        size: 14
-                        color: Tokens.textSecondary
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
-            }
-        }
+    Island {
+        screen: root.modelData
+        slide: root.slide
+        overWindow: root.fullscreen !== null
+        onPointed: inside => root.hovered += inside ? 1 : -1
     }
 
     Piece {
@@ -242,32 +190,27 @@ Scope {
             onWantedChanged: if (wanted) search.forceActiveFocus()
             Keys.onEscapePressed: Ui.closeAll()
 
+            IconButton {
+                id: arrow
+                visible: root.trayBehindArrow && SystemTray.items.values.length > 0
+                icon: "chevron-down"
+                iconSize: 16
+                radius: 15
+                label: I18n.t("bar.tray")
+                fill: Ui.panel === "tray" ? Tokens.selected : "transparent"
+                onClicked: {
+                    Ui.menuX = root.modelData.width - Tokens.edge - status.Window.width + arrow.mapToItem(null, arrow.width / 2, 0).x;
+                    Ui.togglePanel("tray", root.output);
+                }
+            }
             Repeater {
-                model: SystemTray.items
-                Pressable {
-                    id: trayItem
+                // Behind the arrow, except for programs that ask for attention.
+                model: ScriptModel {
+                    values: SystemTray.items.values.filter(i => !root.trayBehindArrow || i.status === Status.NeedsAttention)
+                }
+                TrayIcon {
                     required property var modelData
-                    implicitWidth: 30
-                    implicitHeight: 32
-                    radius: 13
-                    label: modelData.tooltipTitle || modelData.title || modelData.id
-                    tip: label
-                    onClicked: modelData.onlyMenu ? trayMenu.open() : modelData.activate()
-                    onSecondaryClicked: if (modelData.hasMenu) trayMenu.open()
-                    Image {
-                        anchors.centerIn: parent
-                        width: 18
-                        height: 18
-                        sourceSize: Qt.size(36, 36)
-                        source: trayItem.modelData.icon
-                    }
-                    QsMenuAnchor {
-                        id: trayMenu
-                        menu: trayItem.modelData.menu
-                        anchor.item: trayItem
-                        anchor.edges: Edges.Bottom
-                        anchor.gravity: Edges.Bottom
-                    }
+                    item: modelData
                 }
             }
             Pressable {

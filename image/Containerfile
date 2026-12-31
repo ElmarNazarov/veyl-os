@@ -23,7 +23,7 @@ FROM quay.io/fedora/fedora-bootc:45 AS programs
 
 RUN dnf install -y --setopt=install_weak_deps=False \
       niri quickshell greetd tuigreet xwayland-satellite zram-generator \
-      qt6-qtwayland qt6-qtsvg mesa-dri-drivers mesa-vulkan-drivers \
+      qt6-qtwayland qt6-qtsvg qt6-qtmultimedia swaybg mesa-dri-drivers mesa-vulkan-drivers \
       rsms-inter-fonts google-noto-sans-fonts google-noto-color-emoji-fonts \
       jetbrains-mono-fonts adwaita-icon-theme \
       pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit \
@@ -148,7 +148,7 @@ RUN set -eu; \
     test -f /etc/pam.d/login -o -f /usr/lib/pam.d/login; \
     wants=/usr/lib/systemd/user/graphical-session.target.wants; \
     install -d "$wants"; \
-    for unit in veyld veyl-shell veyl-polkit-agent veyl-flathub; do \
+    for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub; do \
       ln -s "../$unit.service" "$wants/$unit.service"; \
     done; \
     systemctl enable greetd.service veyl-first-user.socket bluetooth.service; \

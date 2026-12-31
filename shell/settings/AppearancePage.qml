@@ -2,8 +2,10 @@ pragma ComponentBehavior: Bound
 
 import QtCore
 import QtQuick
+import QtQuick.Dialogs
 import Qt.labs.folderlistmodel
 import Quickshell
+import Quickshell.Io
 import qs.components
 import qs.services
 
@@ -72,12 +74,52 @@ Column {
         id: wallpaper
         last: true
         title: I18n.t("key.wallpaper")
-        note: pictures.count ? "" : I18n.t("note.wallpaper")
+        note: I18n.t("note.wallpaper") + (library.others > 0 ? " " + I18n.t("note.wallpaper_engine", { n: library.others }) : "")
+        VButton {
+            text: I18n.t("wallpaper.pick")
+            onClicked: picker.open()
+        }
+    }
+    FileDialog {
+        id: picker
+        title: I18n.t("wallpaper.pick")
+        currentFolder: StandardPaths.writableLocation(StandardPaths.PicturesLocation)
+        nameFilters: [I18n.t("wallpaper.files") + " (*.jpg *.jpeg *.png *.webp *.mp4 *.m4v *.mov *.webm *.mkv)"]
+        onAccepted: Veyld.setAppearance({ wallpaper: decodeURIComponent(String(selectedFile).replace(/^file:\/\//, "")) }, wallpaper.result)
+    }
+    // Videos of Wallpaper Engine that Steam has downloaded.
+    Process {
+        id: library
+        property int others: 0
+        property var videos: []
+        running: true
+        command: ["sh", "-c", "for d in ~/.var/app/com.valvesoftware.Steam/.local/share/Steam ~/.local/share/Steam; do for f in \"$d\"/steamapps/workshop/content/431960/*/project.json; do [ -r \"$f\" ] && printf '%s\\t%s\\n' \"${f%/project.json}\" \"$(tr -d '\\r\\n' <\"$f\")\"; done; done; true"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const videos = [];
+                let others = 0;
+                for (const line of text.split("\n").filter(l => l)) {
+                    const tab = line.indexOf("\t");
+                    const folder = line.slice(0, tab);
+                    try {
+                        const about = JSON.parse(line.slice(tab + 1).replace(/^\uFEFF/, ""));
+                        if (String(about.type).toLowerCase() === "video" && about.file)
+                            videos.push({ path: folder + "/" + about.file, preview: about.preview ? folder + "/" + about.preview : "", title: about.title ?? about.file });
+                        else
+                            others++;
+                    } catch (e) {
+                        others++;
+                    }
+                }
+                library.videos = videos;
+                library.others = others;
+            }
+        }
     }
     FolderListModel {
         id: pictures
         folder: StandardPaths.writableLocation(StandardPaths.PicturesLocation)
-        nameFilters: ["*.jpg", "*.jpeg", "*.png", "*.webp"]
+        nameFilters: ["*.jpg", "*.jpeg", "*.png", "*.webp", "*.mp4", "*.m4v", "*.mov", "*.webm", "*.mkv"]
         caseSensitive: false
         showDirs: false
     }
@@ -96,9 +138,28 @@ Column {
                 required property url fileUrl
                 required property string fileName
                 path: filePath
-                source: String(fileUrl)
+                video: /\.(mp4|m4v|mov|webm|mkv)$/i.test(fileName)
+                source: video ? "" : String(fileUrl)
                 label: fileName
             }
+        }
+        Repeater {
+            model: library.videos
+            Wall {
+                required property var modelData
+                path: modelData.path
+                video: true
+                source: modelData.preview ? "file://" + modelData.preview.split("/").map(encodeURIComponent).join("/") : ""
+                label: modelData.title
+            }
+        }
+        // Chosen from another folder.
+        Wall {
+            visible: root.chosen !== "default" && !root.chosen.startsWith(decodeURIComponent(String(pictures.folder).replace("file://", "")) + "/") && !library.videos.some(v => v.path === root.chosen)
+            path: root.chosen
+            video: Tokens.video !== ""
+            source: visible ? Tokens.wallpaper : ""
+            label: root.chosen.split("/").pop()
         }
     }
 
@@ -106,6 +167,7 @@ Column {
         id: wall
         property string path
         property string source
+        property bool video: false
         checkable: true
         checked: root.chosen === path
         implicitWidth: 184
@@ -120,6 +182,29 @@ Column {
             sourceSize: Qt.size(368, 208)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
+        }
+        VText {
+            visible: wall.video && wall.source === ""
+            anchors.centerIn: parent
+            width: parent.width - 24
+            horizontalAlignment: Text.AlignHCenter
+            secondary: true
+            font.pixelSize: 12
+            text: wall.label
+        }
+        Rectangle {
+            visible: wall.video
+            x: 11
+            y: parent.height - 35
+            width: 24
+            height: 24
+            radius: 8
+            color: Tokens.surfaceSolid
+            Icon {
+                anchors.centerIn: parent
+                name: "play"
+                size: 14
+            }
         }
         Rectangle {
             anchors.fill: parent

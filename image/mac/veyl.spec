@@ -16,7 +16,7 @@ License:        LicenseRef-Veyl
 ExclusiveArch:  aarch64
 
 Requires: niri quickshell greetd tuigreet xwayland-satellite
-Requires: qt6-qtwayland qt6-qtsvg mesa-dri-drivers mesa-vulkan-drivers
+Requires: qt6-qtwayland qt6-qtsvg qt6-qtmultimedia swaybg mesa-dri-drivers mesa-vulkan-drivers
 Requires: rsms-inter-fonts google-noto-sans-fonts google-noto-color-emoji-fonts
 Requires: jetbrains-mono-fonts adwaita-icon-theme
 Requires: pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit
@@ -43,7 +43,7 @@ find %{buildroot}%{_prefix}/lib/systemd -type f -exec chmod 0644 {} +
 chmod 0755 %{buildroot}%{_libexecdir}/veyl/*
 wants=%{buildroot}%{_userunitdir}/graphical-session.target.wants
 install -d "$wants"
-for unit in veyld veyl-shell veyl-polkit-agent veyl-flathub; do
+for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub; do
     ln -s "../$unit.service" "$wants/$unit.service"
 done
 
