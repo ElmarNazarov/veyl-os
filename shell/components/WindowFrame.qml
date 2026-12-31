@@ -72,4 +72,20 @@ FloatingWindow {
             }
         }
     }
+
+    // The edges and corners resize the window. Corners come last: they lie on top.
+    component Grip: MouseArea {
+        required property int edges
+        visible: !root.maximized && !root.fullscreen && !root.large
+        hoverEnabled: true
+        onPressed: root.startSystemResize(edges)
+    }
+    Grip { edges: Edges.Left; width: 6; height: parent.height; cursorShape: Qt.SizeHorCursor }
+    Grip { edges: Edges.Right; width: 6; height: parent.height; anchors.right: parent.right; cursorShape: Qt.SizeHorCursor }
+    Grip { edges: Edges.Top; height: 6; width: parent.width; cursorShape: Qt.SizeVerCursor }
+    Grip { edges: Edges.Bottom; height: 6; width: parent.width; anchors.bottom: parent.bottom; cursorShape: Qt.SizeVerCursor }
+    Grip { edges: Edges.Top | Edges.Left; width: 16; height: 16; cursorShape: Qt.SizeFDiagCursor }
+    Grip { edges: Edges.Top | Edges.Right; width: 16; height: 16; anchors.right: parent.right; cursorShape: Qt.SizeBDiagCursor }
+    Grip { edges: Edges.Bottom | Edges.Left; width: 16; height: 16; anchors.bottom: parent.bottom; cursorShape: Qt.SizeBDiagCursor }
+    Grip { edges: Edges.Bottom | Edges.Right; width: 16; height: 16; anchors.right: parent.right; anchors.bottom: parent.bottom; cursorShape: Qt.SizeFDiagCursor }
 }
