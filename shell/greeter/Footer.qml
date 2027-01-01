@@ -8,7 +8,7 @@ Item {
     id: root
 
     required property Greeter controller
-    readonly property string layout: Niri.keyboardLayouts[Niri.keyboardLayout] ?? ""
+    readonly property string layout: Niri.layouts[Niri.layout] ?? ""
 
     implicitHeight: 36
 
@@ -21,7 +21,7 @@ Item {
             label: I18n.t("greeter.keyboard", { name: root.layout })
             tip: "Alt+Shift"
             tipAbove: true
-            onClicked: Niri.nextKeyboardLayout()
+            onClicked: Niri.nextLayout()
         }
         Segmented {
             visible: root.controller.mode === "login"

@@ -14,8 +14,6 @@ Singleton {
     property var workspaces: []
     property var windows: []
     property bool overviewOpen: false
-    property var keyboardLayouts: []
-    property int keyboardLayout: 0
 
     readonly property var focusedWorkspace: workspaces.find(w => w.is_focused) ?? null
     readonly property string focusedOutput: focusedWorkspace?.output ?? ""
@@ -284,6 +282,9 @@ Singleton {
     function nextLayout(): void {
         action({ SwitchLayout: { layout: "Next" } });
     }
+    function setLayout(index: int): void {
+        action({ SwitchLayout: { layout: { Index: index } } });
+    }
     function screenshot(): void {
         action({ Screenshot: { show_pointer: false, path: null } });
     }
@@ -298,9 +299,6 @@ Singleton {
     }
     function toggleOverview(): void {
         action({ ToggleOverview: {} });
-    }
-    function nextKeyboardLayout(): void {
-        action({ SwitchLayout: { layout: "Next" } });
     }
     function logOut(): void {
         action({ Quit: { skip_confirmation: true } });
@@ -401,13 +399,6 @@ Singleton {
             break;
         case "ScreenshotCaptured":
             root.screenshotTaken(e.path ?? "");
-            break;
-        case "KeyboardLayoutsChanged":
-            root.keyboardLayouts = e.keyboard_layouts.names;
-            root.keyboardLayout = e.keyboard_layouts.current_idx;
-            break;
-        case "KeyboardLayoutSwitched":
-            root.keyboardLayout = e.idx;
             break;
         }
     }
