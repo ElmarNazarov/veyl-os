@@ -66,16 +66,13 @@ jobs:
       # Ubuntu 24.04 forbids mounts in new user namespaces, which osbuild's sandbox uses
       # to build the installer ("mount: /run/osbuild/containers/storage: permission denied").
       - name: Let the installer builder mount
-        # AppArmor also refuses osbuild's mounts in the builder container. The runner is
-        # thrown away after the run, so its profiles are unloaded for the build.
-        run: |
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          sudo systemctl stop apparmor || true
-          sudo aa-teardown || true
+        # The installer builder container itself runs without an AppArmor profile
+        # (image/build.sh); Docker needs AppArmor for the rest, so it stays on.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Build the image and the installer
         env:
           VEYL_ISO_ENGINE: podman
-        run: bash image/build.sh iso || { sudo dmesg | tail -40; exit 1; }
+        run: bash image/build.sh iso || { sudo dmesg | grep -iE 'apparmor|denied|audit|mount' | tail -40; exit 1; }
       # veyl-os-nvidia is the name of the former NVIDIA image. Systems installed from it
       # follow that name, so it gets the same image with its own signature.
       - name: Sign and publish the image under its version
