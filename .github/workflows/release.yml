@@ -66,9 +66,15 @@ jobs:
       # Ubuntu 24.04 forbids mounts in new user namespaces, which osbuild's sandbox uses
       # to build the installer ("mount: /run/osbuild/containers/storage: permission denied").
       - name: Let the installer builder mount
-        # The installer builder container itself runs without an AppArmor profile
-        # (image/build.sh); Docker needs AppArmor for the rest, so it stays on.
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        # Ubuntu confines bwrap, which osbuild runs its stages in, with the unpriv_bwrap
+        # profile: it refuses mount and setuid ("mount: /run/osbuild/containers/storage:
+        # permission denied"). Only those profiles go; Docker keeps its own.
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          for f in /etc/apparmor.d/*bwrap*; do
+            [ -f "$f" ] && { echo "unloading $f"; sudo apparmor_parser -R "$f" || true; }
+          done
+          sudo aa-status | grep -i bwrap || echo "no bwrap profile loaded"
       - name: Build the image and the installer
         env:
           VEYL_ISO_ENGINE: podman
