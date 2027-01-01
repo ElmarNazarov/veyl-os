@@ -239,6 +239,10 @@ Singleton {
     function toggleFullscreen(id: int): void {
         action({ FullscreenWindow: { id: id } });
     }
+    // Above the other windows, below picture-in-picture (Veyl's niri).
+    function toggleOnTop(id: int): void {
+        action({ ToggleWindowAlwaysOnTop: { id: id } });
+    }
 
     // The maximise button inside a program asks niri, which moves the window to the
     // tiled layer. Such a window is as wide as the screen; one in full screen is also as high.
