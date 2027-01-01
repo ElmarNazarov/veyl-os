@@ -35,6 +35,13 @@ RUN set -eu; \
     sed -i '/def network_required/,/return True/s/return True/return False/' "$source"; \
     grep -A6 'def network_required' "$source" | grep -q 'return False'
 
+# Ventoy starts the system a second time with this script if it finds it, and then neither
+# works. It is for root=anaconda-..., our start menu has root=live.
+RUN set -eu; \
+    module=/usr/lib/dracut/modules.d/80anaconda/module-setup.sh; \
+    sed -i '/anaconda-diskroot/d' "$module"; \
+    bash -n "$module"
+
 # What lorax normally does to make Anaconda start.
 RUN set -eu; \
     echo 'install:x:0:0:root:/root:/usr/libexec/anaconda/run-anaconda' >> /etc/passwd; \
