@@ -173,6 +173,7 @@ RUN set -eu; \
     command -v nmcli busctl qs veyld veylctl veyl-mouse claude codex bwrap wine \
       virtqemud qemu-system-x86_64 qemu-img swtpm swtpm_setup passt virt-viewer python3 localectl; \
     test -f /etc/pam.d/login -o -f /usr/lib/pam.d/login; \
+    test -f /usr/lib64/spa-0.2/bluez5/libspa-bluez5.so; \
     wants=/usr/lib/systemd/user/graphical-session.target.wants; \
     install -d "$wants"; \
     for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub veyl-mouse; do \
