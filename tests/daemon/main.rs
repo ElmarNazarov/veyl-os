@@ -308,3 +308,26 @@ async fn a_message_the_agent_cannot_take_starts_the_next_run() {
         })
         .await;
 }
+
+#[tokio::test]
+async fn stop_also_drops_the_waiting_messages() {
+    let world = World::start().await;
+    let mut user = world.user().await;
+    let mut events = world.user().await;
+    events.ok("events.subscribe", json!({})).await;
+    let (run, mut agent) = world.run(&mut user).await;
+    agent.input.close();
+    user.ok(
+        "runs.send",
+        json!({"run_id": run["id"], "text": "and a clock"}),
+    )
+    .await;
+    user.ok("runs.cancel", json!({"run_id": run["id"]})).await;
+    agent.cancelled().await;
+    drop(agent);
+    events
+        .event("run.changed", |p| p["state"] == "cancelled")
+        .await;
+    let next = tokio::time::timeout(std::time::Duration::from_millis(500), world.next_agent());
+    assert!(next.await.is_err(), "a stopped run started the next one");
+}

@@ -663,8 +663,9 @@ impl State {
         };
         let queued = std::mem::take(&mut live.run.queued);
         if live.run.state == RunState::Cancelling {
+            // Stop means stop: messages still waiting are dropped with the run.
             self.set_run(run_id, RunState::Cancelled, None)?;
-            return Ok(queued);
+            return Ok(Vec::new());
         }
         match result {
             Ok(()) => {
