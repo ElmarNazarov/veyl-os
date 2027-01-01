@@ -1,5 +1,10 @@
 # Updates from GitHub
 
+> **Changed on 2027-01-01:** the owner chose approach 2, releases only through the
+> manual `release.yml`. Nothing is published on a merge. Built: `veylctl update --check`,
+> `dev/signing-key.sh`, and a one-time way for systems installed before the key
+> (`docs/release.md`).
+
 ## Why
 
 The owner is moving to Veyl as their own system. A change merged on GitHub should reach
