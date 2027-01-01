@@ -1,0 +1,86 @@
+#!/usr/bin/python3 -I
+# The Bluetooth pairing agent of the session. Without any agent BlueZ cannot finish a
+# pairing the settings start: the device connects, is never paired, and a speaker drops
+# the link again after a few seconds.
+#
+# It says the computer has no screen or keyboard for pairing (NoInputNoOutput), so
+# BlueZ pairs what the user picked in the settings without asking for a code. Every
+# question BlueZ would put to a person is answered no: a nearby device cannot pair with
+# this computer on its own, and an unknown device gets no service.
+import dbus
+import dbus.service
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib
+
+BLUEZ = "org.bluez"
+AGENT = "org.bluez.Agent1"
+PATH = "/org/veyl/bluetooth_agent"
+
+
+class Rejected(dbus.DBusException):
+    _dbus_error_name = "org.bluez.Error.Rejected"
+
+
+class Agent(dbus.service.Object):
+    @dbus.service.method(AGENT, in_signature="", out_signature="")
+    def Release(self):
+        pass
+
+    @dbus.service.method(AGENT, in_signature="", out_signature="")
+    def Cancel(self):
+        pass
+
+    @dbus.service.method(AGENT, in_signature="o", out_signature="s")
+    def RequestPinCode(self, device):
+        raise Rejected("no pairing codes")
+
+    @dbus.service.method(AGENT, in_signature="o", out_signature="u")
+    def RequestPasskey(self, device):
+        raise Rejected("no pairing codes")
+
+    @dbus.service.method(AGENT, in_signature="os", out_signature="")
+    def DisplayPinCode(self, device, code):
+        raise Rejected("no pairing codes")
+
+    @dbus.service.method(AGENT, in_signature="ouq", out_signature="")
+    def DisplayPasskey(self, device, passkey, entered):
+        pass
+
+    @dbus.service.method(AGENT, in_signature="ou", out_signature="")
+    def RequestConfirmation(self, device, passkey):
+        raise Rejected("nobody to confirm")
+
+    @dbus.service.method(AGENT, in_signature="o", out_signature="")
+    def RequestAuthorization(self, device):
+        raise Rejected("nobody to confirm")
+
+    @dbus.service.method(AGENT, in_signature="os", out_signature="")
+    def AuthorizeService(self, device, uuid):
+        raise Rejected("nobody to confirm")
+
+
+def register(bus):
+    manager = dbus.Interface(bus.get_object(BLUEZ, "/org/bluez"), "org.bluez.AgentManager1")
+    manager.RegisterAgent(PATH, "NoInputNoOutput")
+    manager.RequestDefaultAgent(PATH)
+
+
+def main():
+    DBusGMainLoop(set_as_default=True)
+    bus = dbus.SystemBus()
+    Agent(bus, PATH)
+
+    # bluetoothd may start later or restart: register again whenever it appears.
+    def owner_changed(owner):
+        if owner:
+            try:
+                register(bus)
+            except dbus.DBusException as error:
+                print(f"bluetooth agent not registered: {error}", flush=True)
+
+    bus.watch_name_owner(BLUEZ, owner_changed)
+    GLib.MainLoop().run()
+
+
+if __name__ == "__main__":
+    main()
