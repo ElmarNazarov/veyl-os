@@ -2,7 +2,9 @@
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use veyl_proto::{Agent, AgentKind, AgentSign, AgentState, AgentStatus, ErrorCode, Model};
+use veyl_proto::{
+    Agent, AgentKind, AgentMode, AgentSign, AgentState, AgentStatus, ErrorCode, Model,
+};
 use veyl_remote::{Secret, problem};
 
 use crate::agents::model_needed;
@@ -43,6 +45,8 @@ pub struct Change {
     /// Only `true` means something: another agent takes it over later.
     #[serde(default)]
     default: bool,
+    /// What new chats with it start with.
+    mode: Option<AgentMode>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -93,6 +97,7 @@ impl Draft {
                 Vec::new()
             },
             model: trimmed(self.model).filter(|_| self.kind != program),
+            mode: AgentMode::default(),
             status: AgentStatus::default(),
         };
         if agent.kind == program && agent.command.first().is_none_or(String::is_empty) {
@@ -184,6 +189,7 @@ impl Core {
                 agent.sign = change.sign.unwrap_or(agent.sign);
                 agent.enabled = change.enabled.unwrap_or(agent.enabled);
                 agent.model = model.unwrap_or(agent.model);
+                agent.mode = change.mode.unwrap_or(agent.mode);
                 let saved = s.save_agent(agent)?;
                 if change.default {
                     s.set_default_agent(&saved)?;

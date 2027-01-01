@@ -1,4 +1,6 @@
-use veyl_proto::{Action, AppArgs, Approval, ApprovalState, Decision, ErrorCode, Run, RunState};
+use veyl_proto::{
+    Action, AgentMode, AppArgs, Approval, ApprovalState, Decision, ErrorCode, Run, RunState,
+};
 use veyl_store::Store;
 
 fn action(app_id: &str) -> Action {
@@ -9,7 +11,9 @@ fn action(app_id: &str) -> Action {
 
 fn setup() -> (Store, Run, Approval) {
     let store = Store::open_in_memory().unwrap();
-    let chat = store.create_chat(None, "c", "claude", None).unwrap();
+    let chat = store
+        .create_chat(None, "c", "claude", None, AgentMode::Ask)
+        .unwrap();
     let (run, _) = store.start_run(&chat.id, "a", "k").unwrap();
     let approval = store
         .create_approval(&run.id, &action("org.example.A"), 900)

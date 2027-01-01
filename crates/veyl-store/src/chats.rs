@@ -1,5 +1,5 @@
 use rusqlite::{OptionalExtension, Row, params};
-use veyl_proto::{Chat, Message, Role, Worktree};
+use veyl_proto::{AgentMode, Chat, Message, Role, Worktree};
 
 use crate::codec::{from_name, name, new_id, now};
 use crate::{Result, Store, StoreError};
@@ -17,6 +17,7 @@ fn chat(row: &Row) -> rusqlite::Result<Chat> {
             .map(|(path, branch)| Worktree { path, branch }),
         archived: row.get("archived")?,
         agent_session: row.get("agent_session")?,
+        mode: from_name(row, "mode")?,
         updated_at: row.get("updated_at")?,
     })
 }
@@ -40,6 +41,7 @@ impl Store {
         title: &str,
         agent_id: &str,
         worktree: Option<&Worktree>,
+        mode: AgentMode,
     ) -> Result<Chat> {
         if let Some(project_id) = project_id {
             self.project(project_id)?;
@@ -48,8 +50,8 @@ impl Store {
         let id = new_id();
         self.conn.execute(
             "INSERT INTO chats (id, project_id, title, agent_id, worktree_path, worktree_branch,
-                                updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                                mode, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 id,
                 project_id,
@@ -57,6 +59,7 @@ impl Store {
                 agent_id,
                 worktree.map(|w| &w.path),
                 worktree.map(|w| &w.branch),
+                name(&mode)?,
                 now()
             ],
         )?;
@@ -76,6 +79,14 @@ impl Store {
         self.conn.execute(
             "UPDATE chats SET title = ?2, updated_at = ?3 WHERE id = ?1",
             params![chat_id, title, now()],
+        )?;
+        self.chat(chat_id)
+    }
+
+    pub fn set_chat_mode(&self, chat_id: &str, mode: AgentMode) -> Result<Chat> {
+        self.conn.execute(
+            "UPDATE chats SET mode = ?2 WHERE id = ?1",
+            params![chat_id, name(&mode)?],
         )?;
         self.chat(chat_id)
     }

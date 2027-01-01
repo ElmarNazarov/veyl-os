@@ -46,8 +46,47 @@ pub(crate) fn env(
     env
 }
 
+/// More of the session for a run on the host: SSH, the desktop and the
+/// programs that the user installed for themselves.
+const HOST_ENV: &[&str] = &[
+    "SSH_AUTH_SOCK",
+    "XDG_RUNTIME_DIR",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "WAYLAND_DISPLAY",
+    "DISPLAY",
+];
+
+/// Added to [`env`] for a run that sees the host's file system.
+pub(crate) fn host_env(
+    session: impl Iterator<Item = (OsString, OsString)>,
+    home: &Path,
+) -> Vec<(OsString, OsString)> {
+    let mut env: Vec<_> = session
+        .filter(|(name, _)| HOST_ENV.iter().any(|passed| name == passed))
+        .collect();
+    let mut path = OsString::from(home.join(".local/bin"));
+    path.push(":/usr/local/bin:/usr/bin:/bin");
+    env.push(("PATH".into(), path));
+    env
+}
+
 pub(crate) fn instructions(spec: &RunSpec) -> String {
+    let asks = match spec.asks_first() {
+        false => "",
+        true => {
+            " Each change of a file and each command that changes something waits until the \
+             user allows it. If the user refuses, do not reach the same goal another way."
+        }
+    };
     let place = match spec.chat_kind {
+        _ if spec.on_host() => {
+            "You work as the user on this computer: the home folder and the whole file system \
+             are open to you where the user may write, with the network and SSH. You are not \
+             root: to change the system itself, use the Veyl tools, not sudo. If this chat \
+             belongs to a project, it is the working directory, and if the project has a \
+             CLAUDE.md or AGENTS.md, read it before you change anything. When a decision is \
+             the user's, ask them instead of guessing."
+        }
         ChatKind::Assistant if spec.tools.is_empty() => {
             "This chat has no project: you have only the Veyl tools, no files and no shell."
         }
@@ -76,7 +115,7 @@ pub(crate) fn instructions(spec: &RunSpec) -> String {
          create and open projects, update Veyl or return to its previous version. Look up program \
          identifiers with the search, do not guess them.\n\
          \n\
-         {place}\n\
+         {place}{asks}\n\
          \n\
          Some actions wait until the user confirms them on the screen. If the user refuses or the \
          confirmation expires, accept that: do not repeat the action and do not reach the same \

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 use veyl_agent::{
-    Agent, AgentEvent, ChatKind, Local, PluginMount, RunHandle, RunSpec, Worktrees,
+    Agent, AgentEvent, AgentMode, ChatKind, Local, PluginMount, RunHandle, RunSpec, Worktrees,
     claude_config_dir, git_dir, tools_dir,
 };
 use veyl_proto::{AgentState, ErrorCode, Language, Role, Turn};
@@ -84,6 +84,7 @@ impl Desk {
             lang: Language::En,
             tools: Vec::new(),
             plugins: Vec::new(),
+            mode: AgentMode::Strict,
         }
     }
 
@@ -132,6 +133,30 @@ while :; do sleep 0.05; done
     ));
     let note = fs::read_to_string(desk.project.join("note")).unwrap();
     assert_eq!(note, "stopped\n");
+}
+
+#[tokio::test]
+async fn a_run_in_auto_mode_works_in_the_home_folder() {
+    let Some(desk) = Desk::new() else { return };
+    fs::write(desk.home().join("private.txt"), "private").unwrap();
+    let script = r#"
+echo changed >> "$HOME/private.txt"
+seen=""
+for path in "$VEYLD" "$AGENT"; do [ -e "$path" ] && seen="$seen ${path##*/}"; done
+echo '{"type":"result","is_error":false,"result":"'"$(pwd)$seen"'"}'
+"#
+    .replace("$VEYLD", desk.user_socket.to_str().unwrap())
+    .replace("$AGENT", desk.agent_socket.to_str().unwrap());
+    let mut spec = desk.spec(Local::Claude, desk.in_project());
+    spec.mode = AgentMode::Auto;
+    let end = desk.agent(&script).start(spec).unwrap().events.recv().await;
+    let expected = format!("{} agent.sock", desk.project.display());
+    assert!(
+        matches!(&end, Some(AgentEvent::Finished { text, .. }) if *text == expected),
+        "{end:?}"
+    );
+    let private = fs::read_to_string(desk.home().join("private.txt")).unwrap();
+    assert_eq!(private, "privatechanged\n");
 }
 
 #[tokio::test]
@@ -269,6 +294,7 @@ echo '{"type":"done"}'
         lang: Language::En,
         tools: Vec::new(),
         plugins: Vec::new(),
+        mode: AgentMode::Strict,
     };
     let mut run = desk.agent("").start(spec).unwrap();
     let mut events = Vec::new();

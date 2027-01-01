@@ -186,6 +186,7 @@ impl Core {
             agent_socket: self.config.agent_socket(),
             token,
             language,
+            mode: new.chat.mode,
             tools: tools.names.clone(),
             plugins: tools.mounts.clone(),
         };

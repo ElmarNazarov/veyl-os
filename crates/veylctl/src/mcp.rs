@@ -25,6 +25,26 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 const INSTRUCTIONS: &str = "These tools change the user's computer through Veyl. Some of them \
 wait until the user confirms, for up to 15 minutes. If the user refuses, do not try again.";
 
+/// Claude Code asks it before a change, in the modes that ask first. It is
+/// `--permission-prompt-tool`, with the input and answer that Claude Code gives it.
+const APPROVE: &str = "approve_change";
+
+fn approve_tool() -> Value {
+    json!({
+        "name": APPROVE,
+        "description": "Veyl asks the user with it before a change. Do not call it yourself.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "tool_name": {"type": "string"},
+                "input": {"type": "object"},
+                "tool_use_id": {"type": "string"},
+            },
+            "required": ["tool_name", "input"],
+        },
+    })
+}
+
 struct Server {
     socket: PathBuf,
     token: String,
@@ -43,7 +63,10 @@ pub async fn serve(added: Option<String>) -> Result<(), Failure> {
     let server = Arc::new(Server {
         socket: variable("VEYL_AGENT_SOCKET")?.into(),
         token: variable("VEYL_RUN_TOKEN")?,
-        tools: tools::all(),
+        tools: tools::all()
+            .into_iter()
+            .chain([(String::new(), approve_tool())])
+            .collect(),
         added,
     });
 
@@ -134,6 +157,15 @@ impl Server {
                 let tools: Vec<&Value> = self.tools.iter().map(|(_, tool)| tool).collect();
                 reply(success(id, json!({"tools": tools})));
             }
+            "tools/call" if params["name"] == APPROVE => {
+                let (server, output, id) = (self.clone(), output.clone(), id.clone());
+                let (key, arguments) = (id.to_string(), params["arguments"].clone());
+                let call = tokio::spawn(async move {
+                    let result = server.approve(arguments).await;
+                    drop(output.send(success(&id, result)));
+                });
+                running.insert(key, call.abort_handle());
+            }
             "tools/call" => {
                 let called = params["name"].as_str().unwrap_or_default();
                 let Some((action_type, _)) =
@@ -198,6 +230,31 @@ impl Server {
             ),
         };
         tool_result(self.redact(text), is_error)
+    }
+
+    /// Whether the agent may make a change. Without an answer from Veyl, no.
+    async fn approve(&self, arguments: Value) -> Value {
+        let input = arguments["input"].clone();
+        let asked = json!({"token": self.token, "tool": arguments["tool_name"], "input": input});
+        let answered = match Connection::open(&self.socket).await {
+            Ok(mut connection) => connection.call("changes.approve", asked).await,
+            Err(e) => Err(e),
+        };
+        let answer = match answered {
+            Ok(answer) if answer["allowed"] == true => {
+                json!({"behavior": "allow", "updatedInput": input})
+            }
+            Ok(_) => json!({
+                "behavior": "deny",
+                "message": "The user did not allow this change, so it was not made. Do not \
+                            reach the same goal another way unless the user asks.",
+            }),
+            Err(e) => json!({
+                "behavior": "deny",
+                "message": self.redact(format!("Veyl could not ask the user: {}", e.message())),
+            }),
+        };
+        tool_result(answer.to_string(), false)
     }
 
     /// Without tools if the server does not work. Veyld tells the user why.

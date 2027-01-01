@@ -1,4 +1,4 @@
-use veyl_proto::{ErrorCode, Role};
+use veyl_proto::{AgentMode, ErrorCode, Role};
 use veyl_store::Store;
 
 #[test]
@@ -7,7 +7,9 @@ fn migrates_from_empty_and_reopens() {
     let path = dir.path().join("sub/state.db");
     let chat = {
         let store = Store::open(&path).unwrap();
-        store.create_chat(None, "first", "claude", None).unwrap()
+        store
+            .create_chat(None, "first", "claude", None, AgentMode::Ask)
+            .unwrap()
     };
     let store = Store::open(&path).unwrap();
     assert_eq!(store.list_chats().unwrap(), vec![chat]);
@@ -32,16 +34,18 @@ fn creates_renames_and_sets_the_session_of_a_chat() {
         .create_project("Site", "/home/u/Projects/site")
         .unwrap();
     let chat = store
-        .create_chat(Some(&project.id), "a", "claude", None)
+        .create_chat(Some(&project.id), "a", "claude", None, AgentMode::Ask)
         .unwrap();
     assert_eq!(chat.project_id.as_deref(), Some(project.id.as_str()));
     assert_eq!(store.rename_chat(&chat.id, "b").unwrap().title, "b");
+    let strict = store.set_chat_mode(&chat.id, AgentMode::Strict).unwrap();
+    assert_eq!(strict.mode, AgentMode::Strict);
     let updated = store.set_chat_agent_session(&chat.id, Some("s1")).unwrap();
     assert_eq!(updated.agent_session.as_deref(), Some("s1"));
     assert_eq!(store.list_chats().unwrap(), vec![updated]);
 
     let missing = store
-        .create_chat(Some("nope"), "x", "claude", None)
+        .create_chat(Some("nope"), "x", "claude", None, AgentMode::Ask)
         .unwrap_err();
     assert_eq!(missing.code, ErrorCode::NotFound);
     let missing = store.rename_chat("nope", "x").unwrap_err();
@@ -66,8 +70,12 @@ fn creates_lists_and_archives_projects() {
 #[test]
 fn pages_through_ten_thousand_messages() {
     let store = Store::open_in_memory().unwrap();
-    let chat = store.create_chat(None, "long", "claude", None).unwrap();
-    let other = store.create_chat(None, "other", "claude", None).unwrap();
+    let chat = store
+        .create_chat(None, "long", "claude", None, AgentMode::Ask)
+        .unwrap();
+    let other = store
+        .create_chat(None, "other", "claude", None, AgentMode::Ask)
+        .unwrap();
     store
         .add_message(&other.id, None, Role::User, "elsewhere")
         .unwrap();

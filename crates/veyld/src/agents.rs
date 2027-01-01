@@ -226,6 +226,7 @@ impl AgentPort for Agents {
             lang: run.language,
             tools: run.tools,
             plugins: run.plugins,
+            mode: run.mode,
         });
         let run = started.map_err(from_agent)?;
         let canceller = run.canceller();

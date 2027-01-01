@@ -16,6 +16,7 @@ fn agent(row: &Row) -> rusqlite::Result<Agent> {
         account: row.get("account")?,
         command: from_json(row, "command")?,
         model: row.get("model")?,
+        mode: from_name(row, "mode")?,
         status: AgentStatus::default(),
     })
 }
@@ -33,12 +34,13 @@ impl Store {
     pub fn save_agent(&self, agent: &Agent) -> Result<Agent> {
         self.conn.execute(
             "INSERT INTO agents (id, kind, name, sign, enabled, removed, address, account,
-                                 command, model)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                                 command, model, mode)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT (id) DO UPDATE SET
                  name = excluded.name, sign = excluded.sign, enabled = excluded.enabled,
                  removed = excluded.removed, address = excluded.address,
-                 account = excluded.account, command = excluded.command, model = excluded.model",
+                 account = excluded.account, command = excluded.command, model = excluded.model,
+                 mode = excluded.mode",
             params![
                 agent.id,
                 name(&agent.kind)?,
@@ -50,6 +52,7 @@ impl Store {
                 agent.account,
                 json(&agent.command)?,
                 agent.model,
+                name(&agent.mode)?,
             ],
         )?;
         self.agent(&agent.id)

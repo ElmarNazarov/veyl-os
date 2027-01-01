@@ -5,7 +5,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
-use veyl_proto::{Action, Answer, Decision, ErrorCode, Message};
+use veyl_proto::{Action, AgentMode, Answer, Decision, ErrorCode, Message};
 
 use crate::chats::NewChat;
 use crate::daemon::Core;
@@ -43,6 +43,15 @@ struct CreateChat {
     agent_id: Option<String>,
     #[serde(default)]
     worktree: bool,
+    /// The agent's own if `None`.
+    mode: Option<AgentMode>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatMode {
+    chat_id: String,
+    mode: AgentMode,
 }
 
 #[derive(Deserialize)]
@@ -151,6 +160,16 @@ struct CallTool {
     arguments: Value,
 }
 
+/// A change that the agent wants to make with a tool of its own.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ApproveChange {
+    token: String,
+    tool: String,
+    #[serde(default)]
+    input: Value,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Paste {
@@ -192,6 +211,11 @@ pub async fn agent(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply
             core.call_tool(call.token, call.server, call.tool, call.arguments)
                 .await?
         }
+        "changes.approve" => {
+            let change: ApproveChange = params(given)?;
+            let allowed = core.approve_change(change.token, change.tool, change.input);
+            json!({"allowed": allowed.await?})
+        }
         _ => {
             return Err(Error::new(
                 ErrorCode::Unauthorized,
@@ -203,7 +227,13 @@ pub async fn agent(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply
 }
 
 pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply> {
-    if ["actions.request", "tools.list", "tools.call"].contains(&method)
+    if [
+        "actions.request",
+        "tools.list",
+        "tools.call",
+        "changes.approve",
+    ]
+    .contains(&method)
         || given.get("token").is_some()
     {
         return Err(Error::new(
@@ -230,6 +260,7 @@ pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply>
                 title: title(new.title)?,
                 agent_id: new.agent_id,
                 worktree: new.worktree,
+                mode: new.mode,
             });
             json!(created.await?)
         }
@@ -246,6 +277,15 @@ pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply>
                 Ok(chat)
             });
             json!(renamed.await?)
+        }
+        "chats.mode" => {
+            let ChatMode { chat_id, mode } = params(given)?;
+            let changed = state.call(move |s| {
+                let chat = s.store.set_chat_mode(&chat_id, mode)?;
+                s.hub.emit("chat.changed", &chat);
+                Ok(chat)
+            });
+            json!(changed.await?)
         }
         "chats.history" => json!({"messages": history(core, params(given)?).await?}),
         "runs.start" => {

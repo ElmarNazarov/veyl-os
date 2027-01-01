@@ -33,6 +33,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0006_providers.sql"),
     include_str!("../migrations/0007_agents.sql"),
     include_str!("../migrations/0008_tools.sql"),
+    include_str!("../migrations/0009_modes.sql"),
 ];
 
 pub struct Store {
@@ -125,7 +126,11 @@ mod tests {
         assert_eq!(store.history("a", None, 9).unwrap()[0].text, "hello");
         assert_eq!(store.get_setting("theme").unwrap().unwrap(), "light");
         for chat in &chats {
-            assert!(store.agent(&chat.agent_id).unwrap().enabled);
+            let agent = store.agent(&chat.agent_id).unwrap();
+            assert!(agent.enabled);
+            // What they did before, until the user changes it.
+            assert_eq!(chat.mode, veyl_proto::AgentMode::Strict);
+            assert_eq!(agent.mode, veyl_proto::AgentMode::Ask);
         }
     }
 

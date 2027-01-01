@@ -46,6 +46,20 @@ pub enum AgentSign {
     Wave,
 }
 
+/// How much an agent on this computer may do in a chat, and what it asks first.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentMode {
+    /// The user's files, network and SSH, without asking. It still asks about
+    /// choices, and changes of the system still need a confirmation.
+    Auto,
+    /// The same, but each change waits until the user allows it.
+    #[default]
+    Ask,
+    /// Only the project folder, and each change waits until the user allows it.
+    Strict,
+}
+
 /// Whether an agent can answer right now.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -83,6 +97,9 @@ pub struct Agent {
     pub command: Vec<String>,
     /// `None` leaves the choice to the agent.
     pub model: Option<String>,
+    /// What new chats with it start with.
+    #[serde(default)]
+    pub mode: AgentMode,
     #[serde(flatten)]
     pub status: AgentStatus,
 }

@@ -180,17 +180,21 @@ pub(crate) fn settings(spec: &RunSpec) -> String {
         ChatKind::Assistant => None,
         ChatKind::Project { path, .. } => Some(path),
     };
-    // Bubblewrap is the sandbox. Without a project, "read-only" makes Codex refuse
+    // Bubblewrap is the sandbox. Without files, "read-only" makes Codex refuse
     // its patch tool, the only file tool that cannot be switched off.
-    let sandbox = match project {
-        Some(_) => "danger-full-access",
-        None => "read-only",
+    let sandbox = match spec.has_files() {
+        true => "danger-full-access",
+        false => "read-only",
+    };
+    let web_search = match spec.on_host() {
+        true => "live",
+        false => "disabled",
     };
     let mut toml = format!(
         "approval_policy = \"never\"\n\
          sandbox_mode = \"{sandbox}\"\n\
          cli_auth_credentials_store = \"file\"\n\
-         web_search = \"disabled\"\n\
+         web_search = \"{web_search}\"\n\
          check_for_update_on_startup = false\n\
          developer_instructions = {}\n\
          [history]\n\
@@ -254,7 +258,7 @@ pub(crate) fn settings(spec: &RunSpec) -> String {
         }
     }
     toml.push_str("[features]\n");
-    let file_tools = if project.is_none() { FILE_TOOLS } else { &[] };
+    let file_tools = if spec.has_files() { &[] } else { FILE_TOOLS };
     let hooks = spec.plugins.iter().any(|plugin| plugin.hooks);
     for feature in OFF.iter().chain(file_tools) {
         let on = match *feature {
@@ -388,7 +392,7 @@ fn tool(item: &Value) -> Option<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Local, PluginMount, claude};
+    use crate::{AgentMode, Local, PluginMount, claude, sandbox};
     use std::ffi::OsStr;
     use veyl_proto::Language;
 
@@ -454,6 +458,7 @@ mod tests {
             lang: Language::En,
             tools: vec!["house".into()],
             plugins: vec![plugin],
+            mode: AgentMode::Strict,
         };
         let has = |text: &str, parts: &[&str]| {
             for part in parts {
@@ -473,7 +478,7 @@ mod tests {
         let line = |args: Vec<OsString>| args.join(OsStr::new(" ")).into_string().unwrap();
         has(&line(args(&spec)), &["--dangerously-bypass-hook-trust"]);
         has(
-            &line(claude::args(&spec)),
+            &line(claude::args(&spec, Path::new(sandbox::MCP_CONFIG))),
             &[
                 "--strict-mcp-config",
                 "--tools Skill --allowedTools Skill,mcp__veyl__*,mcp__house__*",
