@@ -55,7 +55,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: sigstore/cosign-installer@v4.1.4
       - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+        run: bash .github/scripts/free-disk.sh
       - name: Check the origin of the NVIDIA modules
         run: |
           set -euo pipefail
@@ -77,7 +77,7 @@ jobs:
         # A file of a GitHub release may have at most 2 GiB.
         run: |
           set -euo pipefail
-          cd output
+          cd "${VEYL_OUTPUT:-output}"
           sudo chown "$USER" veyl.iso
           mv veyl.iso "veyl-$VEYL_VERSION-x86_64.iso"
           sha256sum ./*.iso > SHA256SUMS
@@ -86,8 +86,8 @@ jobs:
         with:
           name: installer
           path: |
-            output/*.part*
-            output/SHA256SUMS
+            ${{ env.VEYL_OUTPUT || 'output' }}/*.part*
+            ${{ env.VEYL_OUTPUT || 'output' }}/SHA256SUMS
           compression-level: 0
           retention-days: 3
 

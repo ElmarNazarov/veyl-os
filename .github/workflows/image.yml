@@ -2,9 +2,9 @@ name: image
 on:
   push:
     branches: [main]
-    paths: [image/**, crates/**, shell/**, Cargo.*, .github/workflows/image.yml]
+    paths: [image/**, crates/**, shell/**, Cargo.*, .github/workflows/image.yml, .github/scripts/**]
   pull_request:
-    paths: [image/**, crates/**, shell/**, Cargo.*, .github/workflows/image.yml]
+    paths: [image/**, crates/**, shell/**, Cargo.*, .github/workflows/image.yml, .github/scripts/**]
 
 permissions:
   contents: read
@@ -17,5 +17,5 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+        run: bash .github/scripts/free-disk.sh
       - run: bash image/build.sh image
