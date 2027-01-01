@@ -4,8 +4,8 @@ use async_trait::async_trait;
 use std::path::PathBuf;
 use tokio::sync::mpsc;
 use veyl_proto::{
-    Action, ActionOutcome, Agent, AgentStatus, Answer, AppEntry, ErrorBody, Language, Model,
-    Project, Turn, UndoData,
+    Action, ActionOutcome, Agent, AgentMode, AgentStatus, Answer, AppEntry, ErrorBody, Language,
+    Model, Project, Turn, UndoData,
 };
 use veyl_remote::Secret;
 
@@ -78,6 +78,8 @@ pub struct AgentRun {
     pub agent_socket: PathBuf,
     pub token: Token,
     pub language: Language,
+    /// Of the chat, as it was when the run began.
+    pub mode: AgentMode,
     /// Tool servers and plugins that the user gave to this agent.
     pub tools: Vec<String>,
     pub plugins: Vec<PluginMount>,

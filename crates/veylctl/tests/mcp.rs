@@ -126,6 +126,7 @@ fn lists_one_tool_per_action() {
             "project_open",
             "system_update",
             "system_rollback",
+            "approve_change",
         ]
     );
     for tool in tools {
@@ -175,6 +176,32 @@ fn a_call_sends_the_action_with_the_token() {
     // A tool without parameters may be called without arguments.
     let response = mcp.request(2, "tools/call", json!({"name": "app_list"}));
     assert_eq!(response["result"]["isError"], false);
+}
+
+/// Claude Code asks this tool before a change, in the modes that ask first.
+#[test]
+fn approve_change_passes_the_answer_of_the_user_to_the_agent() {
+    let fake = Fake::agent(|request, stream| {
+        let allowed = request.params["tool"] == "Edit";
+        ok(stream, request, json!({"allowed": allowed}));
+    });
+    let mut mcp = Mcp::start(&fake);
+    let answer = |mcp: &mut Mcp, id, tool: &str| {
+        let input = json!({"file_path": "/a"});
+        let arguments = json!({"tool_name": tool, "input": input, "tool_use_id": "u"});
+        let result = mcp.call(id, "approve_change", arguments);
+        let text = result["content"][0]["text"].as_str().unwrap().to_owned();
+        serde_json::from_str::<Value>(&text).unwrap()
+    };
+    let allowed = answer(&mut mcp, 1, "Edit");
+    assert_eq!(
+        allowed,
+        json!({"behavior": "allow", "updatedInput": {"file_path": "/a"}})
+    );
+    let params = fake.params("changes.approve");
+    assert_eq!(params["token"], TOKEN);
+    assert_eq!(params["input"], json!({"file_path": "/a"}));
+    assert_eq!(answer(&mut mcp, 2, "Bash")["behavior"], "deny");
 }
 
 #[test]

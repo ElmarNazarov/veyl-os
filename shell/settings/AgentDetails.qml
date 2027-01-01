@@ -142,6 +142,15 @@ Column {
         options: (root.agent.kind === "models" ? [] : [{ value: "", text: I18n.t("agent.model.auto") }]).concat(root.models.map(m => ({ value: m.id, text: m.name })))
         onPicked: value => root.change({ model: value }, modelRow.result)
     }
+    PickRow {
+        id: modeRow
+        visible: !root.remote
+        title: I18n.t("agent.mode")
+        note: I18n.t("agent.mode.note")
+        value: root.agent.mode ?? "ask"
+        options: ["auto", "ask", "strict"].map(m => ({ value: m, text: I18n.t("mode." + m) }))
+        onPicked: value => root.change({ mode: value }, modeRow.result)
+    }
     SettingRow {
         visible: root.modelsError !== null
         title: I18n.t("agent.model")

@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use std::path::Path;
 use veyl_agent::Worktrees;
-use veyl_proto::{Chat, Worktree};
+use veyl_proto::{AgentMode, Chat, Worktree};
 
 use crate::daemon::Core;
 use crate::error::{Error, Result};
@@ -14,6 +14,8 @@ pub struct NewChat {
     /// The default agent if `None`.
     pub agent_id: Option<String>,
     pub worktree: bool,
+    /// The agent's own if `None`.
+    pub mode: Option<AgentMode>,
 }
 
 impl Core {
@@ -53,9 +55,13 @@ impl Core {
         let made: Option<Worktree> = worktree.as_ref().map(|(_, made)| made.clone());
         let created = self.state.call(move |s| {
             let project = new.project_id.as_deref();
-            let chat = s
-                .store
-                .create_chat(project, &new.title, &agent.id, made.as_ref())?;
+            let chat = s.store.create_chat(
+                project,
+                &new.title,
+                &agent.id,
+                made.as_ref(),
+                new.mode.unwrap_or(agent.mode),
+            )?;
             s.hub.emit("chat.changed", &chat);
             Ok(chat)
         });

@@ -1,5 +1,5 @@
 use serde_json::json;
-use veyl_proto::{Action, ActionOutcome, AppArgs, ErrorCode, JournalState, UndoData};
+use veyl_proto::{Action, ActionOutcome, AgentMode, AppArgs, ErrorCode, JournalState, UndoData};
 use veyl_store::Store;
 
 fn action() -> Action {
@@ -68,7 +68,9 @@ fn an_entry_without_undo_data_cannot_be_undone() {
 #[test]
 fn lists_newest_first_up_to_the_limit() {
     let store = Store::open_in_memory().unwrap();
-    let chat = store.create_chat(None, "c", "claude", None).unwrap();
+    let chat = store
+        .create_chat(None, "c", "claude", None, AgentMode::Ask)
+        .unwrap();
     let (run, _) = store.start_run(&chat.id, "a", "k").unwrap();
     let first = store.journal_begin(Some(&run.id), &action()).unwrap();
     assert_eq!(first.run_id, Some(run.id));

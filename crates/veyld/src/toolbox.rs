@@ -44,6 +44,8 @@ struct Kit {
     project: Option<PathBuf>,
     language: Language,
     offers: Vec<Offer>,
+    /// The user has allowed the agent's own changes for the rest of this run.
+    changes_allowed: AtomicBool,
 }
 
 struct Offer {
@@ -177,6 +179,7 @@ impl Toolbox {
             project: project.map(Path::to_owned),
             language,
             offers,
+            changes_allowed: AtomicBool::new(false),
         };
         let mut kits = self.kits.lock().expect("not poisoned");
         kits.insert(run_id.into(), Arc::new(kit));
@@ -269,7 +272,11 @@ impl Core {
         let known = session.tools().iter().find(|known| known.name == tool);
         let known = known.ok_or_else(|| Error::new(ErrorCode::NotFound, "no such tool"))?;
         if offer.ask && !known.only_reads() && !offer.allowed.load(Ordering::Relaxed) {
-            self.agree(&run_id, &kit, offer, known, &arguments).await?;
+            let title = known.title.as_deref().unwrap_or(&known.name);
+            let text = format!("{}: {title}", offer.title);
+            if self.agree(&run_id, &kit, text, &arguments).await? == Answer::Other {
+                offer.allowed.store(true, Ordering::Relaxed);
+            }
         }
         let result = session.call(&tool, &arguments).await?;
         if json_len(&result) > PAYLOAD_BYTES {
@@ -310,20 +317,39 @@ impl Core {
         session.as_ref().map_err(|e| e.clone().into())
     }
 
+    /// A change that the agent makes with a tool of its own (a file, a command),
+    /// in a mode that asks first. `false` if the user refused.
+    pub async fn approve_change(&self, token: String, tool: String, input: Value) -> Result<bool> {
+        let run_id = self.state.call(move |s| s.authorize(&token)).await?;
+        let kit = self.toolbox.kit(&run_id)?;
+        if kit.changes_allowed.load(Ordering::Relaxed) {
+            return Ok(true);
+        }
+        let text = cut(&tool, 200).to_owned();
+        match self.agree(&run_id, &kit, text, &input).await {
+            Ok(answer) => {
+                if answer == Answer::Other {
+                    kit.changes_allowed.store(true, Ordering::Relaxed);
+                }
+                Ok(true)
+            }
+            Err(e) if e.0.code == ErrorCode::Denied => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Asks whether a tool may run. `Other` allows the rest of the run.
     async fn agree(
         &self,
         run_id: &str,
         kit: &Kit,
-        offer: &Offer,
-        tool: &Tool,
+        mut text: String,
         arguments: &Value,
-    ) -> Result<()> {
+    ) -> Result<Answer> {
         let words = match kit.language {
             Language::Ru => ["Разрешить", "Отказать", "Разрешить до конца ответа"],
             Language::En => ["Allow", "Refuse", "Allow until the answer is ready"],
         };
-        let title = tool.title.as_deref().unwrap_or(&tool.name);
-        let mut text = format!("{}: {title}", offer.title);
         let given = arguments.as_object().into_iter().flatten();
         for (name, value) in given {
             let value = value
@@ -351,11 +377,7 @@ impl Core {
         };
         let time = Duration::from_secs(self.config.approval_ttl_secs.max(0) as u64);
         match tokio::time::timeout(time, answer).await {
-            Ok(Ok(Answer::Yes)) => Ok(()),
-            Ok(Ok(Answer::Other)) => {
-                offer.allowed.store(true, Ordering::Relaxed);
-                Ok(())
-            }
+            Ok(Ok(answer @ (Answer::Yes | Answer::Other))) => Ok(answer),
             _ => Err(Error::denied("the user refused, or did not answer in time")),
         }
     }

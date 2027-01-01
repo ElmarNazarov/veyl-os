@@ -40,6 +40,8 @@ Unknown lines are ignored. Standard error is not shown in the chat.
 
 It runs in the same sandbox as Claude and Codex: its own files are read-only, a project
 folder is writable, the rest of the home folder is not there, and the internet works.
+In a chat in the Auto mode it sees the whole file system as the user instead, with
+SSH. It cannot ask before each change, so Ask works like Strict for it.
 The command is a list of arguments, never a shell line. The first is the full path of
 the program. Other arguments that are full paths of existing files are shown to it too.
 

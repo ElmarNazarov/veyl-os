@@ -158,6 +158,7 @@ impl Place {
             git_dir: None,
             mounts,
             agent_socket: None,
+            host: false,
         };
         let args = command[1..].iter().map(Into::into).collect();
         let line = sandbox::command(&sandbox, &program, args);

@@ -26,9 +26,14 @@ FocusScope {
     // Created, but its first request failed; another try goes to the same chat.
     property string draftChat: ""
     property string keptFolder: ""
+    // What the agent may do: "auto", "ask" or "strict". A new chat takes the agent's own.
+    property string draftMode: ""
+    readonly property bool local: agentKind !== "" && !Veyld.isRemote(Veyld.agentOf(agentId))
+    readonly property string mode: chatId !== "" ? chat?.mode ?? "strict" : draftMode || (Veyld.agentOf(agentId)?.mode ?? "ask")
     readonly property string draftKind: Ui.chatProject + agentId + Ui.chatWorktree
     onDraftKindChanged: {
         draftChat = "";
+        draftMode = "";
         error = null;
     }
 
@@ -117,7 +122,7 @@ FocusScope {
         root.sending = true;
         root.error = null;
         root.keptFolder = "";
-        const start = { project: Ui.chatProject, agent: root.agentId, worktree: Ui.chatWorktree };
+        const start = { project: Ui.chatProject, agent: root.agentId, worktree: Ui.chatWorktree, mode: root.mode };
         Veyld.ask(root.chatId || root.draftChat, start, prompt, root.draftKey, (id, error) => {
             root.sending = false;
             if (error) {
@@ -131,6 +136,15 @@ FocusScope {
             if (Ui.chatId !== id)
                 Ui.chatId = id;
         });
+    }
+
+    function changeMode(mode: string): void {
+        if (root.chatId === "") {
+            root.draftMode = mode;
+            return;
+        }
+        root.error = null;
+        Veyld.request("chats.mode", { chat_id: root.chatId, mode: mode }, (chat, error) => root.error = error);
     }
 
     function archive(): void {
@@ -199,6 +213,16 @@ FocusScope {
                         text: root.chat?.worktree?.branch ?? ""
                     }
                 }
+            }
+            // Always in sight: how much the agent of this chat may do without asking.
+            Segmented {
+                visible: Veyld.ready && root.local
+                implicitWidth: 228
+                implicitHeight: 32
+                label: I18n.t("chat.mode")
+                value: root.mode
+                options: ["auto", "ask", "strict"].map(m => ({ value: m, text: I18n.t("mode." + m) }))
+                onPicked: value => root.changeMode(value)
             }
             IconButton {
                 visible: branch.visible
@@ -341,7 +365,7 @@ FocusScope {
                     wrapMode: Text.Wrap
                     secondary: true
                     lineHeight: 1.3
-                    text: I18n.t(["alex", "models"].includes(root.agentKind) ? "chat.scope_" + root.agentKind : !root.project ? "chat.scope" : Ui.chatWorktree ? "chat.scope_branch" : "chat.scope_project")
+                    text: !root.local ? I18n.t("chat.scope_" + root.agentKind) : [root.project && Ui.chatWorktree ? I18n.t("chat.scope_branch") : "", I18n.t("chat.mode." + root.mode + ".note"), root.agentKind !== "claude" && root.mode !== "auto" ? I18n.t("chat.mode.limited") : ""].filter(s => s).join(" ")
                 }
                 RowLayout {
                     Layout.alignment: Qt.AlignHCenter

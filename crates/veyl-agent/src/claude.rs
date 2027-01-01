@@ -1,31 +1,55 @@
 //! Arguments, environment and MCP configuration for Claude Code.
 
-use crate::sandbox::{self, Mount};
-use crate::{ChatKind, RunSpec, config, context};
+use crate::sandbox::Mount;
+use crate::{RunSpec, config, context};
 use serde_json::{Map, json};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 const FILE_TOOLS: &str = "Read,Edit,Write,Glob,Grep,Bash";
+/// What may run without the user in the modes that ask before a change.
+const READ_TOOLS: &[&str] = &["Read", "Glob", "Grep"];
+/// The same on the host. They change nothing there.
+const HOST_READ_TOOLS: &[&str] = &["WebFetch", "WebSearch", "TodoWrite"];
 const VEYL_TOOLS: &str = "mcp__veyl__*";
+/// The tool of `veylctl mcp` that asks the user about a change.
+const APPROVE_TOOL: &str = "mcp__veyl__approve_change";
 
 /// The prompt is not here: it goes through stdin, like messages during the run.
-pub(crate) fn args(spec: &RunSpec) -> Vec<OsString> {
-    let mut tools = match spec.chat_kind {
-        ChatKind::Assistant => Vec::new(),
-        ChatKind::Project { .. } => vec![FILE_TOOLS],
+/// `mcp` is where the agent finds its MCP configuration.
+pub(crate) fn args(spec: &RunSpec, mcp: &Path) -> Vec<OsString> {
+    let host = spec.on_host();
+    let mut tools = match (host, spec.has_files()) {
+        // All of them.
+        (true, _) => vec!["default"],
+        (false, true) => vec![FILE_TOOLS],
+        (false, false) => Vec::new(),
     };
+    let mut allowed: Vec<String> = Vec::new();
+    if spec.asks_first() && spec.has_files() {
+        allowed.extend(READ_TOOLS.iter().map(|tool| (*tool).to_owned()));
+        if host {
+            allowed.extend(HOST_READ_TOOLS.iter().map(|tool| (*tool).to_owned()));
+        }
+    }
+    let mut extra = Vec::new();
     if spec.plugins.iter().any(|plugin| plugin.skills) {
-        tools.push("Skill");
+        extra.push("Skill");
     }
-    let in_project = matches!(spec.chat_kind, ChatKind::Project { .. });
-    if in_project && spec.plugins.iter().any(|plugin| plugin.helpers) {
-        tools.push("Agent");
+    if spec.has_files() && spec.plugins.iter().any(|plugin| plugin.helpers) {
+        extra.push("Agent");
     }
-    let mut allowed: Vec<String> = tools.iter().map(|tool| (*tool).to_owned()).collect();
+    if !host {
+        tools.extend(&extra);
+    }
+    allowed.extend(extra.iter().map(|tool| (*tool).to_owned()));
     allowed.push(VEYL_TOOLS.into());
     allowed.extend(spec.tools.iter().map(|name| format!("mcp__{name}__*")));
     let (tools, allowed) = (tools.join(","), allowed.join(","));
+    let permission_mode = match spec.asks_first() {
+        false => "bypassPermissions",
+        true => "manual",
+    };
     let instructions = context::instructions(spec);
     let mut args: Vec<OsString> = [
         "-p",
@@ -38,9 +62,9 @@ pub(crate) fn args(spec: &RunSpec) -> Vec<OsString> {
         "--replay-user-messages",
         "--strict-mcp-config",
         "--mcp-config",
-        sandbox::MCP_CONFIG,
+        &mcp.to_string_lossy(),
         "--permission-mode",
-        "dontAsk",
+        permission_mode,
         // No settings, hooks, skills or instructions from files. An earlier run
         // could have written them.
         "--setting-sources",
@@ -54,6 +78,9 @@ pub(crate) fn args(spec: &RunSpec) -> Vec<OsString> {
     ]
     .map(OsString::from)
     .into();
+    if spec.asks_first() {
+        args.extend(["--permission-prompt-tool".into(), APPROVE_TOOL.into()]);
+    }
     for plugin in &spec.plugins {
         // Its tool servers are not loaded, because of `--strict-mcp-config`.
         args.extend(["--plugin-dir".into(), plugin.folder.clone().into()]);
@@ -96,6 +123,7 @@ pub(crate) fn mounts(
     transcripts: PathBuf,
     state_file: &Path,
     mcp_config: &Path,
+    mcp_at: &Path,
 ) -> Vec<Mount> {
     let same = |path: PathBuf| Mount::Writable {
         from: path.clone(),
@@ -112,7 +140,7 @@ pub(crate) fn mounts(
         },
         Mount::ReadOnly {
             from: mcp_config.to_owned(),
-            to: sandbox::MCP_CONFIG.into(),
+            to: mcp_at.to_owned(),
         },
     ];
     mounts.extend(spec.plugins.iter().map(|plugin| Mount::ReadOnly {
@@ -142,4 +170,59 @@ pub(crate) fn mcp_config(spec: &RunSpec) -> String {
         servers.insert(name.clone(), server(&["mcp", "--server", name]));
     }
     json!({ "mcpServers": servers }).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{AgentMode, ChatKind, Local};
+    use std::ffi::OsStr;
+    use veyl_proto::Language;
+
+    fn line(mode: AgentMode, chat_kind: ChatKind) -> String {
+        let spec = RunSpec {
+            run_id: "r".into(),
+            agent: Local::Claude,
+            model: None,
+            history: Vec::new(),
+            chat_kind,
+            prompt: "x".into(),
+            resume_session: None,
+            agent_socket: "/run/a.sock".into(),
+            token: "t".into(),
+            lang: Language::En,
+            tools: Vec::new(),
+            plugins: Vec::new(),
+            mode,
+        };
+        let args = args(&spec, Path::new("/m.json"));
+        args.join(OsStr::new(" ")).into_string().unwrap()
+    }
+
+    #[test]
+    fn each_mode_has_its_tools_and_asks_for_changes_or_not() {
+        let project = || ChatKind::Project {
+            path: "/home/u/web".into(),
+            git_dir: None,
+        };
+        let auto = line(AgentMode::Auto, ChatKind::Assistant);
+        assert!(auto.contains("--mcp-config /m.json --permission-mode bypassPermissions"));
+        assert!(auto.contains("--tools default --allowedTools mcp__veyl__*"));
+        assert!(!auto.contains("--permission-prompt-tool"));
+
+        let ask = line(AgentMode::Ask, project());
+        assert!(ask.contains("--permission-mode manual"));
+        assert!(ask.ends_with("--permission-prompt-tool mcp__veyl__approve_change"));
+        assert!(ask.contains(
+            "--tools default --allowedTools Read,Glob,Grep,WebFetch,WebSearch,TodoWrite,mcp__veyl__*"
+        ));
+
+        let strict = line(AgentMode::Strict, project());
+        assert!(strict.contains("--permission-prompt-tool mcp__veyl__approve_change"));
+        assert!(strict.contains(
+            "--tools Read,Edit,Write,Glob,Grep,Bash --allowedTools Read,Glob,Grep,mcp__veyl__*"
+        ));
+        let alone = line(AgentMode::Strict, ChatKind::Assistant);
+        assert!(alone.contains("--tools  --allowedTools mcp__veyl__*"));
+    }
 }

@@ -1,4 +1,6 @@
-use veyl_proto::{Action, ApprovalState, Decision, ErrorCode, JournalState, NoArgs, RunState};
+use veyl_proto::{
+    Action, AgentMode, ApprovalState, Decision, ErrorCode, JournalState, NoArgs, RunState,
+};
 use veyl_store::Store;
 
 #[test]
@@ -19,7 +21,9 @@ fn a_restart_interrupts_runs_and_expires_approvals() {
         let store = Store::open(&path).unwrap();
         let mut ids = Vec::new();
         for (n, steps) in paths.iter().enumerate() {
-            let chat = store.create_chat(None, "c", "claude", None).unwrap();
+            let chat = store
+                .create_chat(None, "c", "claude", None, AgentMode::Ask)
+                .unwrap();
             let (run, _) = store.start_run(&chat.id, "a", &n.to_string()).unwrap();
             for state in *steps {
                 store.set_run_state(&run.id, *state, None).unwrap();

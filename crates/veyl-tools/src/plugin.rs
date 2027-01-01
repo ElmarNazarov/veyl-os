@@ -263,6 +263,7 @@ impl Staging {
                 to: staging.clone(),
             }],
             agent_socket: None,
+            host: false,
         };
         let args: Vec<OsString> = ["plugin"].iter().chain(args).map(Into::into).collect();
         let line = sandbox::command(&sandbox, program, args);

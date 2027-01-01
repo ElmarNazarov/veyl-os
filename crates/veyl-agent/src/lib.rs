@@ -1,7 +1,7 @@
 //! Runs an agent (Claude Code, Codex or a program of the user) as a sandboxed
 //! child process, one per run, and reports what it does as typed events. Policy lives in `veyld`; this
-//! crate only makes sure that the agent reaches nothing but its project and
-//! `agent.sock`.
+//! crate makes sure that the agent reaches what its [`AgentMode`] gives it: in
+//! `Strict`, nothing but its project and `agent.sock`.
 
 mod claude;
 mod codex;
@@ -19,7 +19,7 @@ pub use config::{claude_config_dir, claude_config_env, tools_dir};
 pub use context::base_env;
 pub use event::AgentEvent;
 pub use run::{Canceller, RunHandle};
-pub use veyl_proto::{AgentState, AgentStatus};
+pub use veyl_proto::{AgentMode, AgentState, AgentStatus};
 pub use worktree::{Worktrees, git_dir};
 
 use std::io::Write;
@@ -113,6 +113,30 @@ pub struct RunSpec {
     pub tools: Vec<String>,
     /// Only for Claude and Codex.
     pub plugins: Vec<PluginMount>,
+    pub mode: AgentMode,
+}
+
+impl RunSpec {
+    /// Sees the file system as the user does, with SSH, not only the project.
+    pub(crate) fn on_host(&self) -> bool {
+        match self.mode {
+            AgentMode::Auto => true,
+            // Only Claude Code can wait for the user before each change. The
+            // others keep to the project instead.
+            AgentMode::Ask => self.agent == Local::Claude,
+            AgentMode::Strict => false,
+        }
+    }
+
+    /// Each change waits for the user. Only Claude Code can ask before one.
+    pub(crate) fn asks_first(&self) -> bool {
+        self.mode != AgentMode::Auto && self.agent == Local::Claude
+    }
+
+    /// Has the file and shell tools.
+    pub(crate) fn has_files(&self) -> bool {
+        self.on_host() || matches!(self.chat_kind, ChatKind::Project { .. })
+    }
 }
 
 /// Which programs to use. [`Agent::system`] is right except in tests.
@@ -291,7 +315,8 @@ impl Agent {
         };
         let mut input = std::mem::take(&mut spec.prompt);
         let mut more = None;
-        let (mounts, args, files, reader): (_, _, _, Box<dyn event::Reader>) = match &spec.agent {
+        let (mut mounts, args, files, reader): (_, _, _, Box<dyn event::Reader>) = match &spec.agent
+        {
             Local::Program(command) => {
                 let mounts = program::check(&self.home, command)?;
                 input = program::request(&spec, input);
@@ -309,12 +334,17 @@ impl Agent {
                     .and_then(|state| private_file(&state))
                     .map_err(failed)?;
                 let mcp = private_file(&claude::mcp_config(&spec)).map_err(failed)?;
+                // The host's /run cannot take a new file, but the agent sees this one there.
+                let mcp_at = match spec.on_host() {
+                    true => mcp.path().to_owned(),
+                    false => sandbox::MCP_CONFIG.into(),
+                };
                 let kept = config::transcripts(&config, &transcripts);
                 input = claude::message(&input);
                 more = Some(claude::message as fn(&str) -> String);
                 (
-                    claude::mounts(&spec, &config, kept, state.path(), mcp.path()),
-                    claude::args(&spec),
+                    claude::mounts(&spec, &config, kept, state.path(), mcp.path(), &mcp_at),
+                    claude::args(&spec, &mcp_at),
                     vec![mcp, state],
                     Box::new(event::ClaudeReader::default()),
                 )
@@ -332,6 +362,12 @@ impl Agent {
                 )
             }
         };
+        let host = spec.on_host();
+        if host && let Some(veyl) = spec.agent_socket.parent().and_then(Path::parent) {
+            // The user's socket answers questions and approvals. Only the
+            // agent's own is put back.
+            mounts.push(sandbox::Mount::Empty(veyl.to_owned()));
+        }
         let (project, git_dir) = match spec.chat_kind {
             ChatKind::Assistant => (None, None),
             ChatKind::Project { path, git_dir } => (Some(path), git_dir),
@@ -343,12 +379,16 @@ impl Agent {
             git_dir,
             mounts,
             agent_socket: Some(spec.agent_socket),
+            host,
         };
         let line = sandbox::command(&sandbox, self.program(&spec.agent), args);
         let mut command = self.command(&spec.agent, &line.program);
         command.args(line.args).current_dir("/");
         if spec.agent == Local::Claude {
             command.env("CLAUDE_CODE_PROJECT_DIR_NAME", transcripts);
+        }
+        if host {
+            command.envs(context::host_env(std::env::vars_os(), &self.home));
         }
         tracing::info!(run_id = %spec.run_id, agent = spec.agent.title(), "starting the agent");
         run::start(run::Process {

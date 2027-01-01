@@ -1,9 +1,11 @@
-use veyl_proto::{Chat, ErrorCode, Role, RunState};
+use veyl_proto::{AgentMode, Chat, ErrorCode, Role, RunState};
 use veyl_store::Store;
 
 fn setup() -> (Store, Chat) {
     let store = Store::open_in_memory().unwrap();
-    let chat = store.create_chat(None, "c", "claude", None).unwrap();
+    let chat = store
+        .create_chat(None, "c", "claude", None, AgentMode::Ask)
+        .unwrap();
     (store, chat)
 }
 
@@ -28,7 +30,9 @@ fn the_same_idempotency_key_returns_the_first_run() {
 #[test]
 fn one_chat_has_one_unfinished_run_and_chats_are_independent() {
     let (store, chat) = setup();
-    let other = store.create_chat(None, "d", "claude", None).unwrap();
+    let other = store
+        .create_chat(None, "d", "claude", None, AgentMode::Ask)
+        .unwrap();
     let (first, _) = store.start_run(&chat.id, "a", "k1").unwrap();
     let busy = store.start_run(&chat.id, "b", "k2").unwrap_err();
     assert_eq!(busy.code, ErrorCode::Busy);
@@ -81,7 +85,9 @@ fn follows_legal_transitions_and_refuses_the_rest() {
 #[test]
 fn a_message_may_only_name_a_run_of_its_chat() {
     let (store, chat) = setup();
-    let other = store.create_chat(None, "d", "claude", None).unwrap();
+    let other = store
+        .create_chat(None, "d", "claude", None, AgentMode::Ask)
+        .unwrap();
     let (run, _) = store.start_run(&chat.id, "a", "k").unwrap();
     let message = store
         .add_message(&chat.id, Some(&run.id), Role::Assistant, "ok")

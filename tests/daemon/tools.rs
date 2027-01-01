@@ -124,3 +124,34 @@ async fn an_added_tool_waits_for_the_user_and_its_key_stays_hidden() {
     user.ok("tools.remove", json!({"id": added["id"]})).await;
     assert!(world.secrets.0.lock().unwrap().is_empty());
 }
+
+/// In the modes that ask first, Claude Code asks before each of its own changes.
+#[tokio::test]
+async fn a_change_of_the_agent_waits_for_the_user() {
+    let world = World::start().await;
+    let mut user = world.user().await;
+    let mut events = world.user().await;
+    events.ok("events.subscribe", json!({})).await;
+    let (run, started) = world.run(&mut user).await;
+    assert_eq!(started.run.mode, veyl_proto::AgentMode::Ask);
+    let token = started.run.token.expose().to_owned();
+    let mut agent = world.agent().await;
+    let change = json!({"token": token, "tool": "Bash", "input": {"command": "rm x"}});
+    for (answer, allowed) in [("no", false), ("other", true)] {
+        agent.send("changes.approve", change.clone()).await;
+        let question = events
+            .event("question.changed", |q| q["open"] == true)
+            .await;
+        assert_eq!(question["text"], "Bash\ncommand: rm x");
+        let answer = json!({"run_id": run["id"], "question_id": question["id"], "answer": answer});
+        user.ok("questions.answer", answer).await;
+        assert_eq!(agent.response().await["result"]["allowed"], allowed);
+    }
+    // "Other" allows the rest of this run.
+    let again = agent.ok("changes.approve", change.clone()).await;
+    assert_eq!(again["allowed"], true);
+    assert_eq!(user.err("changes.approve", change).await, "UNAUTHORIZED");
+
+    let mode = json!({"chat_id": run["chat_id"], "mode": "auto"});
+    assert_eq!(user.ok("chats.mode", mode).await["mode"], "auto");
+}

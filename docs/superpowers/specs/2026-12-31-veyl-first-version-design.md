@@ -88,19 +88,46 @@ veylctl mcp ----/     |---> store (SQLite)
 - Only the user's side may answer an approval. The agent sandbox sees a second
   socket, `agent.sock`, which accepts nothing but action requests carrying a
   per-run token. `veyld.sock` is never visible inside the sandbox.
-- Veyl does not use Claude Code's `--permission-prompt-tool`: its response format is
-  not documented. A Veyl tool call simply waits in veyld until the user decides.
+- A Veyl tool call simply waits in veyld until the user decides. Claude Code's own
+  tools (files, shell) ask through `--permission-prompt-tool`, pointed at the
+  `approve_change` tool of `veylctl mcp`, which raises a question in the shell
+  (see the modes below).
 - Every executed action has a journal row with arguments, result and undo data.
 
 ## Agent runs
 
-- **Assistant chat** (no project): only Veyl actions, no shell and no file tools.
-  It runs in the same sandbox, without any project folder.
-- **Project chat**: file and shell tools, inside a bubblewrap sandbox. The project
-  folder is writable, the system is read-only, the rest of the home folder is not
-  visible except the agent's own credentials folder.
-- Known limit: network access is not filtered in M1, and commands run by the agent
-  can read the agent's own credentials. The UI must not claim otherwise.
+The owner decided that agents work for the user with the user's reach, instead of
+least privilege by default. Each chat has a **mode**, shown and changeable in its
+header; each agent has a mode for new chats in Settings, **Ask** unless the user
+chose another. Chats from before the modes stay **Strict**.
+
+| Mode | Sees | Asks before |
+|---|---|---|
+| **Auto** | the host file system as the user, network, SSH (`SSH_AUTH_SOCK`, `~/.ssh`) | nothing; it asks only about the user's choices |
+| **Ask** | the same | each change: a file edit or write, a shell command |
+| **Strict** | the project folder only, the system read-only | each change |
+
+- The agent is never root: system changes stay Veyl actions with their own
+  confirmation and journal, and polkit where they need it.
+- On the host the run is still a bubblewrap process (`--bind / /`, own process
+  namespace), so that ending the run ends everything it started, and Veyl's own
+  agent configuration stays a per-run copy. `veyld.sock` stays hidden. Auto is
+  trust in the agent, not a boundary: with the user's reach it could go around
+  Veyl, for example through the session bus.
+- Claude Code gets all its tools on the host; Auto runs it with
+  `bypassPermissions`, Ask and Strict allow reading tools and send every other
+  call to `approve_change`. "Allow until the answer is ready" allows the rest of
+  the run.
+- Codex and programs of the user cannot ask before a change: in Ask and Strict they
+  keep to the project folder as in Strict, without questions. The shell says so.
+- **Assistant chat** (no project): in Strict only Veyl actions, no shell and no
+  file tools. In Auto and Ask the agent works from the home folder.
+- **Project chat** in Strict: file and shell tools, inside a bubblewrap sandbox.
+  The project folder is writable, the system is read-only, the rest of the home
+  folder is not visible except the agent's own credentials folder.
+- Known limit: network access is not filtered, and commands run by the agent can
+  read the agent's own credentials. Changes of files by the agent are not in the
+  journal. The UI must not claim otherwise.
 - States: queued, starting, running, waiting_approval, cancelling, completed,
   failed, cancelled, interrupted. After a daemon restart unfinished runs become
   interrupted and are never replayed.

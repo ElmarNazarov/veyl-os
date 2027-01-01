@@ -1,4 +1,4 @@
-use crate::Action;
+use crate::{Action, AgentMode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -36,6 +36,9 @@ pub struct Chat {
     pub archived: bool,
     /// The agent's own session identifier, used to continue the conversation.
     pub agent_session: Option<String>,
+    /// Counts from the next run.
+    #[serde(default)]
+    pub mode: AgentMode,
     pub updated_at: Timestamp,
 }
 

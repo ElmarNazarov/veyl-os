@@ -46,6 +46,9 @@ pub struct Sandbox {
     pub mounts: Vec<Mount>,
     /// `None` for a program that may not ask for Veyl actions.
     pub agent_socket: Option<PathBuf>,
+    /// The whole file system of the host, writable where the user may write,
+    /// instead of the read-only system. The mounts still apply on top.
+    pub host: bool,
 }
 
 /// A program with its arguments, never a shell string.
@@ -57,15 +60,19 @@ pub struct CommandLine {
 
 /// Wraps `program` so that it runs inside the sandbox.
 pub fn command(sandbox: &Sandbox, program: &Path, args: Vec<OsString>) -> CommandLine {
-    let mut argv = Argv::system();
-    // /etc/resolv.conf is a link into one of these.
-    argv.same("--ro-bind-try", Path::new("/run/systemd/resolve"));
-    argv.same(
-        "--ro-bind-try",
-        Path::new("/run/NetworkManager/resolv.conf"),
-    );
-
-    argv.word("--tmpfs").path(&sandbox.home);
+    let mut argv = if sandbox.host {
+        Argv::host()
+    } else {
+        let mut argv = Argv::system();
+        // /etc/resolv.conf is a link into one of these.
+        argv.same("--ro-bind-try", Path::new("/run/systemd/resolve"));
+        argv.same(
+            "--ro-bind-try",
+            Path::new("/run/NetworkManager/resolv.conf"),
+        );
+        argv.word("--tmpfs").path(&sandbox.home);
+        argv
+    };
     for mount in &sandbox.mounts {
         match mount {
             Mount::Empty(path) => argv.word("--tmpfs").path(path),
@@ -79,13 +86,14 @@ pub fn command(sandbox: &Sandbox, program: &Path, args: Vec<OsString>) -> Comman
             Mount::Link { target, at } => argv.word("--symlink").path(target).path(at),
         };
     }
-    if !program.starts_with("/usr") {
+    if !program.starts_with("/usr") && !sandbox.host {
         argv.same("--ro-bind", program);
     }
-    if let Some(project) = &sandbox.project {
+    if let Some(project) = sandbox.project.as_ref().filter(|_| !sandbox.host) {
         argv.same("--bind", project);
     }
-    if let Some(git_dir) = &sandbox.git_dir {
+    // On the host the agent may change these anyway, and Git needs them to push.
+    if let Some(git_dir) = sandbox.git_dir.as_ref().filter(|_| !sandbox.host) {
         argv.same("--bind", git_dir);
         // Commands named here would run for the user, outside the sandbox.
         argv.same("--ro-bind-try", &git_dir.join("config"));
@@ -182,6 +190,24 @@ impl Argv {
         argv
     }
 
+    /// The host as the user sees it, with its own processes, so that ending
+    /// the run ends everything that it started.
+    fn host() -> Self {
+        let mut argv = Self(Vec::new());
+        argv.words(&["--die-with-parent", "--new-session", "--unshare-pid"]);
+        argv.words(&[
+            "--bind",
+            "/",
+            "/",
+            "--proc",
+            "/proc",
+            "--dev-bind",
+            "/dev",
+            "/dev",
+        ]);
+        argv
+    }
+
     fn word(&mut self, word: &str) -> &mut Self {
         self.0.push(word.into());
         self
@@ -205,6 +231,43 @@ impl Argv {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn line(host: bool) -> String {
+        let sandbox = Sandbox {
+            bwrap: "/usr/bin/bwrap".into(),
+            home: "/home/u".into(),
+            project: Some("/home/u/web".into()),
+            git_dir: Some("/home/u/web.git".into()),
+            mounts: vec![Mount::Empty("/home/u/.config/agent".into())],
+            agent_socket: Some("/run/user/1/veyl/agent.sock".into()),
+            host,
+        };
+        let line = command(&sandbox, Path::new("/usr/bin/claude"), vec!["-p".into()]);
+        let args: Vec<_> = line.args.iter().map(|a| a.to_str().unwrap()).collect();
+        args.join(" ")
+    }
+
+    #[test]
+    fn only_a_run_on_the_host_sees_the_home_folder() {
+        let strict = line(false);
+        assert!(strict.contains("--tmpfs /home/u --tmpfs /home/u/.config/agent"));
+        assert!(strict.contains("--ro-bind /usr /usr"));
+        assert!(strict.contains("--ro-bind-try /home/u/web.git/hooks"));
+
+        let host = line(true);
+        assert!(host.starts_with("--die-with-parent --new-session --unshare-pid"));
+        assert!(host.contains(" --bind / / --proc /proc --dev-bind /dev /dev"));
+        assert!(host.contains("--tmpfs /home/u/.config/agent"));
+        assert!(host.ends_with("--chdir /home/u/web -- /usr/bin/claude -p"));
+        for hidden in [
+            "--tmpfs /home/u ",
+            "--ro-bind /usr",
+            "hooks",
+            "--tmpfs /run",
+        ] {
+            assert!(!host.contains(hidden), "{hidden} in {host}");
+        }
+    }
 
     #[test]
     fn refuses_projects_that_would_open_the_home_folder() {
