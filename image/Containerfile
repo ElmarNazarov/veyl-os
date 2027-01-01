@@ -64,7 +64,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
       jetbrains-mono-fonts adwaita-icon-theme \
       pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit \
       NetworkManager-wifi wpa_supplicant bluez upower power-profiles-daemon \
-      brightnessctl playerctl gammastep libnotify libsecret mate-polkit gnome-keyring gnome-keyring-pam \
+      brightnessctl playerctl gammastep wl-clipboard cliphist wtype libnotify libsecret mate-polkit gnome-keyring gnome-keyring-pam \
       xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs xdg-utils xdg-terminal-exec \
       flatpak bubblewrap git-core \
       firefox firefox-langpacks nautilus gvfs ptyxis gnome-text-editor nodejs-npm uv steam-devices \
@@ -212,14 +212,14 @@ RUN set -eu; \
       /usr/lib/modules-load.d/veyl-i2c.conf; \
     glib-compile-schemas --strict /usr/share/glib-2.0/schemas; \
     chmod -R u=rwX,go=rX /usr/share/veyl; \
-    command -v nmcli busctl qs veyld veylctl veyl-mouse claude codex bwrap wine ptyxis xdg-terminal-exec gnome-text-editor openrgb \
+    command -v nmcli busctl qs veyld veylctl veyl-mouse wl-paste wl-copy cliphist wtype claude codex bwrap wine ptyxis xdg-terminal-exec gnome-text-editor openrgb \
       virtqemud qemu-system-x86_64 qemu-img swtpm swtpm_setup passt virt-viewer python3 localectl \
       lpstat scanimage fwupdmgr; \
     test -f /etc/pam.d/login -o -f /usr/lib/pam.d/login; \
     test -f /usr/lib64/spa-0.2/bluez5/libspa-bluez5.so; \
     wants=/usr/lib/systemd/user/graphical-session.target.wants; \
     install -d "$wants"; \
-    for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub veyl-mouse; do \
+    for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub veyl-mouse veyl-clipboard; do \
       ln -s "../$unit.service" "$wants/$unit.service"; \
     done; \
     systemctl enable greetd.service veyl-first-user.socket bluetooth.service \

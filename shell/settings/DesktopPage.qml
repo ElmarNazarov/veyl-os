@@ -94,6 +94,24 @@ Column {
         }
     }
     SettingRow {
+        id: clipboard
+        title: I18n.t("key.clipboard_history")
+        note: I18n.t("note.clipboard_history")
+        VButton {
+            visible: Clipboard.enabled
+            anchors.verticalCenter: parent.verticalCenter
+            kind: "quiet"
+            text: I18n.t("clipboard.clear")
+            onClicked: Clipboard.clear()
+        }
+        Toggle {
+            anchors.verticalCenter: parent.verticalCenter
+            label: clipboard.title
+            checked: Clipboard.enabled
+            onClicked: Veyld.setSetting("clipboard_history", !checked, clipboard.result)
+        }
+    }
+    SettingRow {
         id: language
         last: true
         title: I18n.t("key.language")

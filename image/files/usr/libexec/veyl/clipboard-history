@@ -1,0 +1,179 @@
+#!/usr/bin/python3 -I
+"""What was copied, for Super+V. Started by veyl-clipboard.service.
+
+Without arguments: asks veyld for the setting clipboard_history. If it is off, the
+history and the pinned items are forgotten and this ends. Otherwise wl-paste watches
+the clipboard and runs this again with "store" for every copy.
+
+"store": the copied content is on standard input. What a password manager marks as
+secret (Bitwarden, KeePassXC) and anything over 5 MiB is not kept; cliphist keeps
+the last 100 of the rest.
+
+For the shell, where "kept" is "history" or "pinned" (pinned items have their own
+database, so the limit does not drop them):
+  list                       JSON: pinned first, then the history, newest first
+  copy KEPT ID [normal|terminal]  put it on the clipboard; with a kind, also paste it
+                             into the focused window with Ctrl+V or Ctrl+Shift+V
+  pin ID, delete KEPT ID, clear (the history; pinned items stay)
+"""
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+
+LIMIT = 5 * 1024 * 1024
+ITEMS = "100"
+SECRET_HINT = "x-kde-passwordManagerHint"
+
+
+IMAGE = re.compile(r"\[\[ binary data .+ (png|jpeg|gif|bmp|webp) \d+x\d+ \]\]")
+
+
+def pins():
+    data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    return os.path.join(data, "veyl", "clipboard-pins.db")
+
+
+def cliphist(kept, *args, data=None):
+    db = ["-db-path", pins()] if kept == "pinned" else []
+    command = ["cliphist", "-preview-width", "240", *db, *args]
+    return subprocess.run(command, input=data, capture_output=True, check=False)
+
+
+def thumbnails():
+    """Pictures for the list, in memory: they go with the session."""
+    folder = os.path.join(os.environ["XDG_RUNTIME_DIR"], "veyl-clipboard")
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    return folder
+
+
+def listed():
+    folder = thumbnails()
+    items, texts, keep = [], set(), set()
+    for kept in ("pinned", "history"):
+        lines = cliphist(kept, "list").stdout.decode(errors="replace").splitlines()
+        for line in lines:
+            ident, _, preview = line.partition("\t")
+            if not ident.isdigit():
+                continue
+            item = {"kept": kept, "id": ident, "text": "", "image": ""}
+            if IMAGE.fullmatch(preview):
+                item["image"] = os.path.join(folder, kept[0] + ident)
+                keep.add(kept[0] + ident)
+                if not os.path.exists(item["image"]):
+                    with open(item["image"], "wb") as f:
+                        f.write(cliphist(kept, "decode", ident).stdout)
+            else:
+                item["text"] = "".join(c if c.isprintable() else " " for c in preview).strip()
+            # A pinned item that was copied again stays where it is pinned.
+            if kept == "history" and preview in texts:
+                continue
+            texts.add(preview)
+            items.append(item)
+    for name in set(os.listdir(folder)) - keep:
+        os.remove(os.path.join(folder, name))
+    print(json.dumps(items))
+
+
+def forget(kept):
+    """Numbers start again in an emptied database, so its pictures must go too."""
+    cliphist(kept, "wipe")
+    folder = thumbnails()
+    for name in os.listdir(folder):
+        if name.startswith(kept[0]):
+            os.remove(os.path.join(folder, name))
+
+
+def copy(kept, ident, paste=None):
+    data = cliphist(kept, "decode", ident).stdout
+    if not data:
+        return
+    subprocess.run(["wl-copy"], input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    if paste:
+        # The shell has closed the list; the window behind it gets the keyboard back.
+        time.sleep(0.25)
+        keys = ["-M", "ctrl", "-M", "shift", "v", "-m", "shift", "-m", "ctrl"] if paste == "terminal" else ["-M", "ctrl", "v", "-m", "ctrl"]
+        subprocess.run(["wtype", *keys], check=False)
+
+
+def pin(ident):
+    data = cliphist("history", "decode", ident).stdout
+    if data:
+        os.makedirs(os.path.dirname(pins()), exist_ok=True)
+        cliphist("pinned", "store", data=data)
+
+
+def wanted():
+    """The setting; on if veyld does not say otherwise."""
+    try:
+        path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "veyl", "veyld.sock")
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(5)
+            s.connect(path)
+            s.sendall(b'{"v":1,"id":"1","method":"state.snapshot","params":{}}\n')
+            answer = b""
+            while not answer.endswith(b"\n"):
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                answer += chunk
+        return json.loads(answer)["result"]["settings"].get("clipboard_history") is not False
+    except (OSError, AttributeError, KeyError, TypeError, ValueError) as e:
+        print(f"veyld does not answer: {e}", file=sys.stderr)
+        return True
+
+
+def secret():
+    """Marked by a password manager. If that cannot be told, it counts as secret."""
+    # wl-paste sets this when it sees the hint itself.
+    if os.environ.get("CLIPBOARD_STATE") == "sensitive":
+        return True
+    try:
+        types = subprocess.run(["wl-paste", "--list-types"], capture_output=True, text=True, timeout=2, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return SECRET_HINT in types.stdout.split()
+
+
+def store():
+    if secret():
+        return
+    data = sys.stdin.buffer.read(LIMIT + 1)
+    if not data.strip() or len(data) > LIMIT:
+        return
+    subprocess.run(["cliphist", "-max-items", ITEMS, "store"], input=data, check=False)
+
+
+def main():
+    args = sys.argv[1:]
+    kept = args[1] if len(args) > 1 and args[1] in ("history", "pinned") else None
+    if args == ["store"]:
+        store()
+    elif args == ["list"]:
+        listed()
+    elif args[:1] == ["copy"] and kept and len(args) in (3, 4):
+        copy(kept, args[2], args[3] if len(args) == 4 and args[3] in ("normal", "terminal") else None)
+    elif args[:1] == ["pin"] and len(args) == 2:
+        pin(args[1])
+    elif args[:1] == ["delete"] and kept and len(args) == 3:
+        cliphist(kept, "delete", data=f"{args[2]}\t".encode())
+    elif args == ["clear"]:
+        forget("history")
+    elif args:
+        sys.exit(f"unknown arguments: {args}")
+    elif wanted():
+        os.execvp("wl-paste", ["wl-paste", "--watch", os.path.abspath(__file__), "store"])
+    else:
+        forget("history")
+        forget("pinned")
+        try:
+            os.remove(pins())
+        except FileNotFoundError:
+            pass
+
+
+if __name__ == "__main__":
+    main()

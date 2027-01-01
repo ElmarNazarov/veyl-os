@@ -211,6 +211,7 @@ mode like `1920x1080@60.000`), `keyboard_layouts` (one to four XKB codes),
 `keyboard_switch` (`alt_shift`, `ctrl_shift`, `caps`), `mouse_gestures` (boolean, default true),
 `lighting_profiles` (up to 32 of `{name, devices: [{device, mode, color?, brightness?}]}`, colour as
 `RRGGBB`, brightness 0 to 100), `lighting_login` (name of the profile applied at login, `null` for none).
+`clipboard_history` (boolean, default true; false also forgets what was kept).
 
 `default_agent` (an agent) is changed with `agents.update` only, so no agent can choose itself.
 

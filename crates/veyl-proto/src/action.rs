@@ -165,6 +165,8 @@ pub enum Setting {
     /// The profile applied when the session starts. Null applies none, so the lights
     /// stay as the hardware keeps them.
     LightingLogin(Option<String>),
+    /// Keep what was copied, so that Super+V can bring it back. Off also forgets it.
+    ClipboardHistory(bool),
 }
 
 impl Setting {
@@ -197,6 +199,7 @@ impl Setting {
             Self::MouseGestures(_) => "mouse_gestures",
             Self::LightingProfiles(_) => "lighting_profiles",
             Self::LightingLogin(_) => "lighting_login",
+            Self::ClipboardHistory(_) => "clipboard_history",
         }
     }
 }

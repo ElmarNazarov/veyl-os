@@ -1,5 +1,6 @@
 module qs.services
 singleton Apps 1.0 Apps.qml
+singleton Clipboard 1.0 Clipboard.qml
 singleton Finished 1.0 Finished.qml
 singleton Hardware 1.0 Hardware.qml
 singleton I18n 1.0 I18n.qml
