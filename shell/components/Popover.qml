@@ -14,6 +14,7 @@ PanelWindow {
     property int maxHeight: (screen?.height ?? 720) - 150
     property real contentWidth: 340
     property bool takesFocus: true
+    readonly property bool hovered: hover.hovered
     default property alias content: holder.data
 
     signal dismissed
@@ -28,6 +29,10 @@ PanelWindow {
 
     GlassSurface {
         anchors.fill: parent
+
+        HoverHandler {
+            id: hover
+        }
 
         FocusScope {
             id: scope

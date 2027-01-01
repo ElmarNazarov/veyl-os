@@ -300,6 +300,9 @@ Singleton {
     function toggleOverview(): void {
         action({ ToggleOverview: {} });
     }
+    function closeOverview(): void {
+        action({ CloseOverview: {} });
+    }
     function logOut(): void {
         action({ Quit: { skip_confirmation: true } });
     }

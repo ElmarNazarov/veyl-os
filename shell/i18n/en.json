@@ -503,6 +503,8 @@
   "notifications.unknown": "Program",
   "off": "Off",
   "on": "on",
+  "overview.empty": "No windows",
+  "overview.minimized": "Minimized",
   "page.agent": "Agents",
   "page.appearance": "Appearance",
   "page.bluetooth": "Bluetooth",

@@ -10,10 +10,11 @@ Pressable {
     property bool running: false
     property bool lit: false
     property bool several: false    // more than one window: a second mark
+    property bool quiet: false      // no tooltip: something else names it
     readonly property real unit: Tokens.dockScale
     default property alias icon: slot.data
 
-    tip: caption === "" ? label : ""
+    tip: caption === "" && !quiet ? label : ""
     tipAbove: true
     anchors.verticalCenter: parent?.verticalCenter
     implicitHeight: Math.round(50 * unit)
