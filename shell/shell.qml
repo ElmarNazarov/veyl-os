@@ -44,8 +44,10 @@ ShellRoot {
     Connections {
         target: Veyld
         function onReadyChanged(): void {
-            if (Veyld.ready)
+            if (Veyld.ready) {
                 firstPicture.start();
+                Lighting.atLogin();
+            }
         }
     }
     // The settings come with the daemon; until then the picture may be the wrong one.

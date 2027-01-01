@@ -4,6 +4,7 @@ singleton Finished 1.0 Finished.qml
 singleton Hardware 1.0 Hardware.qml
 singleton I18n 1.0 I18n.qml
 singleton Labels 1.0 Labels.qml
+singleton Lighting 1.0 Lighting.qml
 singleton Memory 1.0 Memory.qml
 singleton NightLight 1.0 NightLight.qml
 singleton Niri 1.0 Niri.qml
