@@ -9,7 +9,8 @@
 [![Fedora 45](https://img.shields.io/badge/based%20on-Fedora%2045-84DBC0?labelColor=10253A)](https://fedoraproject.org)
 [![Downloads](https://img.shields.io/github/downloads/ElmarNazarov/veyl-os/total?color=F2CB91&labelColor=10253A)](https://github.com/ElmarNazarov/veyl-os/releases)
 
-<img src="shell/assets/wallpaper-dark.jpg" alt="Veyl OS" width="100%">
+<img src="docs/media/hero.jpg" alt="Veyl: a chat with Claude on the left, which just added a dark mode switch to a website, and the website in Firefox on the right" width="100%">
+
 Runs Linux and Windows programs. Finds its own drivers. Every change an agent makes can
 be seen and undone.
 
@@ -26,6 +27,44 @@ be seen and undone.
 > or macOS next to it until you are sure.
 
 ---
+
+## See it in action
+
+Real recordings of Veyl 0.1.1, not mock-ups.
+
+### Ask an agent, watch it work
+
+You ask in plain words. Claude reads the project, changes the files, and tells you what
+it did. The top bar shows that it is working, with a Stop button, and you can keep
+writing while it works. Here it adds a dark mode switch to a small website, which then
+works in Firefox straight away.
+
+<img src="docs/media/agent.webp" alt="Typing a request in the Veyl chat, Claude working on a website, then the website in Firefox switching between light and dark" width="100%">
+
+### Open apps, put windows side by side
+
+Search and open apps from the dock. Send a window to one half of the screen, another to
+the other half, and see every desktop with its windows at once.
+
+<img src="docs/media/windows.webp" alt="Opening Firefox from the launcher, snapping it to the left half and the chat to the right half, then the overview of all desktops" width="100%">
+
+### Make it yours
+
+Accent colours, a light and a dark theme, the keyboard, the agents: everything is in
+one settings window, and every change shows at once.
+
+<img src="docs/media/settings.webp" alt="Veyl settings: changing the accent colour, switching to the light theme and back, then the Desktop, Keyboard and Agents pages" width="100%">
+
+<table>
+  <tr>
+    <td><img src="docs/media/light.jpg" alt="The light theme"><br><sub><b>Light theme</b>, with the same glass look</sub></td>
+    <td><img src="docs/media/overview.jpg" alt="The overview with the open windows of the desktop"><br><sub><b>Overview</b>: every desktop and its windows</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/quick.jpg" alt="The quick panel with Wi-Fi, Bluetooth, sound, night light and power modes"><br><sub><b>Quick panel</b>: Wi-Fi, Bluetooth, sound, night light, power</sub></td>
+    <td><img src="docs/media/lock.jpg" alt="The lock screen with the clock, the password field and the keyboard layout"><br><sub><b>Lock screen</b>, with a keyboard layout switch next to the password</sub></td>
+  </tr>
+</table>
 
 ## Why Veyl
 
