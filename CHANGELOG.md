@@ -3,7 +3,7 @@
 The version is in `Cargo.toml`. Each release has one section here; it becomes the text
 of the GitHub release.
 
-## 0.1.0 (not released yet)
+## 0.1.0 (2027-01-01)
 
 First version.
 
