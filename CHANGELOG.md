@@ -14,3 +14,4 @@ First version.
   Windows write-protected.
 - Two images: `standard` for Intel and AMD graphics, `nvidia` for NVIDIA cards.
 - Signed updates of the whole system and a way back to the previous one.
+  `veylctl update --check` says whether one is waiting.

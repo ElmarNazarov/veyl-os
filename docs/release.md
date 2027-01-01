@@ -6,26 +6,24 @@ It has never been run so far.
 
 ## Once, before the first release
 
-1. **Create the signing key** on your own computer, not in the repository. In an empty
-   folder:
-
-   ```sh
-   skopeo generate-sigstore-key --output-prefix veyl-os
-   ```
-
-   It asks for a password and writes `veyl-os.pub` and `veyl-os.private`. Without skopeo:
-   `docker run --rm -it -v "${PWD}:/k" -w /k quay.io/skopeo/stable generate-sigstore-key --output-prefix veyl-os`.
+1. **Create the signing key** on your own computer: `bash dev/signing-key.sh`. It asks
+   for a password, keeps the private part in `~/veyl-signing-key/` and copies the public
+   part to `image/files/usr/share/veyl/keys/veyl-os.pub`. Without skopeo it uses podman.
 2. **Keep `veyl-os.private` and its password in a safe place**, for example a password
    manager. Whoever has both can publish updates that every Veyl computer accepts. If the
    key is lost, installed systems cannot be updated any more and must be installed again.
-3. Commit the public part as `image/files/usr/share/veyl/keys/veyl-os.pub`. Until then,
-   installed systems refuse all updates.
+3. Commit `image/files/usr/share/veyl/keys/veyl-os.pub`. Until then, installed systems
+   refuse all updates. For systems installed before it, see "Systems installed before the
+   key" below.
 4. On GitHub: Settings, Environments, new environment `release`. Allow only the branch
    `main`, add yourself as a required reviewer if your plan offers it, and add two
    environment secrets: `VEYL_SIGNING_KEY` (the text of `veyl-os.private`) and
    `VEYL_SIGNING_PASSWORD`.
 5. After the first release make the packages `veyl-os` and `veyl-os-nvidia` public
    (Package settings, Change visibility). Installed systems download without an account.
+   The repository itself may stay private. GitHub gives a private repository a limited
+   number of free build minutes per month, and one release builds both variants with
+   their installers.
 
 The images contain programs of others (NVIDIA driver, Claude Code, Wine). Check that you
 may pass them on before you make anything public.
@@ -43,7 +41,8 @@ changelog, or if the NVIDIA modules do not match the kernel. The last one means 
 of the two sources is some hours behind; start it again later.
 
 The tag `latest` moves only after both variants are built and signed. Installed systems
-get it with `veylctl update` and go back with `veylctl rollback`.
+see it with `veylctl update --check`, get it with `veylctl update` and go back with
+`veylctl rollback`.
 
 **A bad release:** installed systems that already have it use `veylctl rollback`. For the
 others, point `latest` back; the old image keeps its signature:
@@ -51,6 +50,21 @@ others, point `latest` back; the old image keeps its signature:
 ```sh
 skopeo copy --preserve-digests docker://ghcr.io/elmarnazarov/veyl-os:0.1.0 docker://ghcr.io/elmarnazarov/veyl-os:latest
 ```
+
+## Systems installed before the key
+
+Their system has no public key, so they refuse every update. Once, after the first
+release, give them the key through `/etc`, which stays writable. With `veyl-os.pub`
+copied to the computer:
+
+```sh
+sudo install -D -m 644 veyl-os.pub /etc/veyl/keys/veyl-os.pub
+sudo sed -i 's|/usr/share/veyl/keys/veyl-os.pub|/etc/veyl/keys/veyl-os.pub|' /etc/containers/policy.json
+veylctl update
+```
+
+The changed `/etc/containers/policy.json` is kept by later updates. Installing again
+from a new installer works too.
 
 ## How installed systems check updates
 

@@ -130,10 +130,14 @@ Management. Check model and size there too.
 
 ## 7. Updates
 
+`veylctl update --check` says whether a new version is waiting; it changes nothing.
 `veylctl update` gets the new version. It works after a restart. `veylctl rollback`
 returns to the previous one; it is also the second line of the start menu. The system
 accepts only versions signed by Veyl and stays with the image it was installed from,
 standard or NVIDIA.
+
+An installer made before the first release cannot update by itself; see "Systems
+installed before the key" in [release.md](release.md).
 
 ## When something goes wrong
 
