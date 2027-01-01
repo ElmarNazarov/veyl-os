@@ -16,6 +16,7 @@ Singleton {
 
     property bool askOpen: false
     property bool askAllApps: false
+    property string askText: ""     // typed into the search when it opens
 
     property bool chatOpen: false
     property string chatId: ""       // empty means a new conversation
@@ -66,6 +67,13 @@ Singleton {
         closeAll();
         root.askAllApps = allApps;
         root.askOpen = open;
+    }
+
+    function search(text: string): void {
+        closeAll();
+        root.askAllApps = false;
+        root.askText = text;
+        root.askOpen = true;
     }
 
     function openChat(id: string): void {

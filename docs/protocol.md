@@ -28,7 +28,8 @@ For the shell and `veylctl`. Mode 0600, and the peer UID must match.
 | `runs.start` | `{chat_id, prompt, idempotency_key}` | Run |
 | `runs.cancel` | `{run_id}` | Run |
 | `approvals.decide` | `{approval_id, args_hash, decision}`, `allow` or `deny` | Approval |
-| `actions.execute` | `{action, confirmed}` | `{entry, outcome}`; `CONFLICT` if the action needs confirmation and `confirmed` is false |
+| `actions.execute` | `{action, confirmed, key?}` | `{entry, outcome}`; `CONFLICT` if the action needs confirmation and `confirmed` is false. With a `key` the action can be stopped |
+| `actions.cancel` | `{key}` | `{}`; stops that action, which ends its programs and answers `CANCELLED`. `NOT_FOUND` if it is not running |
 | `actions.propose` | `{action}` | `{}`; asks the shell to show a confirmation, see `action.proposed`. `UNSUPPORTED` if nobody is subscribed to events |
 | `actions.journal` | `{limit}` | `{entries}`, newest first |
 | `actions.undo` | `{entry_id}` | JournalEntry |

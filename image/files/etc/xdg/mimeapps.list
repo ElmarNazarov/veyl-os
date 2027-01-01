@@ -1,11 +1,18 @@
 [Default Applications]
 application/pdf=org.mozilla.firefox.desktop
+application/vnd.appimage=veyl-open-other.desktop
+application/vnd.debian.binary-package=veyl-open-other.desktop
 application/vnd.microsoft.portable-executable=veyl-open-windows.desktop
+application/x-apple-diskimage=veyl-open-other.desktop
+application/x-deb=veyl-open-other.desktop
+application/xhtml+xml=org.mozilla.firefox.desktop
+application/x-iso9660-appimage=veyl-open-other.desktop
 application/x-ms-dos-executable=veyl-open-windows.desktop
 application/x-msdos-program=veyl-open-windows.desktop
 application/x-msdownload=veyl-open-windows.desktop
 application/x-msi=veyl-open-windows.desktop
-application/xhtml+xml=org.mozilla.firefox.desktop
+application/x-rpm=veyl-open-other.desktop
+application/x-xar=veyl-open-other.desktop
 image/gif=org.mozilla.firefox.desktop
 image/jpeg=org.mozilla.firefox.desktop
 image/png=org.mozilla.firefox.desktop

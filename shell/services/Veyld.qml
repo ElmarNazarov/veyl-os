@@ -43,6 +43,8 @@ Singleton {
     // Events that another service of the shell handles.
     signal otherEvent(type: string, payload: var)
     signal runEnded(run: var)
+    // A file that cannot be installed: look for the program under this name instead.
+    signal searchAsked(text: string)
 
     property int lastId: 0
     property var pending: ({})
@@ -144,8 +146,12 @@ Singleton {
         root.socket.flush();
     }
 
-    function execute(action: var, confirmed: bool, done: var): void {
-        request("actions.execute", { action: action, confirmed: confirmed }, done);
+    // With a key, stopProposal can end it.
+    function execute(action: var, confirmed: bool, done: var, key: var): void {
+        const params = { action: action, confirmed: confirmed };
+        if (key)
+            params.key = key;
+        request("actions.execute", params, done);
     }
 
     function setAppearance(args: var, done: var): void {
@@ -158,6 +164,10 @@ Singleton {
 
     // Shows the confirmation card for something the user started directly.
     function propose(action: var): void {
+        if (action?.type === "app.search") {
+            root.searchAsked(String(action.args?.query ?? "").slice(0, 60));
+            return;
+        }
         const same = JSON.stringify(action);
         if (root.proposals.some(p => p.state !== "done" && JSON.stringify(p.action) === same))
             return;
@@ -182,6 +192,14 @@ Singleton {
                 updateProposal(key, { state: "failed", error: error });
             else
                 updateProposal(key, { state: "done", restart: result.outcome.restart_required });
+        }, key);
+    }
+
+    // Ends a running proposal and the programs it started; it then fails as cancelled.
+    function stopProposal(key: string): void {
+        request("actions.cancel", { key: key }, (result, error) => {
+            if (error && error.code !== "NOT_FOUND")
+                updateProposal(key, { error: error });
         });
     }
 

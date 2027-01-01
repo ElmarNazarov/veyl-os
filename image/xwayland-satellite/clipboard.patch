@@ -1,0 +1,27 @@
+diff --git a/src/xstate/selection.rs b/src/xstate/selection.rs
+index 8500a79..eeec222 100644
+--- a/src/xstate/selection.rs
++++ b/src/xstate/selection.rs
+@@ -477,12 +477,22 @@ impl<T: SelectionType> SelectionDataImpl for SelectionData<T> {
+         }
+ 
+         let selection = get_atom_name(connection, self.atom);
++        // Some owners (arboard, used by Bitwarden and other Rust programs) list the text
++        // MIME types but only answer for UTF8_STRING, which holds the same bytes.
++        let utf8 = targets.contains(&atoms.utf8_string);
+         let mimes = targets
+             .iter()
+             .copied()
+             .filter(|atom| ![atoms.targets, atoms.multiple, atoms.save_targets].contains(atom))
+             .map(|target| {
+                 let name = get_atom_name(connection, target);
++                let target = if utf8
++                    && name.eq_ignore_ascii_case("text/plain;charset=utf-8")
++                {
++                    atoms.utf8_string
++                } else {
++                    target
++                };
+                 let property = connection
+                     .wait_for_reply(connection.send_request(&x::InternAtom {
+                         only_if_exists: false,

@@ -115,7 +115,11 @@ Item {
                         switch (root.phase) {
                         case "running": {
                             const s = Math.max(0, root.now - root.proposal.since);
-                            return I18n.t("ask.running", { time: Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0") });
+                            const time = Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+                            // A Windows program runs until it is closed; one without a window may be stuck.
+                            if (root.action.type === "windows.install")
+                                return I18n.t(s > 120 ? "ask.running.windows.long" : "ask.running.windows", { name: root.subject, time: time });
+                            return I18n.t("ask.running", { time: time });
                         }
                         case "done":
                             return I18n.t(root.proposal.restart ? "ask.done_restart" : "ask.done");
@@ -185,6 +189,18 @@ Item {
             color: Tokens.danger
             font.pixelSize: 12
             text: root.error ? I18n.error(root.error) + (root.error.message ? "\n" + root.error.message : "") : ""
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: root.phase === "running" && root.proposal !== null
+            Item {
+                Layout.fillWidth: true
+            }
+            VButton {
+                text: I18n.t("ask.stop")
+                onClicked: Veyld.stopProposal(root.proposal.key)
+            }
         }
 
         RowLayout {

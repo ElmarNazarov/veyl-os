@@ -47,6 +47,9 @@ ShellRoot {
             if (Veyld.ready)
                 firstPicture.start();
         }
+        function onSearchAsked(text: string): void {
+            Ui.search(text);
+        }
     }
     // The settings come with the daemon; until then the picture may be the wrong one.
     Timer {

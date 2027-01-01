@@ -13,6 +13,11 @@ Popover {
     contentWidth: columns * 46 - 2
     padding: 10
 
+    // The last program has gone away: an empty panel would stay open with no arrow to close it.
+    readonly property bool empty: SystemTray.items.values.length === 0
+    onEmptyChanged: if (empty) dismissed()
+    Component.onCompleted: if (empty) dismissed()
+
     Grid {
         columns: root.columns
         spacing: 2

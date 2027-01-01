@@ -5,10 +5,11 @@ use std::io::{BufRead, IsTerminal, Write};
 use std::path::Path;
 
 use serde_json::json;
-use veyl_proto::{Action, ErrorCode, NoArgs, WindowsInstallArgs};
+use veyl_proto::{Action, AppSearchArgs, ErrorCode, NoArgs, WindowsInstallArgs};
 
 use crate::client::{Connection, Failure};
 use crate::commands::describe;
+use crate::foreign::{self, Foreign};
 use crate::text::safe_line;
 
 pub async fn update(yes: bool, json_output: bool) -> Result<(), Failure> {
@@ -61,9 +62,12 @@ pub async fn open(file: &Path, yes: bool, json_output: bool) -> Result<(), Failu
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("exe") || e.eq_ignore_ascii_case("msi"));
     if !windows {
-        return Err(Failure::Usage(
-            "only .exe and .msi files can be opened".into(),
-        ));
+        return match foreign::kind_of(&path) {
+            Some(kind) => offer_flathub(kind, &path, json_output).await,
+            None => Err(Failure::Usage(
+                "only .exe and .msi files can be opened".into(),
+            )),
+        };
     }
     let path = path
         .into_os_string()
@@ -75,6 +79,27 @@ pub async fn open(file: &Path, yes: bool, json_output: bool) -> Result<(), Failu
         return propose(action, json_output).await;
     }
     execute(action, yes, json_output).await
+}
+
+/// Says why the file is not installed and looks for the program on Flathub instead.
+async fn offer_flathub(kind: Foreign, path: &Path, json_output: bool) -> Result<(), Failure> {
+    let russian = std::env::var("LANG").is_ok_and(|lang| lang.starts_with("ru"));
+    let (title, text) = foreign::explain(kind, russian);
+    let query = foreign::guess_name(path);
+    if std::io::stdin().is_terminal() {
+        println!("{title}. {text}");
+        if !query.is_empty() {
+            println!("Press Super+Space and type: {}", safe_line(&query));
+        }
+        return Ok(());
+    }
+    // Started by the file manager: nobody sees the terminal.
+    let _ = tokio::process::Command::new("notify-send")
+        .args(["--app-name=Veyl", "--icon=dialog-information", title, text])
+        .status()
+        .await;
+    // The desktop opens its search with this text, which also lists Flathub.
+    propose(Action::AppSearch(AppSearchArgs { query }), json_output).await
 }
 
 /// Hands the action to the desktop shell, which asks the user and runs it.

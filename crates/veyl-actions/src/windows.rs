@@ -26,6 +26,10 @@ use veyl_proto::{ErrorCode, WindowsInstallArgs};
 pub const DESKTOP_KEY: &str = "X-Veyl-Windows";
 const APP_PREFIX: &str = "veyl-win-";
 const UNSUPPORTED: &str = "this Windows program may not be supported";
+/// Programs Wine must not start. Its PowerShell is a stub that succeeds at
+/// everything, so installers asking "is the program still running?" hear yes
+/// and wait for the user to close a program that is not open.
+const DISABLED: &str = "winemenubuilder.exe,powershell.exe=d";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowsProgram {
@@ -166,9 +170,13 @@ pub async fn install(
         .map_err(|error| ActionError::new(ErrorCode::Io, error.to_string()))??;
 
     // Mono and Gecko would open a dialog here; Wine offers them when needed.
-    let init = sandbox(paths, &area, "winemenubuilder.exe,mscoree,mshtml=d")?
-        .args(["wine", "wineboot", "--init"])
-        .timeout(Duration::from_secs(300));
+    let init = sandbox(
+        paths,
+        &area,
+        "winemenubuilder.exe,powershell.exe,mscoree,mshtml=d",
+    )?
+    .args(["wine", "wineboot", "--init"])
+    .timeout(Duration::from_secs(300));
     let output = crate::runner::run(runner, init).await?;
     if output.stderr.contains("execvp wine") {
         return Err(ActionError::new(
@@ -182,7 +190,7 @@ pub async fn install(
     let old_programs = find_programs(&area);
 
     let copy = format!("/veyl/installer/{}", kind.file_name());
-    let setup = sandbox(paths, &area, "winemenubuilder.exe=d")?;
+    let setup = sandbox(paths, &area, DISABLED)?;
     let setup = match kind {
         Installer::Exe => setup.args(["wine", "start", "/wait", "/unix", &copy]),
         Installer::Msi => setup.args(["wine", "msiexec", "/i", &format!("Z:{copy}")]),
@@ -281,13 +289,8 @@ pub async fn launch(runner: &dyn CommandRunner, paths: &Paths, app_id: &str) -> 
         .iter()
         .find(|entry| entry.app_id == app_id)
         .ok_or_else(missing)?;
-    let cmd = sandbox(paths, &area, "winemenubuilder.exe=d")?.args([
-        "wine",
-        "start",
-        "/wait",
-        "/unix",
-        &entry.target,
-    ]);
+    let cmd =
+        sandbox(paths, &area, DISABLED)?.args(["wine", "start", "/wait", "/unix", &entry.target]);
     runner.spawn_detached(cmd).await?;
     Ok(())
 }
@@ -430,7 +433,7 @@ async fn settle(
     area: &Path,
     seconds: u64,
 ) -> Result<()> {
-    let wait = sandbox(paths, area, "winemenubuilder.exe=d")?
+    let wait = sandbox(paths, area, DISABLED)?
         .args(["wineserver", "-w"])
         .timeout(Duration::from_secs(seconds));
     match crate::runner::run(runner, wait).await {
@@ -750,6 +753,9 @@ mod tests {
             }
             let line = call.join(" ");
             assert!(line.contains(&format!("--ro-bind {own}/installer /veyl/installer")));
+            // Wine's stub answers every question with yes, so installers believe
+            // that the program is still running and ask to close it.
+            assert!(line.contains("powershell.exe"), "{line}");
             assert!(!line.contains("veyld.sock") && !line.contains("--ro-bind / /"));
         }
 

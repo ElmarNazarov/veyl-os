@@ -6,7 +6,7 @@ mod tools;
 
 use serde_json::json;
 use support::World;
-use veyl_proto::{Action, AppArgs};
+use veyl_proto::{Action, AppArgs, WindowsInstallArgs};
 use veyld::ports::AgentEvent;
 
 fn app(kind: fn(AppArgs) -> Action) -> Action {
@@ -101,6 +101,35 @@ async fn a_confirmed_action_waits_for_the_user() {
         assert_eq!(answer["error"]["code"] == "DENIED", decision == "deny");
         assert_eq!(world.executed().len(), runs);
     }
+}
+
+#[tokio::test]
+async fn the_user_stops_an_action_that_does_not_end() {
+    let world = World::start().await;
+    let mut user = world.user().await;
+    let mut other = world.user().await;
+    other.ok("events.subscribe", json!({})).await;
+    let install = Action::WindowsInstall(WindowsInstallArgs {
+        path: "/tmp/setup.exe".into(),
+        name: None,
+    });
+    user.send(
+        "actions.execute",
+        json!({"action": install, "confirmed": true, "key": "k1"}),
+    )
+    .await;
+    other
+        .event("journal.changed", |p| p["state"] == "running")
+        .await;
+    other.ok("actions.cancel", json!({"key": "k1"})).await;
+    let answer = user.response().await;
+    assert_eq!(answer["error"]["code"], "CANCELLED", "{answer}");
+    let journal = other.ok("actions.journal", json!({"limit": 1})).await;
+    assert_eq!(journal["entries"][0]["state"], "failed");
+    assert_eq!(
+        other.err("actions.cancel", json!({"key": "k1"})).await,
+        "NOT_FOUND"
+    );
 }
 
 #[tokio::test]
