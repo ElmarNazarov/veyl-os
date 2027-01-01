@@ -199,7 +199,8 @@ pixels), `glass_clarity` (0 to 100 percent, `null` means automatic),
 `night_light` (`off`, `on`, `schedule`), `night_light_from`, `night_light_to` (`HH:MM`),
 `night_light_kelvin` (2500 to 6000), `panels_on_main`, `displays` (list of `{name, scale, mode?, position?, rotation?, off?, main?}`, scale in percent,
 mode like `1920x1080@60.000`), `keyboard_layouts` (one to four XKB codes),
-`keyboard_switch` (`alt_shift`, `ctrl_shift`, `caps`), `mouse_gestures` (boolean, default true).
+`keyboard_switch` (`alt_shift`, `ctrl_shift`, `caps`), `mouse_gestures` (boolean, default true),
+`clipboard_history` (boolean, default true; false also forgets what was kept).
 
 `default_agent` (an agent) is changed with `agents.update` only, so no agent can choose itself.
 

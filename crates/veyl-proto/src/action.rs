@@ -160,6 +160,8 @@ pub enum Setting {
     /// Holding the thumb button of a Logitech MX Master and moving the mouse switches
     /// desktops and full-screen programs.
     MouseGestures(bool),
+    /// Keep what was copied, so that Super+V can bring it back. Off also forgets it.
+    ClipboardHistory(bool),
 }
 
 impl Setting {
@@ -190,6 +192,7 @@ impl Setting {
             Self::KeyboardLayouts(_) => "keyboard_layouts",
             Self::KeyboardSwitch(_) => "keyboard_switch",
             Self::MouseGestures(_) => "mouse_gestures",
+            Self::ClipboardHistory(_) => "clipboard_history",
         }
     }
 }
