@@ -8,6 +8,8 @@ After=graphical-session.target
 [Service]
 # Only on this computer. Any program of the user can still change the lights through it,
 # as it can through the devices themselves (60-openrgb.rules).
+# Once per user: a length for the LED headers of fans and strips, which start at 0 LEDs.
+ExecStartPre=/usr/libexec/veyl/openrgb-sizes
 ExecStart=/usr/bin/openrgb --server --server-host 127.0.0.1 --noautoconnect
 # The shell asks for the devices only once the server answers; otherwise each question
 # would search the hardware itself, at the same time as the server.
@@ -15,4 +17,6 @@ ExecStartPost=/usr/bin/bash -c 'for i in $$(seq 100); do (exec 3<>/dev/tcp/127.0
 Environment=QT_QPA_PLATFORM=offscreen
 Restart=on-failure
 RestartSec=2
+# the first start searches the hardware twice
+TimeoutStartSec=180
 Slice=session.slice
