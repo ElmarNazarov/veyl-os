@@ -67,7 +67,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
       brightnessctl playerctl gammastep libnotify libsecret mate-polkit gnome-keyring gnome-keyring-pam \
       xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs xdg-utils xdg-terminal-exec \
       flatpak bubblewrap git-core \
-      firefox firefox-langpacks nautilus gvfs ptyxis xdg-terminal-exec gnome-text-editor nodejs-npm uv steam-devices \
+      firefox firefox-langpacks nautilus gvfs ptyxis gnome-text-editor nodejs-npm uv steam-devices \
       glibc-langpack-en glibc-langpack-ru \
     && dnf clean all
 
