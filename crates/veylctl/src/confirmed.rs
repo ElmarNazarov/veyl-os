@@ -1,4 +1,5 @@
-//! Commands for actions that need the user's confirmation: `update`, `rollback`, `open`.
+//! Commands for actions that need the user's confirmation: `update`, `rollback`, `open`,
+//! and `update --check`, which needs none.
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::Path;
@@ -12,6 +13,39 @@ use crate::text::safe_line;
 
 pub async fn update(yes: bool, json_output: bool) -> Result<(), Failure> {
     execute(Action::SystemUpdate(NoArgs {}), yes, json_output).await
+}
+
+/// Asks the registry through the system helper; allowed without a password.
+pub async fn check_update(json_output: bool) -> Result<(), Failure> {
+    let output = tokio::process::Command::new("pkexec")
+        .args(["/usr/libexec/veyl/system-image", "check"])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .await
+        .map_err(|e| Failure::Failed(format!("cannot start pkexec: {e}")))?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    match output.status.code() {
+        Some(0) => {}
+        // pkexec: 126 is a dismissed dialog, 127 a refused authorization.
+        Some(126 | 127) => return Err(Failure::Failed("the check was not authorized".into())),
+        _ => {
+            return Err(Failure::Failed(format!(
+                "cannot check for a new version: {}",
+                safe_line(stderr.trim())
+            )));
+        }
+    }
+    let unchanged = ["No update available", "No changes in"];
+    let available = !unchanged.iter().any(|text| stdout.contains(text));
+    if json_output {
+        println!("{}", json!({"available": available}));
+    } else if available {
+        println!("A new version of Veyl is waiting. Run `veylctl update` to get it.");
+    } else {
+        println!("Veyl is up to date.");
+    }
+    Ok(())
 }
 
 pub async fn rollback(yes: bool, json_output: bool) -> Result<(), Failure> {

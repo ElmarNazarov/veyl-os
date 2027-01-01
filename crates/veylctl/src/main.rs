@@ -74,6 +74,9 @@ enum Command {
         /// Do not ask for confirmation.
         #[arg(long)]
         yes: bool,
+        /// Only say whether a new version is waiting. Changes nothing.
+        #[arg(long)]
+        check: bool,
     },
     /// Go back to the previous version of Veyl.
     Rollback {
@@ -114,7 +117,8 @@ async fn run(cli: Cli) -> Result<(), Failure> {
         Command::Answer { id, answer } => commands::answer(&id, answer, cli.json).await,
         Command::Undo { entry } => commands::undo(&entry, cli.json).await,
         Command::Journal { limit } => commands::journal(limit, cli.json).await,
-        Command::Update { yes } => confirmed::update(yes, cli.json).await,
+        Command::Update { check: true, .. } => confirmed::check_update(cli.json).await,
+        Command::Update { yes, .. } => confirmed::update(yes, cli.json).await,
         Command::Rollback { yes } => confirmed::rollback(yes, cli.json).await,
         Command::Open { file, yes } => confirmed::open(&file, yes, cli.json).await,
         Command::Launch { app_id } => commands::launch(&app_id, cli.json).await,

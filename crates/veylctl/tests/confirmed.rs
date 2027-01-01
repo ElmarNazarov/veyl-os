@@ -99,3 +99,61 @@ fn open_refuses_other_and_missing_files() {
     assert_eq!(code(&fake.run(&["open", "/no/such.exe", "--yes"])), 1);
     assert!(fake.methods().is_empty());
 }
+
+/// A `pkexec` first on PATH that records its arguments, prints `out` and `err`, and
+/// exits with `status`.
+fn fake_pkexec(fake: &Fake, out: &str, err: &str, status: i32) -> std::process::Command {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = fake.runtime.path().join("bin");
+    std::fs::create_dir_all(&folder).unwrap();
+    let script = folder.join("pkexec");
+    let args = fake.runtime.path().join("pkexec-args");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\necho \"$*\" > '{}'\nprintf '%s\\n' '{out}'\nprintf '%s\\n' '{err}' >&2\nexit {status}\n",
+            args.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", folder.display(), std::env::var("PATH").unwrap());
+    let mut command = fake.command(&[]);
+    command.env("PATH", path);
+    command
+}
+
+#[test]
+fn check_says_whether_a_version_is_waiting() {
+    let fake = daemon();
+    let output = fake_pkexec(&fake, "No update available.", "", 0)
+        .args(["update", "--check"])
+        .output()
+        .unwrap();
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    assert!(stdout(&output).contains("up to date"));
+    let args = std::fs::read_to_string(fake.runtime.path().join("pkexec-args")).unwrap();
+    assert_eq!(args.trim(), "/usr/libexec/veyl/system-image check");
+
+    let waiting = "Update available for: docker://ghcr.io/elmarnazarov/veyl-os:latest";
+    let output = fake_pkexec(&fake, waiting, "", 0)
+        .args(["update", "--check", "--yes", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let value: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(value, json!({"available": true}));
+    assert!(fake.methods().is_empty());
+}
+
+#[test]
+fn check_reports_a_failure() {
+    let fake = daemon();
+    let output = fake_pkexec(&fake, "", "error: network", 1)
+        .args(["update", "--check"])
+        .output()
+        .unwrap();
+    assert_ne!(code(&output), 0);
+    assert!(stderr(&output).contains("network"));
+    assert!(!stdout(&output).contains("up to date"));
+}
