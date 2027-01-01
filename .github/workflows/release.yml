@@ -64,6 +64,8 @@ jobs:
           cosign verify --key image/nvidia/ublue-cosign.pub "$source@$digest" >/dev/null
           echo "NVIDIA_AKMODS=$source@$digest" >> "$GITHUB_ENV"
       - name: Build the image and the installer
+        env:
+          VEYL_ISO_ENGINE: podman
         run: bash image/build.sh iso
       # veyl-os-nvidia is the name of the former NVIDIA image. Systems installed from it
       # follow that name, so it gets the same image with its own signature.

@@ -75,21 +75,36 @@ if [ "$what" = iso ]; then
     tar -xC /work/saved
     skopeo copy --quiet "oci:/work/saved" "oci:/work/payload:veyl"
     rm -r /work/saved'
-  load "$installer" "$builder"
+  isoout="$(mktemp -d "${TMPDIR:-/tmp}/veyl-iso.XXXXXX")"
+  if [ "${VEYL_ISO_ENGINE:-}" = podman ]; then
+    # GitHub runners: osbuild may not mount the image storage inside Docker, so the
+    # builder runs in the runner's own Podman with its storage, as bootc projects do.
+    docker save "$installer" | sudo podman load
+    # shellcheck disable=SC2016
+    sudo podman run --rm --privileged --pull=newer --security-opt label=type:unconfined_t \
+      -v /var/lib/containers/storage:/var/lib/containers/storage -v "$isoout:/work/out" \
+      --entrypoint sh "$builder" -euc '
+        image-builder build --bootc-ref "$1" --bootc-default-fs ext4 \
+          --output-dir /work/out --progress verbose generic-iso
+      ' sh "$installer"
+  else
+    load "$installer" "$builder"
+    # shellcheck disable=SC2016
+    in_builder "$builder" '
+      image-builder build --bootc-ref "$1" --bootc-default-fs ext4 \
+        --cache /work/store --rpmmd-cache /work/rpmmd --output-dir /work/out --progress verbose generic-iso
+      rm -rf /work/store
+    ' "$installer"
+  fi
   # shellcheck disable=SC2016
-  in_builder "$builder" '
-    image-builder build --bootc-ref "$1" --bootc-default-fs ext4 \
-      --cache /work/store --rpmmd-cache /work/rpmmd --output-dir /work/out --progress verbose generic-iso
-    rm -rf /work/store
-  ' "$installer"
-  # shellcheck disable=SC2016
-  docker run --rm -v "$work:/work" -v "$out:/output" --entrypoint sh "$installer" -euc '
-    xorriso -indev "$(find /work/out -name "*.iso")" -outdev /work/veyl.iso \
+  docker run --rm -v "$work:/work" -v "$isoout:/isoout" -v "$out:/output" --entrypoint sh "$installer" -euc '
+    xorriso -indev "$(find /work/out /isoout -name "*.iso" | head -1)" -outdev /work/veyl.iso \
       -boot_image any replay -map /work/payload /veyl-image
     implantisomd5 --force /work/veyl.iso
     cp /work/veyl.iso "/output/$1.part"
     mv "/output/$1.part" "/output/$1"
   ' sh veyl.iso
+  rm -rf "$isoout" 2>/dev/null || sudo rm -rf "$isoout"
   ls -lh "$out/veyl.iso"
   exit 0
 fi
