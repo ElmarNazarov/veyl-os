@@ -38,7 +38,23 @@ Column {
             icon: "bluetooth"
             title: modelData.name
             note: modelData.pairing ? I18n.t("bt.pairing") : modelData.state === BluetoothDeviceState.Connecting ? I18n.t("net.connecting") : modelData.connected ? I18n.t("net.connected") + (modelData.batteryAvailable ? " · " + Math.round(modelData.battery * 100) + "%" : "") : modelData.paired ? I18n.t("bt.paired") : I18n.t("bt.new")
-            onClicked: modelData.connected ? modelData.disconnect() : modelData.paired ? modelData.connect() : modelData.pair()
+            // Trusted, because Veyl runs no pairing agent: BlueZ would turn away a speaker
+            // that opens its audio link itself, and it would drop right after connecting.
+            onClicked: {
+                if (modelData.connected) {
+                    modelData.disconnect();
+                } else {
+                    modelData.trusted = true;
+                    modelData.paired ? modelData.connect() : modelData.pair();
+                }
+            }
+            Connections {
+                target: device.modelData
+                function onPairedChanged(): void {
+                    if (device.modelData.paired && !device.modelData.connected)
+                        device.modelData.connect();
+                }
+            }
             IconButton {
                 visible: device.modelData.paired
                 icon: "trash"
