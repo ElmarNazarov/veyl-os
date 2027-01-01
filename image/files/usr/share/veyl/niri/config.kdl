@@ -53,6 +53,10 @@ layout {
         active-color "#7fb4ff"
         inactive-color "#3a4152"
     }
+    // Shows where a window dragged to an edge of the screen will snap.
+    insert-hint {
+        color "#7fb4ff40"
+    }
     shadow {
         on
         softness 30
@@ -92,6 +96,16 @@ window-rule {
     default-window-height { proportion 0.8; }
 }
 
+// Picture-in-picture of Firefox and Chromium: small, in the corner, above every
+// other window, also those kept on top with Mod+Shift+T.
+window-rule {
+    match title=r#"(?i)^picture[- ]in[- ]picture$"#
+    open-floating true
+    open-focused false
+    always-on-top true
+    default-floating-position x=24 y=24 relative-to="bottom-right"
+}
+
 binds {
     Mod+Shift+Slash { show-hotkey-overlay; }
 
@@ -106,6 +120,7 @@ binds {
     // Tiling for those who want it. Snapping, minimising and desktops by number are
     // in shell-binds.kdl, because the shell carries them out.
     Mod+G { toggle-window-floating; }
+    Mod+Shift+T hotkey-overlay-title="Keep on top" { toggle-window-always-on-top; }
     Mod+Alt+Left  { focus-column-left; }
     Mod+Alt+Right { focus-column-right; }
 
