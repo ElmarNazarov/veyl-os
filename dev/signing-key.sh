@@ -15,7 +15,8 @@ fi
 
 mkdir -p "$keys"
 chmod 700 "$keys"
-echo "Choose a password for the key. Keep it with the key, for example in a password manager."
+echo "Choose a password for the key (not empty: GitHub cannot keep an empty secret)."
+echo "Keep it with the key, for example in a password manager."
 if command -v skopeo >/dev/null; then
   (cd "$keys" && skopeo generate-sigstore-key --output-prefix veyl-os)
 else
@@ -25,7 +26,8 @@ fi
 chmod 600 "$keys/veyl-os.private"
 
 mkdir -p "$(dirname "$public")"
-cp "$keys/veyl-os.pub" "$public"
+chmod 755 "$(dirname "$public")"
+install -m 644 "$keys/veyl-os.pub" "$public"
 cat <<EOF
 
 Done.
