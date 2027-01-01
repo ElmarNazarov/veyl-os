@@ -81,7 +81,7 @@ if [ "$what" = iso ]; then
     # builder runs in the runner's own Podman with its storage, as bootc projects do.
     docker save "$installer" | sudo podman load
     # shellcheck disable=SC2016
-    sudo podman run --rm --privileged --pull=newer --security-opt label=type:unconfined_t \
+    sudo podman run --rm --privileged --pull=newer --security-opt label=type:unconfined_t --security-opt apparmor=unconfined \
       -v /var/lib/containers/storage:/var/lib/containers/storage -v "$isoout:/work/out" \
       --entrypoint sh "$builder" -euc '
         image-builder build --bootc-ref "$1" --bootc-default-fs ext4 \
