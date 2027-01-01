@@ -93,6 +93,12 @@ Popover {
                 onClicked: row.act(id => Niri.place(id, "right"))
             }
             Tool {
+                icon: "pin"
+                label: I18n.t("window.on_top")
+                lit: row.modelData.is_always_on_top === true
+                onClicked: Niri.toggleOnTop(row.modelData.id)
+            }
+            Tool {
                 icon: row.place === "max" ? "restore" : "maximize"
                 label: I18n.t(row.place === "max" ? "window.restore" : "window.maximize")
                 onClicked: row.act(id => Niri.toggleMaximized(id))

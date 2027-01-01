@@ -18,7 +18,8 @@ RUN --mount=type=cache,target=/root/.cargo/registry \
     cargo build --release --locked --bin veyld --bin veylctl --bin veyl-mouse \
     && install -D -m 0755 -t /out target/release/veyld target/release/veylctl target/release/veyl-mouse
 
-# niri with the full-screen windows in a row to the right of their desktop.
+# niri with the full-screen windows in a row to the right of their desktop
+# (desktops.patch), snapping by dragging and windows kept on top (windows.patch).
 FROM registry.fedoraproject.org/fedora:45 AS niri
 RUN dnf install -y --setopt=install_weak_deps=False \
       cargo rust gcc clang git-core pango-devel cairo-gobject-devel libinput-devel \
@@ -30,10 +31,10 @@ RUN git init -q /niri && cd /niri \
     && git fetch -q --depth 1 https://github.com/niri-wm/niri "$NIRI_COMMIT" \
     && git checkout -q FETCH_HEAD
 WORKDIR /niri
-COPY image/niri/desktops.patch /
+COPY image/niri/desktops.patch image/niri/windows.patch /
 RUN --mount=type=cache,target=/root/.cargo \
     --mount=type=cache,target=/niri/target \
-    git apply /desktops.patch \
+    git apply /desktops.patch /windows.patch \
     && NIRI_BUILD_COMMIT=veyl cargo build --release --locked \
     && install -D -m 0755 -s -t /out target/release/niri
 

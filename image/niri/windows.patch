@@ -1,0 +1,616 @@
+diff --git a/niri-config/src/binds.rs b/niri-config/src/binds.rs
+index 0be7596..04412e9 100644
+--- a/niri-config/src/binds.rs
++++ b/niri-config/src/binds.rs
+@@ -334,6 +334,9 @@ pub enum Action {
+     ToggleWindowFloating,
+     #[knuffel(skip)]
+     ToggleWindowFloatingById(u64),
++    ToggleWindowAlwaysOnTop,
++    #[knuffel(skip)]
++    ToggleWindowAlwaysOnTopById(u64),
+     MoveWindowToFloating,
+     #[knuffel(skip)]
+     MoveWindowToFloatingById(u64),
+@@ -661,6 +664,10 @@ impl From<niri_ipc::Action> for Action {
+             niri_ipc::Action::ToggleDebugTint {} => Self::ToggleDebugTint,
+             niri_ipc::Action::DebugToggleOpaqueRegions {} => Self::DebugToggleOpaqueRegions,
+             niri_ipc::Action::DebugToggleDamage {} => Self::DebugToggleDamage,
++            niri_ipc::Action::ToggleWindowAlwaysOnTop { id: None } => Self::ToggleWindowAlwaysOnTop,
++            niri_ipc::Action::ToggleWindowAlwaysOnTop { id: Some(id) } => {
++                Self::ToggleWindowAlwaysOnTopById(id)
++            }
+             niri_ipc::Action::ToggleWindowFloating { id: None } => Self::ToggleWindowFloating,
+             niri_ipc::Action::ToggleWindowFloating { id: Some(id) } => {
+                 Self::ToggleWindowFloatingById(id)
+diff --git a/niri-config/src/lib.rs b/niri-config/src/lib.rs
+index 329b766..bf62ca6 100644
+--- a/niri-config/src/lib.rs
++++ b/niri-config/src/lib.rs
+@@ -1872,6 +1872,7 @@ mod tests {
+                     ),
+                     scroll_factor: None,
+                     tiled_state: None,
++                    always_on_top: None,
+                     background_effect: BackgroundEffectRule {
+                         xray: None,
+                         blur: None,
+diff --git a/niri-config/src/window_rule.rs b/niri-config/src/window_rule.rs
+index f2bc2ad..104b91d 100644
+--- a/niri-config/src/window_rule.rs
++++ b/niri-config/src/window_rule.rs
+@@ -75,6 +75,8 @@ pub struct WindowRule {
+     pub scroll_factor: Option<FloatOrInt<0, 100>>,
+     #[knuffel(child, unwrap(argument))]
+     pub tiled_state: Option<bool>,
++    #[knuffel(child, unwrap(argument))]
++    pub always_on_top: Option<bool>,
+     #[knuffel(child, default)]
+     pub background_effect: BackgroundEffectRule,
+     #[knuffel(child, default)]
+diff --git a/niri-ipc/src/lib.rs b/niri-ipc/src/lib.rs
+index 0aa3cb4..041d3a9 100644
+--- a/niri-ipc/src/lib.rs
++++ b/niri-ipc/src/lib.rs
+@@ -815,6 +815,14 @@ pub enum Action {
+         #[cfg_attr(feature = "clap", arg(long))]
+         id: Option<u64>,
+     },
++    /// Keep the focused floating window above the other floating windows, or stop.
++    ToggleWindowAlwaysOnTop {
++        /// Id of the window.
++        ///
++        /// If `None`, uses the focused window.
++        #[cfg_attr(feature = "clap", arg(long))]
++        id: Option<u64>,
++    },
+     /// Move the focused window to the floating layout.
+     MoveWindowToFloating {
+         /// Id of the window to move.
+@@ -1324,6 +1332,8 @@ pub struct Window {
+     pub is_floating: bool,
+     /// Whether this window requests your attention.
+     pub is_urgent: bool,
++    /// Whether this window is kept above the other floating windows.
++    pub is_always_on_top: bool,
+     /// Position- and size-related properties of the window.
+     pub layout: WindowLayout,
+     /// Timestamp when the window was most recently focused.
+diff --git a/src/input/mod.rs b/src/input/mod.rs
+index f1ad493..8d29eeb 100644
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -2121,6 +2121,23 @@ impl State {
+                     self.niri.queue_redraw_all();
+                 }
+             }
++            Action::ToggleWindowAlwaysOnTop => {
++                if let Some(mapped) = self.niri.layout.focus() {
++                    let id = mapped.id().get();
++                    self.do_action(Action::ToggleWindowAlwaysOnTopById(id), allow_when_locked);
++                }
++            }
++            Action::ToggleWindowAlwaysOnTopById(id) => {
++                let window = self
++                    .niri
++                    .layout
++                    .workspaces_mut()
++                    .find_map(|ws| ws.windows_mut().find(|w| w.id().get() == id));
++                if let Some(window) = window {
++                    window.toggle_always_on_top();
++                    self.niri.queue_redraw_all();
++                }
++            }
+             Action::MoveWindowToFloating => {
+                 self.niri.layout.set_window_floating(None, true);
+                 // FIXME: granular
+diff --git a/src/ipc/server.rs b/src/ipc/server.rs
+index db71da6..10f3391 100644
+--- a/src/ipc/server.rs
++++ b/src/ipc/server.rs
+@@ -526,6 +526,7 @@ fn make_ipc_window(
+         is_focused: mapped.is_focused(),
+         is_floating: mapped.is_floating(),
+         is_urgent: mapped.is_urgent(),
++        is_always_on_top: mapped.is_always_on_top(),
+         layout,
+         focus_timestamp: mapped.get_focus_timestamp().map(Timestamp::from),
+     })
+@@ -718,8 +719,9 @@ impl State {
+             };
+ 
+             let workspace_id = ws_id.map(|id| id.get());
+-            let mut changed =
+-                ipc_win.workspace_id != workspace_id || ipc_win.is_floating != mapped.is_floating();
++            let mut changed = ipc_win.workspace_id != workspace_id
++                || ipc_win.is_floating != mapped.is_floating()
++                || ipc_win.is_always_on_top != mapped.is_always_on_top();
+ 
+             changed |= with_toplevel_role(mapped.toplevel(), |role| {
+                 ipc_win.title != role.title || ipc_win.app_id != role.app_id
+diff --git a/src/layout/floating.rs b/src/layout/floating.rs
+index d102f40..ab0e7fe 100644
+--- a/src/layout/floating.rs
++++ b/src/layout/floating.rs
+@@ -1161,7 +1161,40 @@ impl<W: LayoutElement> FloatingSpace<W> {
+         self.interactive_resize = None;
+     }
+ 
++    /// Veyl: puts the windows kept on top above the others, keeping the order otherwise.
++    fn restack(&mut self) {
++        // Parents are below their children, so each parent comes first from the bottom.
++        // A dialog stays above its parent.
++        let n = self.tiles.len();
++        let mut levels = vec![0; n];
++        for i in (0..n).rev() {
++            let win = self.tiles[i].window();
++            levels[i] = (i + 1..n)
++                .filter(|&j| win.is_child_of(self.tiles[j].window()))
++                .map(|j| levels[j])
++                .fold(win.on_top_level(), u8::max);
++        }
++        if levels.is_sorted_by(|a, b| a >= b) {
++            return;
++        }
++
++        let mut to = 0;
++        for level in (1..=*levels.iter().max().unwrap()).rev() {
++            let start = to;
++            for from in start..n {
++                if levels[from] == level {
++                    self.raise_window(from, to);
++                    let level = levels.remove(from);
++                    levels.insert(to, level);
++                    to += 1;
++                }
++            }
++        }
++    }
++
+     pub fn refresh(&mut self, is_active: bool, is_focused: bool) {
++        self.restack();
++
+         let active = self.active_window_id.clone();
+         for tile in &mut self.tiles {
+             let win = tile.window_mut();
+diff --git a/src/layout/mod.rs b/src/layout/mod.rs
+index 5c4dd63..6bef42f 100644
+--- a/src/layout/mod.rs
++++ b/src/layout/mod.rs
+@@ -36,7 +36,7 @@ use std::mem;
+ use std::rc::Rc;
+ use std::time::Duration;
+ 
+-use monitor::{InsertHint, InsertPosition, InsertWorkspace, MonitorAddWindowTarget};
++use monitor::{InsertHint, InsertPosition, InsertWorkspace, MonitorAddWindowTarget, Snap};
+ use niri_config::utils::MergeWith as _;
+ use niri_config::{
+     Config, CornerRadius, LayoutPart, PresetSize, Workspace as WorkspaceConfig, WorkspaceReference,
+@@ -246,6 +246,17 @@ pub trait LayoutElement {
+ 
+     fn is_urgent(&self) -> bool;
+ 
++    /// Veyl: how far above the other floating windows this one is kept. 0 is not kept
++    /// above; windows kept above by a window rule (picture-in-picture) are above those kept
++    /// above by the user.
++    fn on_top_level(&self) -> u8 {
++        if self.rules().always_on_top == Some(true) {
++            2
++        } else {
++            0
++        }
++    }
++
+     fn configure_intent(&self) -> ConfigureIntent;
+     fn send_pending_configure(&mut self);
+ 
+@@ -2868,7 +2879,7 @@ impl<W: LayoutElement> Layout<W> {
+                     let pos_within_workspace =
+                         (move_.pointer_pos_within_output - geo.loc).downscale(zoom);
+                     let position = if move_.is_floating {
+-                        InsertPosition::Floating
++                        ws.floating_insert_position(pos_within_workspace, zoom)
+                     } else {
+                         ws.scrolling_insert_position(pos_within_workspace)
+                     };
+@@ -4172,12 +4183,12 @@ impl<W: LayoutElement> Layout<W> {
+                                     .position(|ws| ws.id() == ws_id)
+                                     .unwrap();
+ 
++                                let pos_within_workspace =
++                                    (move_.pointer_pos_within_output - geo.loc).downscale(zoom);
++                                let ws = &mut mon.workspaces[ws_idx];
+                                 let position = if move_.is_floating {
+-                                    InsertPosition::Floating
++                                    ws.floating_insert_position(pos_within_workspace, zoom)
+                                 } else {
+-                                    let pos_within_workspace =
+-                                        (move_.pointer_pos_within_output - geo.loc).downscale(zoom);
+-                                    let ws = &mut mon.workspaces[ws_idx];
+                                     ws.scrolling_insert_position(pos_within_workspace)
+                                 };
+ 
+@@ -4261,7 +4272,7 @@ impl<W: LayoutElement> Layout<W> {
+                             allow_to_activate_workspace,
+                         );
+                     }
+-                    InsertPosition::Floating => {
++                    InsertPosition::Floating | InsertPosition::Snapped(_) => {
+                         let tile_render_loc = move_.tile_render_location(zoom);
+ 
+                         let mut tile = move_.tile;
+@@ -4321,6 +4332,25 @@ impl<W: LayoutElement> Layout<W> {
+                 let new_tile_render_loc = ws_geo.loc + tile_offset.upscale(zoom);
+ 
+                 tile.animate_move_from((tile_render_loc - new_tile_render_loc).downscale(zoom));
++
++                if let InsertPosition::Snapped(snap) = position {
++                    let ws = mon
++                        .workspaces
++                        .iter_mut()
++                        .find(|ws| ws.has_window(&win_id))
++                        .unwrap();
++                    let area = ws.snap_area(snap);
++                    let id = Some(&win_id);
++                    ws.set_window_width(id, SizeChange::SetFixed(area.size.w as i32));
++                    ws.set_window_height(id, SizeChange::SetFixed(area.size.h as i32));
++                    let (x, y) = (area.loc.x, area.loc.y);
++                    ws.move_floating_window(
++                        id,
++                        PositionChange::SetFixed(x),
++                        PositionChange::SetFixed(y),
++                        true,
++                    );
++                }
+             }
+             MonitorSet::NoOutputs { workspaces, .. } => {
+                 if workspaces.is_empty() {
+diff --git a/src/layout/monitor.rs b/src/layout/monitor.rs
+index a723aee..4bd3958 100644
+--- a/src/layout/monitor.rs
++++ b/src/layout/monitor.rs
+@@ -131,6 +131,19 @@ pub(super) enum InsertPosition {
+     NewColumn(usize),
+     InColumn(usize, usize),
+     Floating,
++    /// Veyl: floating, and dropped at an edge of the screen.
++    Snapped(Snap),
++}
++
++/// Where a floating window dropped at an edge of the screen goes.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub(super) enum Snap {
++    /// The top edge: all of the free space.
++    Max,
++    /// The left edge: its left half.
++    Left,
++    /// The right edge: its right half.
++    Right,
+ }
+ 
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+@@ -150,6 +163,8 @@ pub(super) struct InsertHint {
+ struct InsertHintRenderLoc {
+     workspace: InsertWorkspace,
+     location: Point<f64, Logical>,
++    /// Veyl: the hint shows a snap, above the floating windows.
++    snap: bool,
+ }
+ 
+ #[derive(Debug)]
+@@ -1140,6 +1155,7 @@ impl<W: LayoutElement> Monitor<W> {
+                             self.insert_hint_render_loc = Some(InsertHintRenderLoc {
+                                 workspace: hint.workspace,
+                                 location: area.loc,
++                                snap: matches!(hint.position, InsertPosition::Snapped(_)),
+                             });
+                         }
+                     } else {
+@@ -1180,6 +1196,7 @@ impl<W: LayoutElement> Monitor<W> {
+                     self.insert_hint_render_loc = Some(InsertHintRenderLoc {
+                         workspace: hint.workspace,
+                         location: hint_loc,
++                        snap: false,
+                     });
+                 }
+             }
+@@ -1759,20 +1776,22 @@ impl<W: LayoutElement> Monitor<W> {
+             let mut scrolling_geo = geo;
+             scrolling_geo.loc.x += ws.scrolling_shift() * zoom;
+ 
++            let hint = insert_hint_render_loc
++                .filter(|loc| loc.workspace == InsertWorkspace::Existing(ws.id()));
++            if let Some(loc) = hint.filter(|loc| loc.snap) {
++                self.insert_hint_element
++                    .render(ctx.renderer, loc.location, push!(floating_geo));
++            }
++
+             // In the overview, the desktop is visible to the left of a fullscreen window.
+             if self.overview_progress.is_some() || ws.is_floating_visible() {
+                 let xray_pos = XrayPos::new(floating_geo.loc, zoom);
+                 ws.render_floating(ctx.r(), xray_pos, focus_ring, push!(floating_geo));
+             }
+ 
+-            if let Some(loc) = insert_hint_render_loc {
+-                if loc.workspace == InsertWorkspace::Existing(ws.id()) {
+-                    self.insert_hint_element.render(
+-                        ctx.renderer,
+-                        loc.location,
+-                        push!(scrolling_geo),
+-                    );
+-                }
++            if let Some(loc) = hint.filter(|loc| !loc.snap) {
++                self.insert_hint_element
++                    .render(ctx.renderer, loc.location, push!(scrolling_geo));
+             }
+ 
+             let xray_pos = XrayPos::new(scrolling_geo.loc, zoom);
+diff --git a/src/layout/scrolling.rs b/src/layout/scrolling.rs
+index 79d551c..edc003b 100644
+--- a/src/layout/scrolling.rs
++++ b/src/layout/scrolling.rs
+@@ -2516,7 +2516,7 @@ impl<W: LayoutElement> ScrollingSpace<W> {
+                 let loc = Point::from((self.column_x(column_index) + origin_x, y));
+                 Rectangle::new(loc, size)
+             }
+-            InsertPosition::Floating => return None,
++            InsertPosition::Floating | InsertPosition::Snapped(_) => return None,
+         };
+ 
+         // First window on an empty workspace will cancel out any view offset. Replicate this
+diff --git a/src/layout/tests.rs b/src/layout/tests.rs
+index 31265dd..c225ea2 100644
+--- a/src/layout/tests.rs
++++ b/src/layout/tests.rs
+@@ -348,10 +348,12 @@ prop_compose! {
+     fn arbitrary_rules()(
+         focus_ring in arbitrary_focus_ring(),
+         border in arbitrary_border(),
++        always_on_top in prop::option::of(any::<bool>()),
+     ) -> ResolvedWindowRules {
+         ResolvedWindowRules {
+             focus_ring,
+             border,
++            always_on_top,
+             ..ResolvedWindowRules::default()
+         }
+     }
+@@ -3904,6 +3906,78 @@ prop_compose! {
+     }
+ }
+ 
++#[test]
++fn interactive_move_to_edge_snaps() {
++    let floating = |id| Op::AddWindow {
++        params: TestWindowParams {
++            is_floating: true,
++            ..TestWindowParams::new(id)
++        },
++    };
++    let drag_to = |id, px, py| {
++        [
++            Op::InteractiveMoveBegin {
++                window: id,
++                output_idx: 1,
++                px: 50.,
++                py: 50.,
++            },
++            Op::InteractiveMoveUpdate {
++                window: id,
++                dx: px - 50.,
++                dy: py - 50.,
++                output_idx: 1,
++                px,
++                py,
++            },
++            Op::InteractiveMoveEnd { window: id },
++        ]
++    };
++    let mut ops = vec![Op::AddOutput(1), floating(1), floating(2), floating(3)];
++    ops.extend(drag_to(1, 640., 0.));
++    ops.extend(drag_to(2, 0., 300.));
++    ops.extend(drag_to(3, 1279., 300.));
++    ops.extend(drag_to(3, 600., 300.));
++    let layout = check_ops(ops);
++
++    let requested = |id| {
++        let (_, win) = layout.windows().find(|(_, w)| *w.id() == id).unwrap();
++        win.requested_size().unwrap()
++    };
++    // The output is 1280x720, with gaps of 8 as in the shell.
++    assert_eq!(requested(1), Size::from((1264, 720)));
++    assert_eq!(requested(2), Size::from((628, 720)));
++    // Dropped away from the edges, the window keeps its size.
++    assert_eq!(requested(3), Size::from((628, 720)));
++}
++
++#[test]
++fn always_on_top_stays_above() {
++    let floating = |id, always_on_top| Op::AddWindow {
++        params: TestWindowParams {
++            is_floating: true,
++            rules: Some(ResolvedWindowRules {
++                always_on_top,
++                ..Default::default()
++            }),
++            ..TestWindowParams::new(id)
++        },
++    };
++    let ops = [
++        Op::AddOutput(1),
++        floating(1, Some(true)),
++        floating(2, None),
++        floating(3, None),
++        Op::FocusWindow(2),
++        Op::Refresh { is_active: true },
++    ];
++    let layout = check_ops(ops);
++
++    let ws = layout.active_workspace().unwrap();
++    let order: Vec<_> = ws.tiles().map(|tile| *tile.window().id()).collect();
++    assert_eq!(order, [1, 2, 3]);
++}
++
+ proptest! {
+     #![proptest_config(ProptestConfig {
+         cases: if std::env::var_os("RUN_SLOW_TESTS").is_none() {
+diff --git a/src/layout/workspace.rs b/src/layout/workspace.rs
+index 6ffad31..68cb625 100644
+--- a/src/layout/workspace.rs
++++ b/src/layout/workspace.rs
+@@ -25,7 +25,7 @@ use super::shadow::Shadow;
+ use super::tile::{Tile, TileRenderSnapshot};
+ use super::{
+     ActivateWindow, HitType, InsertPosition, InteractiveResizeData, LayoutElement, Options,
+-    RemovedTile, SizeFrac,
++    RemovedTile, SizeFrac, Snap,
+ };
+ use crate::animation::{Animation, Clock};
+ use crate::input::swipe_tracker::SwipeTracker;
+@@ -2066,9 +2066,51 @@ impl<W: LayoutElement> Workspace<W> {
+         &self,
+         position: InsertPosition,
+     ) -> Option<Rectangle<f64, Logical>> {
++        if let InsertPosition::Snapped(snap) = position {
++            let mut area = self.snap_area(snap);
++            area.loc += self.working_area.loc;
++            return Some(area);
++        }
+         self.scrolling.insert_hint_area(position)
+     }
+ 
++    /// Veyl: a floating window dragged with the pointer at the top edge of the screen
++    /// fills the free space; at the left or right edge, half of it.
++    pub(super) fn floating_insert_position(
++        &self,
++        pos: Point<f64, Logical>,
++        zoom: f64,
++    ) -> InsertPosition {
++        const EDGE: f64 = 4.;
++        // Not in the overview, where the edges belong to other workspaces.
++        if zoom != 1. {
++            return InsertPosition::Floating;
++        }
++        if pos.y < EDGE {
++            InsertPosition::Snapped(Snap::Max)
++        } else if pos.x < EDGE {
++            InsertPosition::Snapped(Snap::Left)
++        } else if pos.x > self.view_size.w - EDGE {
++            InsertPosition::Snapped(Snap::Right)
++        } else {
++            InsertPosition::Floating
++        }
++    }
++
++    /// Where a snapped window goes, relative to the working area. The same as
++    /// target() in the shell's Niri.qml, which snaps with the keyboard.
++    pub(super) fn snap_area(&self, snap: Snap) -> Rectangle<f64, Logical> {
++        const GAP: f64 = 8.;
++        let size = self.working_area.size;
++        let half = ((size.w - GAP * 3.) / 2.).floor();
++        let (x, w) = match snap {
++            Snap::Max => (GAP, size.w - GAP * 2.),
++            Snap::Left => (GAP, half),
++            Snap::Right => (size.w - GAP - half, half),
++        };
++        Rectangle::new(Point::from((x, 0.)), Size::from((w, size.h)))
++    }
++
+     pub fn view_offset_gesture_begin(&mut self, is_touchpad: bool) {
+         let page = self.active_page();
+         let last = self.page_count() - 1;
+diff --git a/src/tests/floating.rs b/src/tests/floating.rs
+index 3ceedfd..d933481 100644
+--- a/src/tests/floating.rs
++++ b/src/tests/floating.rs
+@@ -529,11 +529,12 @@ fn resize_during_interactive_move_propagates_to_floating() {
+     let window_id = mapped.window.clone();
+     niri.layout
+         .interactive_move_begin(window_id.clone(), &output, Point::default());
++    // Away from the edges, where Veyl snaps the window.
+     niri.layout.interactive_move_update(
+         &window_id,
+         Point::from((1000., 0.)),
+         output,
+-        Point::default(),
++        Point::from((960., 540.)),
+     );
+     f.double_roundtrip(id);
+ 
+diff --git a/src/window/mapped.rs b/src/window/mapped.rs
+index 3db1f66..f7b7cb8 100644
+--- a/src/window/mapped.rs
++++ b/src/window/mapped.rs
+@@ -88,6 +88,9 @@ pub struct Mapped {
+     /// Whether this has an urgent indicator.
+     is_urgent: bool,
+ 
++    /// Veyl: whether the user keeps this window above the others, if they chose.
++    always_on_top: Option<bool>,
++
+     /// Whether this window has the keyboard focus.
+     is_focused: bool,
+ 
+@@ -286,6 +289,7 @@ impl Mapped {
+             needs_frame_callback: false,
+             offscreen_data: RefCell::new(None),
+             is_urgent: false,
++            always_on_top: None,
+             is_focused: false,
+             is_active_in_column: true,
+             is_floating: false,
+@@ -611,6 +615,14 @@ impl Mapped {
+     pub fn is_urgent(&self) -> bool {
+         self.is_urgent
+     }
++
++    pub fn is_always_on_top(&self) -> bool {
++        self.on_top_level() > 0
++    }
++
++    pub fn toggle_always_on_top(&mut self) {
++        self.always_on_top = Some(!self.is_always_on_top());
++    }
+ }
+ 
+ impl Drop for Mapped {
+@@ -978,6 +990,15 @@ impl LayoutElement for Mapped {
+         self.is_urgent
+     }
+ 
++    fn on_top_level(&self) -> u8 {
++        match (self.always_on_top, self.rules.always_on_top) {
++            (Some(false), _) => 0,
++            (_, Some(true)) => 2,
++            (Some(true), _) => 1,
++            _ => 0,
++        }
++    }
++
+     fn set_activated(&mut self, active: bool) {
+         let changed = self.toplevel().with_pending_state(|state| {
+             if active {
+diff --git a/src/window/mod.rs b/src/window/mod.rs
+index 14527cd..72b5b82 100644
+--- a/src/window/mod.rs
++++ b/src/window/mod.rs
+@@ -120,6 +120,9 @@ pub struct ResolvedWindowRules {
+     /// Override whether to set the Tiled xdg-toplevel state on the window.
+     pub tiled_state: Option<bool>,
+ 
++    /// Veyl: whether to keep this floating window above the other floating windows.
++    pub always_on_top: Option<bool>,
++
+     /// Background effect configuration.
+     pub background_effect: BackgroundEffect,
+ 
+@@ -302,6 +305,9 @@ impl ResolvedWindowRules {
+                 if let Some(x) = rule.tiled_state {
+                     resolved.tiled_state = Some(x);
+                 }
++                if let Some(x) = rule.always_on_top {
++                    resolved.always_on_top = Some(x);
++                }
+ 
+                 resolved
+                     .background_effect

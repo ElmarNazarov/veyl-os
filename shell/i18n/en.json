@@ -797,6 +797,7 @@
   "window.maximize": "Maximize",
   "window.minimize": "Minimize",
   "window.minimized": "minimized",
+  "window.on_top": "Keep on top",
   "window.restore": "Restore size",
   "window.right": "Snap right",
   "defaults.browser": "Web browser",

@@ -824,6 +824,7 @@
   "window.maximize": "Развернуть",
   "window.minimize": "Свернуть",
   "window.minimized": "свёрнуто",
+  "window.on_top": "Поверх всех окон",
   "window.restore": "Вернуть размер",
   "window.right": "Прижать вправо",
   "defaults.browser": "Браузер",
