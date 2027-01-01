@@ -524,6 +524,8 @@
   "notifications.unknown": "Программа",
   "off": "Выключено",
   "on": "включено",
+  "overview.empty": "Нет окон",
+  "overview.minimized": "Свёрнутые",
   "page.agent": "Агенты",
   "page.appearance": "Внешний вид",
   "page.bluetooth": "Bluetooth",

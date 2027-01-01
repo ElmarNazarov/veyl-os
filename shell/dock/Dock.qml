@@ -26,10 +26,69 @@ Scope {
     // its way, so neither of the two alone says that the user has left.
     property bool atEdge: false
     property bool onDock: false
-    readonly property bool wanted: atEdge || onDock
+    readonly property bool wanted: atEdge || onDock || inPreview
     onWantedChanged: {
         showDelay.running = wanted && !peek;
         hideDelay.running = !wanted && peek;
+    }
+
+    // The windows of the running program under the pointer, after a short rest on its icon.
+    property var pointed: null          // {app, x} under the pointer
+    property var preview: null          // the same, once shown
+    property bool inPreview: false
+    property bool previewBlocked: false // pressed: nothing until the pointer leaves the icon
+    function point(app: var, x: real, on: bool): void {
+        if (on) {
+            root.pointed = { app: app, x: x };
+            if (root.preview && !root.previewBlocked)
+                root.preview = root.pointed;
+        } else if (root.pointed?.app.id === app.id) {
+            root.pointed = null;
+            root.previewBlocked = false;
+        }
+        previewShow.restart();
+        previewHide.restart();
+    }
+    function closePreview(): void {
+        root.preview = null;
+        root.previewBlocked = true;
+    }
+    onInPreviewChanged: previewHide.restart()
+    Timer {
+        id: previewShow
+        interval: 450
+        onTriggered: if (root.pointed && !root.previewBlocked && Ui.panel === "") root.preview = root.pointed
+    }
+    Timer {
+        id: previewHide
+        interval: 300
+        onTriggered: if (!root.pointed && !root.inPreview) root.preview = null
+    }
+    LazyLoader {
+        active: root.preview !== null && root.shown && Ui.panel === ""
+        onActiveChanged: if (!active) root.inPreview = false
+        WindowPreview {
+            id: previewWin
+            screen: root.modelData
+            app: root.preview?.app ?? ({ id: "", name: "" })
+            anchors.bottom: true
+            anchors.left: true
+            margins.left: Math.max(16, Math.min((root.preview?.x ?? 0) - previewWin.width / 2, root.modelData.width - previewWin.width - 16))
+            margins.bottom: root.autohide ? Tokens.dockHeight + Tokens.dockBottom + 8 : 0
+            onHoveredChanged: root.inPreview = hovered
+            onChosen: root.closePreview()
+            onDismissed: root.preview = null
+        }
+    }
+
+    // Beside niri's overview, the windows of each desktop by name.
+    LazyLoader {
+        active: Niri.overviewOpen
+        DesktopWindows {
+            screen: root.modelData
+            anchors.left: true
+            margins.left: 24
+        }
     }
 
     readonly property var pinned: Apps.pinnedIds().map(id => Apps.byId(id)).filter(a => a)
@@ -175,7 +234,14 @@ Scope {
                                 several: windows.length > 1
                                 lit: windows.some(w => w.is_focused)
                                 caption: labels === "always" || (labels === "active" && lit) ? modelData.name : ""
+                                quiet: running
+                                onHoveredChanged: root.point(modelData, centre(), hovered && running)
+                                onRunningChanged: if (!running) root.point(modelData, 0, false)
+                                function centre(): real {
+                                    return win.itemPosition(item).x + item.width / 2 + (root.modelData.width - win.width) / 2;
+                                }
                                 onClicked: {
+                                    root.closePreview();
                                     const listed = Ui.panel === "dock-menu" && Ui.menuApp?.id === modelData.id;
                                     if (Apps.activate(modelData.id) || listed)
                                         Ui.closeAll();
@@ -184,9 +250,10 @@ Scope {
                                 }
                                 onSecondaryClicked: showMenu()
                                 function showMenu(): void {
+                                    root.closePreview();
                                     Ui.closeAll();
                                     Ui.menuApp = modelData;
-                                    Ui.menuX = win.itemPosition(item).x + item.width / 2 + (root.modelData.width - win.width) / 2;
+                                    Ui.menuX = centre();
                                     Ui.panelScreen = root.modelData.name;
                                     Ui.panel = "dock-menu";
                                 }
