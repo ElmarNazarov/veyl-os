@@ -32,7 +32,17 @@ Singleton {
     }
 
     // The program a window belongs to, or a stand-in made from the window itself.
+    // A browser's picture-in-picture comes without its own app id or with a title of
+    // its own; it belongs to the window of the same process.
+    function isPip(w: var): bool {
+        return /^picture[- ]in[- ]picture$/i.test((w.title || "").trim());
+    }
     function forWindow(w: var): var {
+        if (w.pid > 0 && (!w.app_id || isPip(w))) {
+            const owner = Niri.windows.find(x => x.id !== w.id && x.pid === w.pid && x.app_id && !isPip(x));
+            if (owner)
+                return forWindow(owner);
+        }
         const id = w.app_id || "";
         const lower = id.toLowerCase();
         const found = root.list.find(a => a.id === id) ?? root.list.find(a => a.id.toLowerCase() === lower || a.id.toLowerCase().endsWith("." + lower));
@@ -76,7 +86,8 @@ Singleton {
     // Starts the program or shows its newest window. Pressing again minimises the only
     // window; with several of them the answer is false and the dock shows their list.
     function activate(id: string): bool {
-        const open = windowsOf(id);
+        // A picture-in-picture stays where it is; the browser itself comes first.
+        const open = windowsOf(id).sort((a, b) => isPip(a) - isPip(b));
         if (!open.length)
             launch(id);
         else if (!open[0].is_focused)
