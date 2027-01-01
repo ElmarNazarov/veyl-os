@@ -85,6 +85,12 @@ RUN dnf install -y --setopt=install_weak_deps=False \
        done \
     && dnf clean all
 
+# Docker for the owner's own containers and for building Veyl itself (image/build.sh).
+# Only the socket is enabled: the engine starts on the first docker command.
+RUN dnf install -y --setopt=install_weak_deps=False moby-engine docker-compose \
+    && systemctl enable docker.socket \
+    && dnf clean all
+
 # Claude Code from its official signed repository. The repository file is removed
 # again: programs in the image change only with the image.
 RUN set -eu; \

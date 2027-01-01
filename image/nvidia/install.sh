@@ -30,7 +30,7 @@ for name in driver driver-libs driver-common driver-cuda driver-cuda-libs modpro
 done
 packages+=(/akmods/rpms/nvidia/nvidia-kmod-common-[0-9]*.noarch.rpm)
 dnf install -y --setopt=install_weak_deps=False "${packages[@]}" \
-  nvidia-driver-selinux egl-wayland egl-gbm libva-nvidia-driver
+  nvidia-driver-selinux egl-wayland egl-gbm libva-nvidia-driver nvidia-container-toolkit
 rm /etc/yum.repos.d/veyl-nvidia.repo
 dnf clean all
 
