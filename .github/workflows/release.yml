@@ -63,6 +63,10 @@ jobs:
           digest="$(skopeo inspect --format '{{.Digest}}' "docker://$source:main-45")"
           cosign verify --key image/nvidia/ublue-cosign.pub "$source@$digest" >/dev/null
           echo "NVIDIA_AKMODS=$source@$digest" >> "$GITHUB_ENV"
+      # Ubuntu 24.04 forbids mounts in new user namespaces, which osbuild's sandbox uses
+      # to build the installer ("mount: /run/osbuild/containers/storage: permission denied").
+      - name: Let the installer builder mount
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Build the image and the installer
         env:
           VEYL_ISO_ENGINE: podman
