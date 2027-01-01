@@ -50,6 +50,10 @@ impl ActionPort for FakeActions {
         _: Option<&Project>,
     ) -> Result<ActionOutcome, ErrorBody> {
         self.0.lock().unwrap().push(action.clone());
+        if matches!(action, Action::WindowsInstall(_)) {
+            // A program that never ends, until the user stops it.
+            std::future::pending::<()>().await;
+        }
         Ok(ActionOutcome {
             data: json!({}),
             undo: None,

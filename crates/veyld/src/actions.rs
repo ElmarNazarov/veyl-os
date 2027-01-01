@@ -1,8 +1,9 @@
 //! Running actions: order, approval, journal and undo.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::{Mutex, MutexGuard};
+use tokio::sync::{Mutex, MutexGuard, Notify};
 use veyl_proto::{Action, ActionOutcome, ErrorCode, JournalEntry, Policy, UndoData};
 
 use crate::daemon::Core;
@@ -36,6 +37,60 @@ impl Areas {
             Action::SystemUpdate(_) | Action::SystemRollback(_) => &self.system,
         };
         Some(area.lock().await)
+    }
+}
+
+/// Actions the user started and may stop, by the key the client gave.
+#[derive(Default)]
+pub struct Stops(std::sync::Mutex<HashMap<String, Arc<Notify>>>);
+
+impl Stops {
+    /// Stops the action; it ends with `CANCELLED`.
+    pub fn stop(&self, key: &str) -> Result<()> {
+        let stops = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let stop = stops
+            .get(key)
+            .ok_or_else(|| Error::new(ErrorCode::NotFound, "no such action is running"))?;
+        // Kept if the action has not started to wait yet.
+        stop.notify_one();
+        Ok(())
+    }
+
+    fn enter(&self, key: String) -> Result<StopGuard<'_>> {
+        let mut stops = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if stops.contains_key(&key) {
+            return Err(Error::new(ErrorCode::Conflict, "this key is in use"));
+        }
+        let stop = Arc::new(Notify::new());
+        stops.insert(key.clone(), stop.clone());
+        Ok(StopGuard {
+            stops: self,
+            key,
+            stop,
+        })
+    }
+}
+
+struct StopGuard<'a> {
+    stops: &'a Stops,
+    key: String,
+    stop: Arc<Notify>,
+}
+
+impl Drop for StopGuard<'_> {
+    fn drop(&mut self) {
+        let mut stops = self
+            .stops
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        stops.remove(&self.key);
     }
 }
 
@@ -77,10 +132,12 @@ impl Drop for Prepared {
 
 impl Core {
     /// An action asked for by the user.
+    /// With a `key`, `Stops::stop` can end it.
     pub async fn execute(
         self: &Arc<Self>,
         action: Action,
         confirmed: bool,
+        key: Option<String>,
     ) -> Result<(JournalEntry, ActionOutcome)> {
         check_size(&action)?;
         if action.policy() == Policy::Confirm && !confirmed {
@@ -89,7 +146,7 @@ impl Core {
                 "this action needs a confirmation",
             ));
         }
-        self.perform(None, action).await
+        self.perform(None, action, key).await
     }
 
     /// An action asked for by an agent.
@@ -97,7 +154,7 @@ impl Core {
         let run_id = self.state.call(move |s| s.authorize(&token)).await?;
         check_size(&action)?;
         if action.policy() == Policy::Automatic {
-            return Ok(self.perform(Some(run_id), action).await?.1);
+            return Ok(self.perform(Some(run_id), action, None).await?.1);
         }
         let prepared = Prepared {
             action: self.actions.prepare(action).await?,
@@ -107,7 +164,7 @@ impl Core {
         // Holds the prepared files even if the agent goes away meanwhile.
         let core = self.clone();
         let task = tokio::spawn(async move {
-            let done = core.perform(Some(run_id), action).await;
+            let done = core.perform(Some(run_id), action, None).await;
             drop(prepared);
             done
         });
@@ -149,9 +206,12 @@ impl Core {
         self: &Arc<Self>,
         run_id: Option<String>,
         action: Action,
+        key: Option<String>,
     ) -> Result<(JournalEntry, ActionOutcome)> {
         let core = self.clone();
         let task = tokio::spawn(async move {
+            let guard = key.map(|key| core.stops.enter(key)).transpose()?;
+            let stop = guard.as_ref().map(|guard| guard.stop.clone());
             let _area = core.areas.enter(&action).await;
             let started = action.clone();
             // Checks again that the run is alive, after all the waiting.
@@ -162,11 +222,24 @@ impl Core {
             let port = core.actions.clone();
             let refresh = changes_apps(&action);
             // A panic inside must still close the journal entry.
-            let result =
-                tokio::spawn(async move { port.execute(&action, project.as_ref()).await }).await;
-            let result = match result {
-                Ok(result) => result.map_err(Error::from),
-                Err(_) => Err(stopped()),
+            let work = tokio::spawn(async move { port.execute(&action, project.as_ref()).await });
+            // Aborting drops the work, which ends its programs with their children.
+            let abort = work.abort_handle();
+            let stopped_by_user = async {
+                match &stop {
+                    Some(stop) => stop.notified().await,
+                    None => std::future::pending().await,
+                }
+            };
+            let result = tokio::select! {
+                result = work => match result {
+                    Ok(result) => result.map_err(Error::from),
+                    Err(_) => Err(stopped()),
+                },
+                () = stopped_by_user => {
+                    abort.abort();
+                    Err(Error::new(ErrorCode::Cancelled, "you stopped it"))
+                }
             };
             let finished = core.state.call(move |s| s.finish(&entry, result)).await;
             if refresh {

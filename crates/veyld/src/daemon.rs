@@ -7,7 +7,7 @@ use tokio::sync::Mutex;
 use tokio::task::JoinSet;
 use veyl_proto::{Language, paths};
 
-use crate::actions::Areas;
+use crate::actions::{Areas, Stops};
 use crate::error::Result;
 use crate::ports::{ActionPort, AgentPort};
 use crate::server::{self, Side};
@@ -63,6 +63,7 @@ pub struct Core {
     pub actions: Arc<dyn ActionPort>,
     pub agent: Arc<dyn AgentPort>,
     pub areas: Areas,
+    pub stops: Stops,
     pub probing: Mutex<()>,
     pub machines: Machines,
     pub toolbox: Arc<Toolbox>,
@@ -105,6 +106,7 @@ impl Prepared {
             actions,
             agent,
             areas: Areas::default(),
+            stops: Stops::default(),
             probing: Mutex::new(()),
             machines,
             toolbox: Arc::new(toolbox),

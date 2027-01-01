@@ -107,6 +107,15 @@ struct Decide {
 struct Execute {
     action: Action,
     confirmed: bool,
+    /// Chosen by the client, for `actions.cancel`.
+    #[serde(default)]
+    key: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CancelAction {
+    key: String,
 }
 
 #[derive(Deserialize)]
@@ -266,9 +275,18 @@ pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply>
             json!(decided.await?)
         }
         "actions.execute" => {
-            let Execute { action, confirmed } = params(given)?;
-            let (entry, outcome) = core.execute(action, confirmed).await?;
+            let Execute {
+                action,
+                confirmed,
+                key,
+            } = params(given)?;
+            let (entry, outcome) = core.execute(action, confirmed, key).await?;
             json!({"entry": entry, "outcome": outcome})
+        }
+        "actions.cancel" => {
+            let CancelAction { key } = params(given)?;
+            core.stops.stop(&key)?;
+            json!({})
         }
         "actions.propose" => {
             let Propose { action } = params(given)?;

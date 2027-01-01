@@ -146,8 +146,12 @@ Singleton {
         root.socket.flush();
     }
 
-    function execute(action: var, confirmed: bool, done: var): void {
-        request("actions.execute", { action: action, confirmed: confirmed }, done);
+    // With a key, stopProposal can end it.
+    function execute(action: var, confirmed: bool, done: var, key: var): void {
+        const params = { action: action, confirmed: confirmed };
+        if (key)
+            params.key = key;
+        request("actions.execute", params, done);
     }
 
     function setAppearance(args: var, done: var): void {
@@ -188,6 +192,14 @@ Singleton {
                 updateProposal(key, { state: "failed", error: error });
             else
                 updateProposal(key, { state: "done", restart: result.outcome.restart_required });
+        }, key);
+    }
+
+    // Ends a running proposal and the programs it started; it then fails as cancelled.
+    function stopProposal(key: string): void {
+        request("actions.cancel", { key: key }, (result, error) => {
+            if (error && error.code !== "NOT_FOUND")
+                updateProposal(key, { error: error });
         });
     }
 
