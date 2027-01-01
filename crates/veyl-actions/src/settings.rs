@@ -3,7 +3,7 @@
 use crate::{ActionError, Result, desktop};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
-use veyl_proto::{Display, Setting, UndoData};
+use veyl_proto::{Display, LightingProfile, Setting, UndoData};
 
 /// Where settings live; implemented by the daemon. `Value::Null` stands for a
 /// setting that was never changed: `set` with it restores the default.
@@ -62,6 +62,17 @@ fn check(setting: &Setting) -> Result<()> {
                 && codes.iter().all(|c| is_word(c, "_")),
             "choose one to four different layout codes",
         ),
+        Setting::LightingProfiles(list) => {
+            let names: Vec<_> = list.iter().map(|p| p.name.clone()).collect();
+            (
+                list.len() <= 32 && all_different(&names) && list.iter().all(is_profile),
+                "up to 32 profiles with different names of up to 40 letters; a colour looks like FF8800 and a brightness is 0 to 100",
+            )
+        }
+        Setting::LightingLogin(name) => (
+            name.as_deref().is_none_or(|n| is_label(n, 40)),
+            "the name of a profile has up to 40 letters",
+        ),
         _ => (true, ""),
     };
     if valid {
@@ -80,6 +91,29 @@ fn is_word(text: &str, also: &str) -> bool {
         && text
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || also.contains(c))
+}
+
+/// Names shown to the user. The shell passes modes to OpenRGB as arguments of their
+/// own, so none may look like an option.
+fn is_label(text: &str, max: usize) -> bool {
+    let length = text.chars().count();
+    (1..=max).contains(&length)
+        && text.trim() == text
+        && !text.starts_with('-')
+        && !text.chars().any(char::is_control)
+}
+
+fn is_profile(profile: &LightingProfile) -> bool {
+    is_label(&profile.name, 40)
+        && profile.devices.len() <= 64
+        && profile.devices.iter().all(|d| {
+            is_label(&d.device, 128)
+                && is_label(&d.mode, 40)
+                && d.color
+                    .as_deref()
+                    .is_none_or(|c| c.len() == 6 && c.bytes().all(|b| b.is_ascii_hexdigit()))
+                && d.brightness.is_none_or(|b| b <= 100)
+        })
 }
 
 fn is_time(text: &str) -> bool {
@@ -209,6 +243,18 @@ pub(crate) mod tests {
         assert_eq!(sink.get("dock_pinned"), None);
     }
 
+    fn lights(name: &str, mode: &str, color: Option<&str>) -> Setting {
+        Setting::LightingProfiles(vec![LightingProfile {
+            name: name.into(),
+            devices: vec![veyl_proto::LightingChoice {
+                device: "Gigabyte RGB Fusion 2 USB".into(),
+                mode: mode.into(),
+                color: color.map(Into::into),
+                brightness: Some(80),
+            }],
+        }])
+    }
+
     #[test]
     fn values_for_the_compositor_cannot_carry_configuration() {
         let display = |name: &str, scale, mode: Option<&str>| {
@@ -230,6 +276,10 @@ pub(crate) mod tests {
             Setting::KeyboardLayouts(vec![]),
             Setting::NightLightFrom("25:00".into()),
             Setting::NightLightTo("+1:00".into()),
+            lights("Evening", "--help", Some("FF8800")),
+            lights("Evening", "Static", Some("orange")),
+            lights("", "Static", None),
+            Setting::LightingLogin(Some("a\nb".into())),
         ] {
             assert!(check(&bad).is_err(), "{bad:?}");
         }
@@ -237,6 +287,9 @@ pub(crate) mod tests {
             display("eDP-1", 125, Some("1920x1080@60.000")),
             Setting::KeyboardLayouts(vec!["us".into(), "ru".into()]),
             Setting::NightLightFrom("21:30".into()),
+            lights("Вечер", "Color Cycle", None),
+            lights("Evening", "Static", Some("ff8800")),
+            Setting::LightingLogin(None),
         ] {
             assert!(check(&good).is_ok(), "{good:?}");
         }

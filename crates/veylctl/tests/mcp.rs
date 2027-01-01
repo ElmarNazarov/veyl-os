@@ -144,7 +144,7 @@ fn lists_one_tool_per_action() {
     let keys = tool("settings_set")["properties"]["key"]["enum"]
         .as_array()
         .unwrap();
-    assert_eq!(keys.len(), 25);
+    assert_eq!(keys.len(), 27);
     assert!(tool("appearance_set").to_string().contains("light"));
 }
 

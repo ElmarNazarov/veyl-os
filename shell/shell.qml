@@ -44,8 +44,10 @@ ShellRoot {
     Connections {
         target: Veyld
         function onReadyChanged(): void {
-            if (Veyld.ready)
+            if (Veyld.ready) {
                 firstPicture.start();
+                Lighting.atLogin();
+            }
         }
         function onSearchAsked(text: string): void {
             Ui.search(text);

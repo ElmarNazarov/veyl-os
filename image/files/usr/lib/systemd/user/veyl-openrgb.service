@@ -1,0 +1,18 @@
+[Unit]
+Description=OpenRGB for the lights page of the settings
+PartOf=graphical-session.target
+After=graphical-session.target
+# Not started with the session: the shell starts it when the lights page opens or a
+# profile is to be applied at login, so it costs nothing for those who never use it.
+
+[Service]
+# Only on this computer. Any program of the user can still change the lights through it,
+# as it can through the devices themselves (60-openrgb.rules).
+ExecStart=/usr/bin/openrgb --server --server-host 127.0.0.1 --noautoconnect
+# The shell asks for the devices only once the server answers; otherwise each question
+# would search the hardware itself, at the same time as the server.
+ExecStartPost=/usr/bin/bash -c 'for i in $$(seq 100); do (exec 3<>/dev/tcp/127.0.0.1/6742) 2>/dev/null && exit 0; sleep 0.2; done; exit 1'
+Environment=QT_QPA_PLATFORM=offscreen
+Restart=on-failure
+RestartSec=2
+Slice=session.slice
