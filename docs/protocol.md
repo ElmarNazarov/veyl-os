@@ -21,8 +21,9 @@ For the shell and `veylctl`. Mode 0600, and the peer UID must match.
 |---|---|---|
 | `state.snapshot` | - | `{seq, agents, tool_servers, plugins, settings, projects, chats, runs, approvals, questions, apps}`; `agents` also has removed ones, `questions` only open ones, `chats` no archived ones, and `runs` holds unfinished runs only |
 | `events.subscribe` | `{after_seq?}` | `{seq, resync}`; events follow on this connection. `resync:true` means take a new snapshot |
-| `chats.create` | `{project_id?, title, agent_id?, worktree?}` | Chat; see "Agents" and "Worktrees" |
+| `chats.create` | `{project_id?, title, agent_id?, worktree?, mode?}` | Chat; see "Agents" and "Worktrees". `mode` (`auto`, `ask`, `strict`) defaults to the agent's |
 | `chats.rename` | `{chat_id, title}` | Chat |
+| `chats.mode` | `{chat_id, mode}` | Chat; counts from the next run |
 | `chats.archive` | `{chat_id}` | `{chat, kept_folder}`; `BUSY` during a run. `kept_folder` is the worktree if it had to stay, else `null` |
 | `chats.history` | `{chat_id, before_seq?, limit}` | `{messages}`, oldest first |
 | `runs.start` | `{chat_id, prompt, idempotency_key}` | Run |
@@ -35,7 +36,7 @@ For the shell and `veylctl`. Mode 0600, and the peer UID must match.
 | `questions.answer` | `{run_id, question_id, answer}`, `yes`, `no` or `other` | Question; `NOT_FOUND` if the agent no longer waits |
 | `agents.check` | a draft, see "Agents" | `{address, plain, models}`; tries it and keeps nothing |
 | `agents.add` | a draft | Agent |
-| `agents.update` | `{id, name?, sign?, enabled?, model?, default?}` | Agent; an empty `model` leaves the choice to the agent |
+| `agents.update` | `{id, name?, sign?, enabled?, model?, default?, mode?}` | Agent; an empty `model` leaves the choice to the agent |
 | `agents.status` | `{id}` | Agent, after looking at it now |
 | `agents.login` | `{id, secret}` | Agent; Claude and Codex sign in with `veylctl login` instead |
 | `agents.logout` | `{id}` | Agent |
@@ -162,6 +163,7 @@ The only socket visible in the agent sandbox.
 | `actions.request` | `{token, action}` | ActionOutcome |
 | `tools.list` | `{token, server}` | `{tools}` of one server that this run was given |
 | `tools.call` | `{token, server, tool, arguments}` | The result of the server |
+| `changes.approve` | `{token, tool, input}` | `{allowed}`: the user's answer about a change that the agent makes with a tool of its own |
 
 The token belongs to one run and stops working when the run ends. The call waits
 while the user decides. A refusal or expiry gives `DENIED`. Any other method gives
