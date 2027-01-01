@@ -49,7 +49,7 @@ Popover {
                 readonly property var windows: Niri.windowsOf(w => w.workspace_id === modelData.id)
                 width: root.contentWidth
                 Head {
-                    text: I18n.t("bar.desktop", { n: Niri.on(root.output).indexOf(desk.modelData) + 1 })
+                    text: I18n.t("bar.desktop", { n: Niri.on(root.output).findIndex(d => d.id === desk.modelData.id) + 1 })
                     current: desk.modelData.is_active
                     onClicked: {
                         Niri.focusWorkspace(desk.modelData.id);
