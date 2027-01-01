@@ -160,6 +160,11 @@ pub enum Setting {
     /// Holding the thumb button of a Logitech MX Master and moving the mouse switches
     /// desktops and full-screen programs.
     MouseGestures(bool),
+    /// Saved looks of the RGB lights, set through OpenRGB. Up to 32.
+    LightingProfiles(Vec<LightingProfile>),
+    /// The profile applied when the session starts. Null applies none, so the lights
+    /// stay as the hardware keeps them.
+    LightingLogin(Option<String>),
 }
 
 impl Setting {
@@ -190,6 +195,8 @@ impl Setting {
             Self::KeyboardLayouts(_) => "keyboard_layouts",
             Self::KeyboardSwitch(_) => "keyboard_switch",
             Self::MouseGestures(_) => "mouse_gestures",
+            Self::LightingProfiles(_) => "lighting_profiles",
+            Self::LightingLogin(_) => "lighting_login",
         }
     }
 }
@@ -255,6 +262,29 @@ pub struct Display {
     /// The session starts on this screen.
     #[serde(default, skip_serializing_if = "is_false")]
     pub main: bool,
+}
+
+/// A named look of the lights: one choice per device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LightingProfile {
+    pub name: String,
+    pub devices: Vec<LightingChoice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LightingChoice {
+    /// The name OpenRGB gives the device, for example "Gigabyte RGB Fusion 2 USB".
+    pub device: String,
+    /// One of the modes of the device as OpenRGB names it, for example "Static".
+    pub mode: String,
+    /// "RRGGBB", for the modes that take a colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// 0 to 100 percent, for the modes that take a brightness.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brightness: Option<u8>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
