@@ -9,8 +9,8 @@ ConditionKernelCommandLine=!nomodeset
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-# Nothing to do on a computer without an NVIDIA card.
-ExecCondition=/bin/sh -c 'grep -qsx 0x10de /sys/bus/pci/devices/*/vendor'
+# Nothing to do without an NVIDIA card that the driver supports.
+ExecCondition=/usr/libexec/veyl/nvidia-gpu
 ExecStart=/usr/sbin/modprobe nvidia-drm modeset=1 fbdev=1
 ExecStart=/usr/bin/udevadm settle --timeout=15
 

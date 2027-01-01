@@ -1,0 +1,12 @@
+#!/bin/sh
+# Succeeds if the computer has an NVIDIA graphics chip that the NVIDIA driver runs:
+# Turing (GTX 16xx, RTX 20xx) and newer, device ids from 0x1e00 on, as in
+# /usr/share/doc/nvidia-driver/supported-gpus.json. Older NVIDIA chips are left to nouveau,
+# other computers to Mesa. Reads only /sys, so it also works from the installer.
+for device in /sys/bus/pci/devices/*; do
+    [ "$(cat "$device/vendor")" = 0x10de ] || continue
+    case "$(cat "$device/class")" in
+        0x0300* | 0x0302*) [ $(($(cat "$device/device"))) -ge $((0x1e00)) ] && exit 0 ;;
+    esac
+done 2>/dev/null
+exit 1

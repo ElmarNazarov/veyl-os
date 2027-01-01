@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build the Veyl image, an installer, or a disk to try it in a virtual machine.
-#   image/build.sh image [standard|nvidia]   only the image
-#   image/build.sh iso   [standard|nvidia]   the image and output/veyl-<variant>.iso
-#   image/build.sh disk                      the standard image and output/veyl.qcow2,
-#                                            a TEST disk with a known user
+#   image/build.sh image   only the image, for every x86 PC (Macs: image/mac)
+#   image/build.sh iso     the image and its installer output/veyl.iso
+#   image/build.sh disk    the image and output/veyl.qcow2, a TEST disk with a known user
+# "standard" or "nvidia" after image or iso is still accepted: there is one image now.
 #
 # VEYL_VERSION   version for a release; other builds get a "-dev" version with the time
 # VEYL_IMAGE     name of the built image
@@ -19,19 +19,16 @@ if command -v cygpath >/dev/null; then
 fi
 
 what="${1:-disk}"
-variant="${2:-standard}"
-case "$what:$variant" in
-  image:standard | image:nvidia | iso:standard | iso:nvidia | disk:standard) ;;
-  *) echo "usage: image/build.sh [image|iso [standard|nvidia]] | disk" >&2; exit 64 ;;
+case "$what:${2:-}" in
+  image: | image:standard | image:nvidia | iso: | iso:standard | iso:nvidia | disk:) ;;
+  *) echo "usage: image/build.sh [image|iso|disk]" >&2; exit 64 ;;
 esac
 
-name=veyl-os
-[ "$variant" = standard ] || name="veyl-os-$variant"
-image="${VEYL_IMAGE:-localhost/$name:45}"
-target="${VEYL_REGISTRY:-ghcr.io/elmarnazarov}/$name:latest"
+image="${VEYL_IMAGE:-localhost/veyl-os:45}"
+target="${VEYL_REGISTRY:-ghcr.io/elmarnazarov}/veyl-os:latest"
 version="${VEYL_VERSION:-$("$root/dev/version.sh")-dev.$(date -u +%Y%m%d%H%M)}"
 
-args=(--build-arg "VARIANT=$variant" --build-arg "VEYL_VERSION=$version")
+args=(--build-arg "VEYL_VERSION=$version")
 [ -z "${NVIDIA_AKMODS:-}" ] || args+=(--build-arg "NVIDIA_AKMODS=$NVIDIA_AKMODS")
 docker build --provenance=false -f "$root/image/Containerfile" -t "$image" "${args[@]}" "$root"
 [ "$what" != image ] || exit 0
@@ -68,9 +65,9 @@ load() {
 
 if [ "$what" = iso ]; then
   builder="ghcr.io/osbuild/image-builder-cli:latest"
-  installer="localhost/veyl-installer:$variant"
+  installer="localhost/veyl-installer:45"
   docker build -f "$root/image/installer/Containerfile" -t "$installer" --build-arg "TARGET=$target" \
-    --build-arg "LABEL=Veyl-$variant" --build-arg "VERSION=$version" "$root/image/installer"
+    --build-arg "LABEL=Veyl" --build-arg "VERSION=$version" "$root/image/installer"
   # The system goes into the ISO as compressed layers, next to the installer. That needs
   # a third of the disk space of --bootc-installer-payload-ref, which unpacks it first.
   docker save "$image" | docker run --rm -i -v "$work:/work" --entrypoint sh "$builder" -euc '
@@ -92,8 +89,8 @@ if [ "$what" = iso ]; then
     implantisomd5 --force /work/veyl.iso
     cp /work/veyl.iso "/output/$1.part"
     mv "/output/$1.part" "/output/$1"
-  ' sh "veyl-$variant.iso"
-  ls -lh "$out/veyl-$variant.iso"
+  ' sh veyl.iso
+  ls -lh "$out/veyl.iso"
   exit 0
 fi
 

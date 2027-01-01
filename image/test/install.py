@@ -169,10 +169,8 @@ def start(**environment):
 
 def check():
     """Pictures are for a look afterwards, only the checksum and the time limits can fail."""
-    variant = os.environ["VARIANT"]
-
     def shot(name):
-        save_screen(f"{OUT}/{variant}-{name}.png")
+        save_screen(f"{OUT}/{name}.png")
 
     def stop(computer, monitor):
         monitor("system_powerdown")
@@ -182,7 +180,7 @@ def check():
 
     make_disks()
     before = checksum()
-    computer, monitor = start(ISO=f"veyl-{variant}.iso", KICKSTART="/src/image/test/install.ks")
+    computer, monitor = start(ISO="veyl.iso", KICKSTART="/src/image/test/install.ks")
     time.sleep(150)
     shot("1-installing")
     computer.wait(1200)
@@ -190,20 +188,9 @@ def check():
         sys.exit("FAIL: the installer changed the Windows disk")
     print("installed, the Windows disk is unchanged", flush=True)
 
-    # A screen without a driver: text instead of the desktop.
+    # A screen without a driver: text instead of the desktop. The virtual machine has no
+    # NVIDIA card, so no key of the NVIDIA driver is asked for.
     computer, monitor = start()
-    if variant == "nvidia":
-        time.sleep(7)
-        monitor.key("spc")
-        time.sleep(2)
-        shot("2-secure-boot")
-        for _ in range(3):
-            monitor.key("down")
-            monitor.key("ret")
-            time.sleep(1)
-        monitor.text("veyl\n")
-        time.sleep(1)
-        monitor.key("ret")
     time.sleep(30)
     shot("3-disk-password")
     monitor.text("veyl-disk\n")
@@ -221,18 +208,17 @@ def check():
 
 
 def check_shared():
-    variant = os.environ["VARIANT"]
     make_disks()
     before = windows()
-    computer, monitor = start(ISO=f"veyl-{variant}.iso", KICKSTART="/src/image/test/install-shared.ks")
+    computer, monitor = start(ISO="veyl.iso", KICKSTART="/src/image/test/install-shared.ks")
     time.sleep(12)
     # The third line of the start menu opens disks that have Windows.
     monitor.key("down")
     monitor.key("down")
-    save_screen(f"{OUT}/{variant}-shared-1-menu.png")
+    save_screen(f"{OUT}/shared-1-menu.png")
     monitor.key("ret")
     time.sleep(150)
-    save_screen(f"{OUT}/{variant}-shared-2-installing.png")
+    save_screen(f"{OUT}/shared-2-installing.png")
     computer.wait(1200)
     run("sfdisk", "--list", f"{DISKS}/a.raw")
     run("mdir", "-/", "-b", "-i", f"{DISKS}/a.raw@@{2048 * 512}", "::/")
@@ -241,13 +227,11 @@ def check_shared():
     print("installed next to Windows, Windows is unchanged", flush=True)
 
     computer, monitor = start(SCREEN="gl")
-    if variant == "nvidia":
-        time.sleep(20)  # the blue screen about the key goes away by itself
     time.sleep(30)
-    save_screen(f"{OUT}/{variant}-shared-3-disk-password.png")
+    save_screen(f"{OUT}/shared-3-disk-password.png")
     monitor.text("veyl-disk\n")
     time.sleep(60)
-    save_screen(f"{OUT}/{variant}-shared-4-first-start.png")
+    save_screen(f"{OUT}/shared-4-first-start.png")
     monitor("system_powerdown")
     computer.wait(90)
     if windows() != before:

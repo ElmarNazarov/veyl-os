@@ -1,2 +1,0 @@
-# The free driver must not take the card before the NVIDIA driver does.
-kargs = ["rd.driver.blacklist=nouveau,nova_core", "modprobe.blacklist=nouveau,nova_core"]
