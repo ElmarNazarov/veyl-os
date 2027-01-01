@@ -54,6 +54,22 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: sigstore/cosign-installer@v4.1.4
+      # Before the long build: the key must open with the password and belong to the
+      # public key that installed systems check against.
+      - name: Check the signing key
+        env:
+          SIGNING_KEY: ${{ secrets.VEYL_SIGNING_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.VEYL_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "$COSIGN_PASSWORD" ] || { echo "::error::The secret VEYL_SIGNING_PASSWORD is missing in the release environment"; exit 1; }
+          key="$(mktemp)"; trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          cosign public-key --key "$key" > "$key.pub" || { echo "::error::The signing key does not open with VEYL_SIGNING_PASSWORD"; exit 1; }
+          if [ "$(tr -d ' \n' < "$key.pub")" != "$(tr -d ' \n' < image/files/usr/share/veyl/keys/veyl-os.pub)" ]; then
+            echo "::error::The signing key does not match image/files/usr/share/veyl/keys/veyl-os.pub"; exit 1
+          fi
+          echo "The signing key opens and matches the public key."
       - name: Free disk space
         run: bash .github/scripts/free-disk.sh
       - name: Check the origin of the NVIDIA modules
