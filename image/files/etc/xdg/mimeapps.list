@@ -9,5 +9,7 @@ image/png=org.mozilla.firefox.desktop
 image/webp=org.mozilla.firefox.desktop
 inode/directory=org.gnome.Nautilus.desktop
 text/html=org.mozilla.firefox.desktop
+text/markdown=org.gnome.TextEditor.desktop
+text/plain=org.gnome.TextEditor.desktop
 x-scheme-handler/http=org.mozilla.firefox.desktop
 x-scheme-handler/https=org.mozilla.firefox.desktop
