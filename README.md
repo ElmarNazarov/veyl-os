@@ -9,7 +9,7 @@
 [![Fedora 45](https://img.shields.io/badge/based%20on-Fedora%2045-84DBC0?labelColor=10253A)](https://fedoraproject.org)
 [![Downloads](https://img.shields.io/github/downloads/ElmarNazarov/veyl-os/total?color=F2CB91&labelColor=10253A)](https://github.com/ElmarNazarov/veyl-os/releases)
 
-<img src="docs/media/desktop.svg" alt="The Veyl desktop: a terminal snapped to the left half, a chat with Claude Code on the right asking to approve a change, clipboard history and the dock with window previews" width="100%">
+<img src="shell/assets/wallpaper-dark.jpg" alt="Veyl OS" width="100%">
 Runs Linux and Windows programs. Finds its own drivers. Every change an agent makes can
 be seen and undone.
 
@@ -26,21 +26,6 @@ be seen and undone.
 > or macOS next to it until you are sure.
 
 ---
-
-## See it in action
-
-The picture above plays through a normal minute in Veyl:
-
-1. **Drag a window to the side** and it fills that half of the screen.
-2. **Ask an agent** in plain words. While it works, the island at the top shows what it
-   is doing, with a Stop button.
-3. **Approve the change** it asks about. It lands in the journal, one click to undo.
-4. **Super+V** opens everything you copied; Enter pastes it back.
-5. **Point at the dock** to see the windows of an app, on every desktop.
-
-Updating is one command, checked against the Veyl signature:
-
-<img src="docs/media/update.svg" alt="A terminal: veylctl update --check finds a new version, veylctl update downloads it, after a restart Veyl is up to date" width="100%">
 
 ## Why Veyl
 
