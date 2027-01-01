@@ -23,7 +23,7 @@ Requires: pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit
 Requires: NetworkManager-wifi wpa_supplicant bluez upower power-profiles-daemon
 Requires: brightnessctl playerctl gammastep libnotify libsecret
 Requires: mate-polkit gnome-keyring gnome-keyring-pam
-Requires: xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs xdg-utils
+Requires: xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs xdg-utils xdg-terminal-exec
 Requires: flatpak bubblewrap git-core
 Requires: firefox firefox-langpacks nautilus gvfs foot nodejs-npm uv steam-devices
 Requires: glibc-langpack-en glibc-langpack-ru python3

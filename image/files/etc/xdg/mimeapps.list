@@ -1,13 +1,21 @@
 [Default Applications]
+application/pdf=org.mozilla.firefox.desktop
 application/vnd.microsoft.portable-executable=veyl-open-windows.desktop
 application/x-ms-dos-executable=veyl-open-windows.desktop
 application/x-msdos-program=veyl-open-windows.desktop
 application/x-msdownload=veyl-open-windows.desktop
 application/x-msi=veyl-open-windows.desktop
+application/xhtml+xml=org.mozilla.firefox.desktop
+image/gif=org.mozilla.firefox.desktop
 image/jpeg=org.mozilla.firefox.desktop
 image/png=org.mozilla.firefox.desktop
+image/svg+xml=org.mozilla.firefox.desktop
 image/webp=org.mozilla.firefox.desktop
 inode/directory=org.gnome.Nautilus.desktop
 text/html=org.mozilla.firefox.desktop
+text/markdown=org.gnome.TextEditor.desktop
+text/plain=org.gnome.TextEditor.desktop
+x-scheme-handler/about=org.mozilla.firefox.desktop
 x-scheme-handler/http=org.mozilla.firefox.desktop
 x-scheme-handler/https=org.mozilla.firefox.desktop
+x-scheme-handler/unknown=org.mozilla.firefox.desktop
