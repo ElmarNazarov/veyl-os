@@ -189,7 +189,7 @@ FROM ${NVIDIA_AKMODS} AS akmods
 # (GTX 16xx, RTX 20xx and newer, see image/nvidia/files/usr/libexec/veyl/nvidia-gpu).
 # Other computers use Mesa, older NVIDIA cards the free nouveau driver.
 FROM programs
-COPY image/nvidia/install.sh image/nvidia/negativo17.asc image/nvidia/secure-boot.der /usr/share/veyl/nvidia/
+COPY image/nvidia/install.sh image/nvidia/negativo17.asc image/nvidia/nvidia-container.asc image/nvidia/secure-boot.der /usr/share/veyl/nvidia/
 RUN --mount=type=bind,from=akmods,target=/akmods \
     bash /usr/share/veyl/nvidia/install.sh && rm /usr/share/veyl/nvidia/install.sh
 COPY image/nvidia/files/ /

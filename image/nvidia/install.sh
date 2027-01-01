@@ -23,6 +23,14 @@ name=negativo17 NVIDIA
 baseurl=https://negativo17.org/repos/nvidia/fedora-\$releasever/\$basearch/
 gpgcheck=1
 gpgkey=file://$here/negativo17.asc
+
+# negativo17 no longer carries the container toolkit: NVIDIA publishes it itself.
+[veyl-nvidia-container]
+name=NVIDIA container toolkit
+baseurl=https://nvidia.github.io/libnvidia-container/stable/rpm/\$basearch
+repo_gpgcheck=1
+gpgcheck=0
+gpgkey=file://$here/nvidia-container.asc
 END
 packages=(/akmods/rpms/kmods/kmod-nvidia-"$kernel"-*.rpm)
 for name in driver driver-libs driver-common driver-cuda driver-cuda-libs modprobe; do
@@ -32,6 +40,7 @@ packages+=(/akmods/rpms/nvidia/nvidia-kmod-common-[0-9]*.noarch.rpm)
 dnf install -y --setopt=install_weak_deps=False "${packages[@]}" \
   nvidia-driver-selinux egl-wayland egl-gbm libva-nvidia-driver nvidia-container-toolkit
 rm /etc/yum.repos.d/veyl-nvidia.repo
+rm "$here/nvidia-container.asc"
 dnf clean all
 
 # The package turns off nouveau on every computer. Old NVIDIA cards need it, so
