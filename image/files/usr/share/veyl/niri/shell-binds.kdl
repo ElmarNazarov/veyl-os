@@ -2,6 +2,7 @@
 binds {
     Mod+Space repeat=false hotkey-overlay-title="Search and ask" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "ask" "toggle"; }
     Mod+C repeat=false hotkey-overlay-title="Chat" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "chat" "open"; }
+    Mod+V repeat=false hotkey-overlay-title="Clipboard history" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "clipboard" "toggle"; }
     Mod+L repeat=false hotkey-overlay-title="Lock" { spawn "qs" "-p" "/usr/share/veyl/shell" "ipc" "call" "lock" "lock"; }
 
     // Windows
