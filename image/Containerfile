@@ -137,6 +137,14 @@ RUN dnf install -y --setopt=install_weak_deps=False \
       thermald \
     && dnf clean all
 
+# RGB lights of motherboards, memory, graphics cards and peripherals, for the lights page
+# of the settings. Its udev rules give the user at the screen the devices it knows. Its
+# own system service would listen on every network, so it stays off.
+RUN dnf install -y --setopt=install_weak_deps=False openrgb \
+    && ! systemctl -q is-enabled openrgb.service \
+    && test -f /usr/lib/udev/rules.d/60-openrgb.rules \
+    && dnf clean all
+
 
 FROM programs AS variant-standard
 
@@ -167,10 +175,11 @@ RUN set -eu; \
            -e '/^VARIANT/d' /usr/lib/os-release; \
     printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_ID=veyl-os-$VARIANT" "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
     chmod 0755 /usr/libexec/veyl/*; \
-    chmod 0644 /usr/lib/systemd/system/veyl-* /usr/lib/systemd/user/veyl* /usr/lib/udev/rules.d/70-veyl-mouse.rules; \
+    chmod 0644 /usr/lib/systemd/system/veyl-* /usr/lib/systemd/user/veyl* /usr/lib/udev/rules.d/70-veyl-mouse.rules \
+      /usr/lib/modules-load.d/veyl-i2c.conf; \
     glib-compile-schemas --strict /usr/share/glib-2.0/schemas; \
     chmod -R u=rwX,go=rX /usr/share/veyl; \
-    command -v nmcli busctl qs veyld veylctl veyl-mouse claude codex bwrap wine \
+    command -v nmcli busctl qs veyld veylctl veyl-mouse claude codex bwrap wine openrgb \
       virtqemud qemu-system-x86_64 qemu-img swtpm swtpm_setup passt virt-viewer python3 localectl; \
     test -f /etc/pam.d/login -o -f /usr/lib/pam.d/login; \
     wants=/usr/lib/systemd/user/graphical-session.target.wants; \
