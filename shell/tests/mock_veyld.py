@@ -36,7 +36,7 @@ APPS = [
 
 def agent(kind, name, sign, state, id=None, **more):
     return dict(dict(id=id or kind, kind=kind, name=name, sign=sign, enabled=True, removed=False, address=None,
-                     account=None, command=[], model=None, state=state, version=None), **more)
+                     account=None, command=[], model=None, mode="ask", state=state, version=None), **more)
 
 
 MODELS = [dict(id=m, name=m) for m in ("qwen3:8b", "llama3.3:70b", "gemma3:12b")]
@@ -105,10 +105,10 @@ class State:
             self.say("c1", "user", "Сделай страницу меню: напитки, еда, цены. Чтобы удобно с телефона.", "r1")
             self.approvals.append(self.approval("r0", "c0", {"type": "app.remove", "args": {"app_id": "org.inkscape.Inkscape"}}))
 
-    def chat(self, id, project, title, agent_id, worktree):
+    def chat(self, id, project, title, agent_id, worktree, mode="ask"):
         own = dict(path=f"/home/user/.local/share/veyl/worktrees/form-{id}/web", branch=f"veyl/form-{id[:6]}") if worktree else None
         return dict(id=id, project_id=project, title=title, agent_id=agent_id, worktree=own, archived=False,
-                    agent_session=None, updated_at=int(time.time()))
+                    agent_session=None, mode=mode, updated_at=int(time.time()))
 
     def entry(self, action, run, undo, state="succeeded"):
         return dict(id=uuid.uuid4().hex, run_id=run, action=action, state=state, error=None, undo=undo, created_at=int(time.time()))
@@ -189,8 +189,9 @@ class Client(socketserver.StreamRequestHandler):
         STATE.clients.append(self)
         return dict(seq=STATE.seq, resync=False), lambda: [self.send(e) for e in missed]
 
-    def chats_create(self, title, project_id=None, agent_id="claude", worktree=False):
-        chat = STATE.chat(uuid.uuid4().hex, project_id, title, agent_id, worktree)
+    def chats_create(self, title, project_id=None, agent_id="claude", worktree=False, mode=None):
+        mode = mode or find(STATE.agents, agent_id)["mode"]
+        chat = STATE.chat(uuid.uuid4().hex, project_id, title, agent_id, worktree, mode)
         STATE.chats.append(chat)
         STATE.messages[chat["id"]] = []
         return chat, lambda: STATE.emit("chat.changed", chat)
@@ -198,6 +199,11 @@ class Client(socketserver.StreamRequestHandler):
     def chats_rename(self, chat_id, title):
         chat = find(STATE.chats, chat_id)
         chat["title"] = title
+        return chat, lambda: STATE.emit("chat.changed", chat)
+
+    def chats_mode(self, chat_id, mode):
+        chat = find(STATE.chats, chat_id)
+        chat["mode"] = mode
         return chat, lambda: STATE.emit("chat.changed", chat)
 
     def chats_archive(self, chat_id):

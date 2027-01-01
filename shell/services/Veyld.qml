@@ -187,10 +187,12 @@ Singleton {
 
     // Sends one request, creating the conversation first if there is none.
     // The caller keeps the key until it succeeds, so a retry cannot start a second run.
-    // start: {project, agent, worktree} of a new conversation. done(chatId, error)
+    // start: {project, agent, worktree, mode} of a new conversation. done(chatId, error)
     function ask(chatId: string, start: var, prompt: string, key: string, done: var): void {
         if (chatId === "") {
             const params = { title: prompt.split("\n")[0].slice(0, 60), agent_id: start.agent };
+            if (start.mode)
+                params.mode = start.mode;
             if (start.project) {
                 params.project_id = start.project;
                 params.worktree = start.worktree;
