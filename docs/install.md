@@ -4,18 +4,14 @@ Veyl is early software. No version has been tested on real hardware yet, see
 [hardware.md](hardware.md). Have a backup of everything important on the computer,
 also of disks you do not plan to touch.
 
-For a Mac with an M1 or M2 processor, see [mac.md](mac.md) instead.
-
 ## 1. Choose the installer
 
-| Graphics | Installer |
-|---|---|
-| Intel or AMD, also together | `standard` |
-| NVIDIA GeForce GTX 16xx, RTX 20xx or newer | `nvidia` |
-| Laptop with Intel or AMD graphics and such an NVIDIA chip | `nvidia` |
-| Older NVIDIA card (GTX 10xx and before) | `standard`, slow free driver |
+There is one installer for every PC: Intel, AMD or NVIDIA graphics, also two of them in
+a laptop. Veyl finds the drivers by itself at every start: Mesa for Intel and AMD, the
+NVIDIA driver for GeForce GTX 16xx, RTX 20xx and newer, and the free nouveau driver for
+older NVIDIA cards (slow, not for games). See [hardware.md](hardware.md).
 
-The `nvidia` image has everything the `standard` one has.
+A Mac with an Apple processor (M1, M2) has its own version: see [mac.md](mac.md).
 
 You need a USB stick of 8 GB or more (it is erased) and a disk of at least 64 GB for
 Veyl. An external SSD works; use a USB 3 port. A second USB stick is too slow.
@@ -33,10 +29,10 @@ Veyl. An external SSD works; use a USB 3 port. A second USB stick is too slow.
    file") or with Rufus in **DD mode**. Copying the file to the stick does not work.
 
 If the installer was downloaded in parts, join them first and compare the checksum with
-the one in `SHA256SUMS-...`:
+the one in `SHA256SUMS`:
 
 ```bat
-copy /b veyl-0.1.0-nvidia-x86_64.iso.part1 + veyl-0.1.0-nvidia-x86_64.iso.part2 + veyl-0.1.0-nvidia-x86_64.iso.part3 veyl.iso
+copy /b veyl-0.2.0-x86_64.iso.part1 + veyl-0.2.0-x86_64.iso.part2 + veyl-0.2.0-x86_64.iso.part3 veyl.iso
 certutil -hashfile veyl.iso SHA256
 ```
 
@@ -97,8 +93,8 @@ Take out the USB stick when the computer restarts.
 **The user.** Veyl asks for the first user on its own login screen. The installer does
 not ask for one.
 
-**Secure Boot with NVIDIA.** If Secure Boot is on, a blue screen "Perform MOK management"
-appears once. The NVIDIA driver is signed by the Universal Blue project, and your computer
+**Secure Boot with NVIDIA.** If the computer has an NVIDIA card of the GTX 16xx generation
+or newer and Secure Boot is on, a blue screen "Perform MOK management" appears once. The NVIDIA driver is signed by the Universal Blue project, and your computer
 does not know that key yet:
 
 1. Press any key within 10 seconds, choose **Enroll MOK**, **Continue**, **Yes**.
@@ -110,7 +106,8 @@ that, turn off Secure Boot in the firmware settings (BitLocker may then ask Wind
 its recovery key), or use the computer without the NVIDIA driver.
 
 If you missed the blue screen, there is no desktop but a readable text login. After you
-sign in, it shows the commands to try again. The `standard` image needs nothing here.
+sign in, it shows the commands to try again. Computers without such an NVIDIA card need
+nothing here.
 
 ## 6. Back to Windows
 
@@ -133,8 +130,8 @@ Management. Check model and size there too.
 `veylctl update --check` says whether a new version is waiting; it changes nothing.
 `veylctl update` gets the new version. It works after a restart. `veylctl rollback`
 returns to the previous one; it is also the second line of the start menu. The system
-accepts only versions signed by Veyl and stays with the image it was installed from,
-standard or NVIDIA.
+accepts only versions signed by Veyl. Systems installed from the former `nvidia`
+installer get the same image as all others.
 
 An installer made before the first release cannot update by itself; see "Systems
 installed before the key" in [release.md](release.md).

@@ -1,8 +1,16 @@
 # Releases
 
-One run of `.github/workflows/release.yml` builds, signs and publishes a version: two
-images on ghcr.io and a GitHub release with both installers. It starts only by hand.
-It has never been run so far.
+One run of `.github/workflows/release.yml` builds, signs and publishes a version: one
+image for every x86 PC on ghcr.io and a GitHub release with its installer. It starts
+only by hand. It has never been run so far.
+
+The image is published under two names with the same digest:
+
+- `veyl-os`, the name of the image.
+- `veyl-os-nvidia`, a name kept for compatibility. Until 0.1.0 there was a separate NVIDIA
+  image, and systems installed from it follow this name. They get the same image. The
+  policy on installed systems accepts a signature only for the name it was made for, so
+  `image/publish.sh` signs the digest once for each name.
 
 ## Once, before the first release
 
@@ -22,8 +30,8 @@ It has never been run so far.
 5. After the first release make the packages `veyl-os` and `veyl-os-nvidia` public
    (Package settings, Change visibility). Installed systems download without an account.
    The repository itself may stay private. GitHub gives a private repository a limited
-   number of free build minutes per month, and one release builds both variants with
-   their installers.
+   number of free build minutes per month, and one release builds the image with its
+   installer.
 
 The images contain programs of others (NVIDIA driver, Claude Code, Wine). Check that you
 may pass them on before you make anything public.
@@ -40,7 +48,8 @@ The workflow stops if the version is not confirmed, is already released, has no
 changelog, or if the NVIDIA modules do not match the kernel. The last one means that one
 of the two sources is some hours behind; start it again later.
 
-The tag `latest` moves only after both variants are built and signed. Installed systems
+The tag `latest` of both names moves only after the image is built and signed under both
+and the installer is ready. Installed systems
 see it with `veylctl update --check`, get it with `veylctl update` and go back with
 `veylctl rollback`.
 
@@ -48,7 +57,9 @@ see it with `veylctl update --check`, get it with `veylctl update` and go back w
 others, point `latest` back; the old image keeps its signature:
 
 ```sh
-skopeo copy --preserve-digests docker://ghcr.io/elmarnazarov/veyl-os:0.1.0 docker://ghcr.io/elmarnazarov/veyl-os:latest
+for name in veyl-os veyl-os-nvidia; do
+  skopeo copy --preserve-digests docker://ghcr.io/elmarnazarov/$name:0.1.0 docker://ghcr.io/elmarnazarov/$name:latest
+done
 ```
 
 ## Systems installed before the key
@@ -70,10 +81,12 @@ from a new installer works too.
 
 - `/etc/containers/policy.json` accepts `veyl-os` and `veyl-os-nvidia` from ghcr.io only
   with a signature of the key above, and rejects unknown sources by default.
-- The installer records which of the two images the system follows.
+- The installer records that the system follows `veyl-os`. Older systems follow
+  `veyl-os-nvidia`; both names always point to the same image.
 
 ## Another processor architecture
 
-An aarch64 image would become a third line of the build matrix with its own runner and
-image name. Parts of `image/Containerfile` that exist only for x86 are separate steps
-with a comment: Wine, the PC firmware and the NVIDIA variant.
+An aarch64 image would need its own build job with its own runner and image name. Parts
+of `image/Containerfile` that exist only for x86 are separate steps with a comment: Wine,
+the PC firmware and the NVIDIA driver. Macs with Apple processors are built separately,
+see `image/mac/`.

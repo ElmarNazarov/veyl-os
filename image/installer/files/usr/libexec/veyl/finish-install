@@ -13,11 +13,13 @@ grep -q '=ostree-image-signed:docker://' "$origin"
 # file system comes from the start menu, its line only makes a service fail.
 sed -i -e '\|^[^#][^ ]*  *\/  *|d' -e '\|^[^#][^ ]*  */boot  *|s| ro | defaults |' "$system/etc/fstab"
 
-# Secure Boot: ask the firmware helper to add the key that signs the NVIDIA modules.
-# Nothing is trusted yet: at the next start the user confirms it on the blue screen. The
-# password only shows that it is the same person. It is in docs/install.md.
+# Secure Boot: ask the firmware helper to add the key that signs the NVIDIA modules, only
+# on a computer whose NVIDIA card uses them. Nothing is trusted yet: at the next start the
+# user confirms it on the blue screen. The password only shows that it is the same person.
+# It is in docs/install.md.
 key="$system/usr/share/veyl/nvidia/secure-boot.der"
-if [ -e "$key" ] && mokutil --sb-state | grep -q 'SecureBoot enabled'; then
+if [ -e "$key" ] && sh "$system/usr/libexec/veyl/nvidia-gpu" \
+    && mokutil --sb-state | grep -q 'SecureBoot enabled'; then
     printf 'veyl\nveyl\n' | mokutil --import "$key" ||
         echo "the key was not registered, the first login explains what to do"
 fi

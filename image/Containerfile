@@ -1,8 +1,6 @@
 # The Veyl system image. Build it with image/build.sh from the repository root.
 
-# "standard" or "nvidia".
-ARG VARIANT=standard
-# Prebuilt and signed NVIDIA modules. Only the nvidia variant downloads them.
+# Prebuilt and signed NVIDIA modules.
 ARG NVIDIA_AKMODS=ghcr.io/ublue-os/akmods-nvidia-open:main-45
 
 FROM registry.fedoraproject.org/fedora:45 AS build
@@ -129,29 +127,31 @@ RUN set -eu; \
     ln -s ../lib/codex/bin/codex /usr/bin/codex; \
     test "$(CODEX_HOME=/nonexistent codex --version 2>/dev/null)" = "codex-cli $CODEX_VERSION"
 
-# Hardware support that the base image leaves out: Intel Wi-Fi and Bluetooth, laptop
-# sound and cameras, video decoding on Intel graphics. Only for x86 computers.
+# Hardware support, so that one image runs on any PC: firmware of Intel, AMD and NVIDIA
+# graphics, of Intel, Realtek, MediaTek, Atheros and Broadcom Wi-Fi and Bluetooth (older
+# Intel ones too), CPU microcode, laptop sound and cameras, video decoding on Intel
+# graphics. The base image has most of the firmware only as weak dependencies; named
+# here, it stays. Only for x86 computers: Macs with Apple chips have image/mac.
 RUN dnf install -y --setopt=install_weak_deps=False \
-      iwlwifi-mvm-firmware iwlwifi-mld-firmware iwlbluetooth-firmware \
-      alsa-sof-firmware alsa-ucm intel-vsc-firmware libva-intel-media-driver \
-      thermald \
+      amd-gpu-firmware intel-gpu-firmware nvidia-gpu-firmware amd-ucode-firmware microcode_ctl \
+      iwlwifi-mvm-firmware iwlwifi-mld-firmware iwlwifi-dvm-firmware iwlegacy-firmware \
+      iwlbluetooth-firmware realtek-firmware mt7xxx-firmware atheros-firmware brcmfmac-firmware \
+      alsa-sof-firmware alsa-ucm intel-audio-firmware cirrus-audio-firmware \
+      intel-vsc-firmware libva-intel-media-driver thermald \
     && dnf clean all
-
-
-FROM programs AS variant-standard
 
 
 FROM ${NVIDIA_AKMODS} AS akmods
 
 
-FROM programs AS variant-nvidia
+# The NVIDIA driver is in every image. It starts only on NVIDIA cards that it supports
+# (GTX 16xx, RTX 20xx and newer, see image/nvidia/files/usr/libexec/veyl/nvidia-gpu).
+# Other computers use Mesa, older NVIDIA cards the free nouveau driver.
+FROM programs
 COPY image/nvidia/install.sh image/nvidia/negativo17.asc image/nvidia/secure-boot.der /usr/share/veyl/nvidia/
 RUN --mount=type=bind,from=akmods,target=/akmods \
     bash /usr/share/veyl/nvidia/install.sh && rm /usr/share/veyl/nvidia/install.sh
 COPY image/nvidia/files/ /
-
-
-FROM variant-${VARIANT}
 COPY image/files/ /
 COPY --from=build /out/ /usr/bin/
 # Over the packaged one, whose session files stay.
@@ -160,12 +160,11 @@ COPY shell/ /usr/share/veyl/shell/
 
 # Keep ID=fedora: bootc tools and dnf choose their behavior by it.
 ARG VEYL_VERSION=0.1.0
-ARG VARIANT=standard
 RUN set -eu; \
     sed -i -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Veyl OS (Fedora 45)"/' \
            -e 's/^DEFAULT_HOSTNAME=.*/DEFAULT_HOSTNAME="veyl"/' \
            -e '/^VARIANT/d' /usr/lib/os-release; \
-    printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_ID=veyl-os-$VARIANT" "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
+    printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_ID=veyl-os" "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
     chmod 0755 /usr/libexec/veyl/*; \
     chmod 0644 /usr/lib/systemd/system/veyl-* /usr/lib/systemd/user/veyl* /usr/lib/udev/rules.d/70-veyl-mouse.rules; \
     glib-compile-schemas --strict /usr/share/glib-2.0/schemas; \
@@ -178,8 +177,8 @@ RUN set -eu; \
     for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub veyl-mouse; do \
       ln -s "../$unit.service" "$wants/$unit.service"; \
     done; \
-    systemctl enable greetd.service veyl-first-user.socket bluetooth.service; \
-    if [ "$VARIANT" = nvidia ]; then systemctl enable veyl-nvidia.service; fi; \
+    systemctl enable greetd.service veyl-first-user.socket bluetooth.service \
+      veyl-nvidia.service veyl-nouveau.service; \
     systemctl disable sshd.service; \
     systemctl mask bootc-fetch-apply-updates.timer; \
     niri validate --config /usr/share/veyl/niri/config.kdl; \

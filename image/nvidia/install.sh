@@ -34,6 +34,14 @@ dnf install -y --setopt=install_weak_deps=False "${packages[@]}" \
 rm /etc/yum.repos.d/veyl-nvidia.repo
 dnf clean all
 
+# The package turns off nouveau on every computer. Old NVIDIA cards need it, so
+# veyl-nouveau.service turns it off only where the NVIDIA driver takes the card.
+sed -i '/^blacklist \(nouveau\|nova[-_]core\)$/d' /usr/lib/modprobe.d/nvidia.conf
+if grep -rqsE '^blacklist (nouveau|nova[-_]core)' /usr/lib/modprobe.d /etc/modprobe.d; then
+  echo 'nouveau is still turned off for every computer' >&2
+  exit 1
+fi
+
 # The module must be for this kernel, from the same release as the driver, and signed with
 # the key that the user is asked to trust.
 serial="$(openssl x509 -inform der -in "$here/secure-boot.der" -noout -serial | sed 's/.*=//')"

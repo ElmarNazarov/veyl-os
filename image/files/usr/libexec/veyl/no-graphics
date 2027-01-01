@@ -4,7 +4,7 @@ key=/usr/share/veyl/nvidia/secure-boot.der
 
 printf '\033c\nThe graphics driver is not running, so the desktop cannot start.\n'
 printf 'This is a terminal. Your files are safe.\n\n'
-if [ -e "$key" ] && mokutil --sb-state 2>/dev/null | grep -q 'SecureBoot enabled' \
+if [ -e "$key" ] && /usr/libexec/veyl/nvidia-gpu && mokutil --sb-state 2>/dev/null | grep -q 'SecureBoot enabled' \
     && ! mokutil --test-key "$key" 2>/dev/null | grep -q 'already enrolled'; then
     cat <<END
 Secure Boot is on and does not know the key of the NVIDIA driver yet. To add it:

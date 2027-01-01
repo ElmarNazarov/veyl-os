@@ -1,0 +1,15 @@
+[Unit]
+Description=Keep nouveau off the NVIDIA cards that the NVIDIA driver runs
+# Both drivers match every NVIDIA card, and the first one takes it. The rule must exist
+# before udev loads drivers. Older cards and other computers are not touched.
+DefaultDependencies=no
+Before=systemd-udevd.service systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecCondition=/usr/libexec/veyl/nvidia-gpu
+ExecStart=/bin/sh -c 'mkdir -p /run/modprobe.d && printf "blacklist nouveau\\nblacklist nova_core\\n" > /run/modprobe.d/veyl-nvidia.conf'
+
+[Install]
+WantedBy=sysinit.target

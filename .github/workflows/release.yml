@@ -48,21 +48,15 @@ jobs:
     permissions:
       contents: read
       packages: write
-    strategy:
-      matrix:
-        include:
-          - { variant: standard, name: veyl-os }
-          - { variant: nvidia, name: veyl-os-nvidia }
     env:
       VEYL_VERSION: ${{ needs.check.outputs.version }}
-      VEYL_IMAGE: localhost/${{ matrix.name }}:45
+      VEYL_IMAGE: localhost/veyl-os:45
     steps:
       - uses: actions/checkout@v7
       - uses: sigstore/cosign-installer@v4.1.4
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - name: Check the origin of the NVIDIA modules
-        if: matrix.variant == 'nvidia'
         run: |
           set -euo pipefail
           source=ghcr.io/ublue-os/akmods-nvidia-open
@@ -70,32 +64,35 @@ jobs:
           cosign verify --key image/nvidia/ublue-cosign.pub "$source@$digest" >/dev/null
           echo "NVIDIA_AKMODS=$source@$digest" >> "$GITHUB_ENV"
       - name: Build the image and the installer
-        run: bash image/build.sh iso ${{ matrix.variant }}
+        run: bash image/build.sh iso
+      # veyl-os-nvidia is the name of the former NVIDIA image. Systems installed from it
+      # follow that name, so it gets the same image with its own signature.
       - name: Sign and publish the image under its version
         env:
           SIGNING_KEY: ${{ secrets.VEYL_SIGNING_KEY }}
           SIGNING_PASSWORD: ${{ secrets.VEYL_SIGNING_PASSWORD }}
           TOKEN: ${{ github.token }}
-        run: bash image/publish.sh "$VEYL_IMAGE" "$REGISTRY/${{ matrix.name }}:$VEYL_VERSION"
+        run: bash image/publish.sh "$VEYL_IMAGE" "$REGISTRY/veyl-os:$VEYL_VERSION" "$REGISTRY/veyl-os-nvidia:$VEYL_VERSION"
       - name: Split the installer
         # A file of a GitHub release may have at most 2 GiB.
         run: |
           set -euo pipefail
           cd output
-          sudo chown "$USER" "veyl-${{ matrix.variant }}.iso"
-          mv "veyl-${{ matrix.variant }}.iso" "veyl-$VEYL_VERSION-${{ matrix.variant }}-x86_64.iso"
-          sha256sum ./*.iso > "SHA256SUMS-${{ matrix.variant }}"
-          split --bytes=1900M --numeric-suffixes=1 --suffix-length=1 ./*.iso "veyl-$VEYL_VERSION-${{ matrix.variant }}-x86_64.iso.part"
+          sudo chown "$USER" veyl.iso
+          mv veyl.iso "veyl-$VEYL_VERSION-x86_64.iso"
+          sha256sum ./*.iso > SHA256SUMS
+          split --bytes=1900M --numeric-suffixes=1 --suffix-length=1 ./*.iso "veyl-$VEYL_VERSION-x86_64.iso.part"
       - uses: actions/upload-artifact@v7
         with:
-          name: installer-${{ matrix.variant }}
+          name: installer
           path: |
             output/*.part*
-            output/SHA256SUMS-*
+            output/SHA256SUMS
           compression-level: 0
           retention-days: 3
 
-  # Only after both variants are ready. From here on installed systems see the version.
+  # Only after the image and the installer are ready. From here on installed systems see
+  # the version.
   publish:
     needs: [check, build]
     runs-on: ubuntu-latest
@@ -116,7 +113,7 @@ jobs:
           set -euo pipefail
           skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
           for name in veyl-os veyl-os-nvidia; do
-            # The same digest gets a second name, so its signature stays valid.
+            # The same digest gets a second tag in the same place, so its signature stays valid.
             skopeo copy --preserve-digests "docker://$REGISTRY/$name:$VERSION" "docker://$REGISTRY/$name:latest"
           done
       - name: Create the GitHub release
