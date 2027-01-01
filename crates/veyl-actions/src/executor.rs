@@ -236,4 +236,19 @@ mod tests {
             ["pkexec", "/usr/libexec/veyl/system-image", "upgrade"]
         );
     }
+
+    #[tokio::test]
+    async fn system_update_notices_no_news_from_rpm_ostree() {
+        let runner = Arc::new(FakeRunner::new());
+        let executor = executor(runner.clone());
+        runner.succeed(
+            "upgrade",
+            "Receiving metadata objects\nNo upgrade available.\n",
+        );
+        let done = executor
+            .execute(&Action::SystemUpdate(NoArgs {}))
+            .await
+            .unwrap();
+        assert!(done.undo.is_none() && !done.restart_required);
+    }
 }
