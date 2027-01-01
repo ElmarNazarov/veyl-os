@@ -179,7 +179,7 @@ def run():
     time.sleep(1)
     for _ in range(2):
         before = len(niri("windows"))
-        user("niri", "msg", "action", "spawn", "--", "foot")
+        user("niri", "msg", "action", "spawn", "--", "ptyxis", "--new-window")
         wait("a window", lambda: len(niri("windows")) > before)
         user("niri", "msg", "action", "fullscreen-window")
         time.sleep(1)
