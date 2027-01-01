@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 const FILE_TOOLS: &str = "Read,Edit,Write,Glob,Grep,Bash";
 const VEYL_TOOLS: &str = "mcp__veyl__*";
 
-/// The prompt is not here: it goes through stdin.
+/// The prompt is not here: it goes through stdin, like messages during the run.
 pub(crate) fn args(spec: &RunSpec) -> Vec<OsString> {
     let mut tools = match spec.chat_kind {
         ChatKind::Assistant => Vec::new(),
@@ -33,6 +33,9 @@ pub(crate) fn args(spec: &RunSpec) -> Vec<OsString> {
         "stream-json",
         "--verbose",
         "--include-partial-messages",
+        "--input-format",
+        "stream-json",
+        "--replay-user-messages",
         "--strict-mcp-config",
         "--mcp-config",
         sandbox::MCP_CONFIG,
@@ -62,6 +65,12 @@ pub(crate) fn args(spec: &RunSpec) -> Vec<OsString> {
         args.extend(["--resume".into(), session.into()]);
     }
     args
+}
+
+/// One message of the user for `--input-format stream-json`.
+pub(crate) fn message(text: &str) -> String {
+    let message = json!({"type": "user", "message": {"role": "user", "content": text}});
+    format!("{message}\n")
 }
 
 pub(crate) fn env(home: &Path) -> Vec<(OsString, OsString)> {

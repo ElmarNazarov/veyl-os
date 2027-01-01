@@ -1,7 +1,9 @@
 //! Following one agent run from start to end.
 
 use serde_json::json;
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::{Instant, sleep_until, timeout};
@@ -108,12 +110,34 @@ impl Core {
             .await
     }
 
-    async fn follow(self: Arc<Self>, mut new: NewRun) {
+    /// Boxed, because it may start the next run and so call itself.
+    fn follow(self: Arc<Self>, new: NewRun) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        Box::pin(async move {
+            let (chat_id, run_id) = (new.chat.id.clone(), new.run_id.clone());
+            let queued = self.clone().follow_one(new).await;
+            if queued.is_empty() {
+                return;
+            }
+            let key = format!("after-{run_id}");
+            let next = self.start_run(chat_id.clone(), queued.join("\n\n"), key);
+            if let Err(e) = next.await {
+                tracing::warn!(run_id, code = %e.0.code, "a queued message could not start a run");
+                let text = format!("Your message could not be sent: {e}");
+                let noted = self
+                    .state
+                    .call(move |s| s.add_message(&chat_id, &run_id, Role::System, &text));
+                let _ = noted.await;
+            }
+        })
+    }
+
+    /// Returns the messages of the user that the agent did not take.
+    async fn follow_one(self: Arc<Self>, mut new: NewRun) -> Vec<String> {
         let run_id = new.run_id.clone();
         let agent_id = new.chat.agent_id.clone();
         let id = run_id.clone();
         if self.state.call(move |s| s.run_starting(&id)).await.is_err() {
-            return; // Cancelled before it began.
+            return Vec::new(); // Cancelled before it began.
         }
         let session = new.chat.agent_session.clone();
         let resumed = session.is_some();
@@ -134,13 +158,14 @@ impl Core {
             tracing::warn!(run_id, code = %e.0.code, "a run ended without success");
         }
         let ended = self.state.call(move |s| s.end_run(&run_id, result)).await;
-        if let Err(e) = ended {
+        if let Err(e) = &ended {
             tracing::error!("cannot close a run: {e}");
         }
         if failed {
             // It may have been signed out or removed.
             let _ = self.probe_agent(agent_id).await;
         }
+        ended.unwrap_or_default()
     }
 
     async fn drive(&self, new: &mut NewRun, token: Token, session: Option<String>) -> Result<()> {
@@ -229,6 +254,12 @@ impl Core {
                         let _ = answers.send(answer);
                     }
                 }
+                Some(text) = new.input.recv() => {
+                    // If the agent refuses it, it waits for the next run.
+                    if let Some(input) = &agent.input {
+                        let _ = input.send(text);
+                    }
+                }
                 _ = sleep_until(flush_at), if !run.delta.is_empty() => run.flush().await?,
                 event = agent.events.recv() => {
                     let Some(event) = event else { break };
@@ -285,6 +316,11 @@ impl Follower<'_> {
                     .await?;
             }
             AgentEvent::Text(text) => self.say(text).await?,
+            AgentEvent::Received => {
+                self.flush().await?;
+                let run_id = self.run_id.clone();
+                self.core.state.call(move |s| s.received(&run_id)).await?;
+            }
             AgentEvent::ToolStarted { name, summary } => {
                 self.flush().await?;
                 let summary = cut(&summary, 4096).to_owned();

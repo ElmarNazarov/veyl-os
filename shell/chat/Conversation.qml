@@ -59,6 +59,8 @@ FocusScope {
                 out.push({ key: "q" + q.id, kind: "question", data: q });
         if (busy && live === "" && run.state !== "waiting_approval")
             out.push({ key: "wait", kind: "wait", data: null });
+        if (busy)
+            (run.queued ?? []).forEach((text, i) => out.push({ key: "queued" + i + text, kind: "user", data: { text: text }, queued: true }));
         if (run && ["failed", "interrupted", "cancelled"].includes(run.state))
             out.push({ key: "end" + run.id, kind: "end", data: run });
         return out.reverse();
@@ -86,8 +88,32 @@ FocusScope {
 
     function send(): void {
         const prompt = editor.text.trim();
-        if (prompt === "" || root.sending || root.busy || !root.usable)
+        if (prompt === "" || root.sending || !root.usable)
             return;
+        if (root.busy)
+            addToRun(prompt);
+        else
+            start(prompt);
+    }
+
+    // The agent takes it during the run if it can, otherwise it starts the next run.
+    function addToRun(prompt: string): void {
+        root.sending = true;
+        root.error = null;
+        Veyld.request("runs.send", { run_id: root.run.id, text: prompt }, (run, error) => {
+            root.sending = false;
+            if (error?.code === "CONFLICT") {
+                // The run has just ended.
+                root.start(prompt);
+                return;
+            }
+            root.error = error;
+            if (!error)
+                editor.text = "";
+        });
+    }
+
+    function start(prompt: string): void {
         root.sending = true;
         root.error = null;
         root.keptFolder = "";
@@ -231,6 +257,7 @@ FocusScope {
                         id: messagePart
                         ChatBubble {
                             mine: slot.modelData.kind === "user"
+                            queued: slot.modelData.queued ?? false
                             text: slot.modelData.kind === "live" ? Veyld.live[root.chatId] ?? "" : slot.modelData.data.text
                         }
                     }
@@ -379,7 +406,7 @@ FocusScope {
                 anchors.fill: parent
                 anchors.margins: 12
                 anchors.leftMargin: 17
-                anchors.rightMargin: 54
+                anchors.rightMargin: root.busy ? 94 : 54
                 contentHeight: editor.implicitHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
@@ -421,10 +448,28 @@ FocusScope {
                 VText {
                     anchors.fill: editor
                     visible: editor.text === ""
-                    text: I18n.t("chat.placeholder")
+                    text: I18n.t(root.busy ? "chat.placeholder_busy" : "chat.placeholder")
                     color: Tokens.textTertiary
                     font.pixelSize: 14
                 }
+            }
+            IconButton {
+                visible: root.busy
+                anchors.right: sendButton.left
+                anchors.rightMargin: 6
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 8
+                implicitWidth: 34
+                implicitHeight: 34
+                radius: 12
+                icon: "stop"
+                iconSize: 17
+                iconColor: Tokens.text
+                fill: Tokens.selected
+                hoverFill: Qt.rgba(1, 1, 1, 0.2)
+                label: I18n.t("chat.stop")
+                enabled: root.busy && root.run.state !== "cancelling"
+                onClicked: Veyld.request("runs.cancel", { run_id: root.run.id }, (r, e) => root.error = e)
             }
             IconButton {
                 id: sendButton
@@ -434,14 +479,14 @@ FocusScope {
                 implicitWidth: 34
                 implicitHeight: 34
                 radius: 12
-                icon: root.busy ? "stop" : "arrow-up"
+                icon: "arrow-up"
                 iconSize: 17
-                iconColor: root.busy ? Tokens.text : Tokens.inkOnAccent
-                fill: root.busy ? Tokens.selected : Tokens.accent
+                iconColor: Tokens.inkOnAccent
+                fill: Tokens.accent
                 hoverFill: Qt.rgba(1, 1, 1, 0.2)
-                label: I18n.t(root.busy ? "chat.stop" : "chat.send")
-                enabled: root.busy ? root.run.state !== "cancelling" : editor.text.trim() !== "" && !root.sending && root.usable
-                onClicked: root.busy ? Veyld.request("runs.cancel", { run_id: root.run.id }, (r, e) => root.error = e) : root.send()
+                label: I18n.t("chat.send")
+                enabled: editor.text.trim() !== "" && !root.sending && root.usable
+                onClicked: root.send()
             }
         }
     }

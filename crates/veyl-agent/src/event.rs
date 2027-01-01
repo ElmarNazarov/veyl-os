@@ -40,6 +40,8 @@ pub enum AgentEvent {
     Settled {
         id: String,
     },
+    /// The agent has taken the oldest message sent with `RunHandle::input`.
+    Received,
     /// The agent ended its turn. With `ok: false` the text says what went wrong.
     Finished {
         ok: bool,
@@ -71,6 +73,8 @@ pub(crate) struct ClaudeReader {
     tools: HashMap<String, String>,
     auth_failed: bool,
     result: Option<AgentEvent>,
+    /// Messages from stdin that the agent has repeated, the prompt included.
+    replays: usize,
 }
 
 impl Reader for ClaudeReader {
@@ -98,6 +102,15 @@ impl Reader for ClaudeReader {
                     .collect()
             }
             Some("assistant") => self.assistant(&event),
+            Some("user") if event["isReplay"] == true => {
+                self.replays += 1;
+                if self.replays == 1 {
+                    return Vec::new(); // The prompt.
+                }
+                // It starts another turn, if the last one had ended.
+                self.result = None;
+                vec![AgentEvent::Received]
+            }
             Some("user") => self.tool_results(&event),
             Some("result") => {
                 self.result = Some(self.read_result(&event));

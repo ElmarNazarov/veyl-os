@@ -251,3 +251,60 @@ async fn an_unavailable_agent_is_reported_and_not_replaced() {
     let snapshot = user.ok("state.snapshot", json!({})).await;
     assert_eq!(snapshot["chats"], json!([]));
 }
+
+#[tokio::test]
+async fn a_message_during_a_run_reaches_the_agent() {
+    let world = World::start().await;
+    let mut user = world.user().await;
+    let mut events = world.user().await;
+    events.ok("events.subscribe", json!({})).await;
+    let (run, mut agent) = world.run(&mut user).await;
+
+    let send = json!({"run_id": run["id"], "text": "and a clock"});
+    assert_eq!(
+        user.ok("runs.send", send).await["queued"],
+        json!(["and a clock"])
+    );
+    assert_eq!(agent.input.recv().await.unwrap(), "and a clock");
+    agent.say(AgentEvent::Received).await;
+    let added = events.event("message.added", |p| {
+        p["role"] == "user" && p["text"] == "and a clock"
+    });
+    assert_eq!(added.await["run_id"], run["id"]);
+    events
+        .event("run.changed", |p| {
+            p["queued"].is_null() && p["state"] == "running"
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_message_the_agent_cannot_take_starts_the_next_run() {
+    let world = World::start().await;
+    let mut user = world.user().await;
+    let mut events = world.user().await;
+    events.ok("events.subscribe", json!({})).await;
+    let (run, mut agent) = world.run(&mut user).await;
+    agent.say(AgentEvent::SessionId("s1".into())).await;
+    // Like Codex, which takes nothing during a run.
+    agent.input.close();
+
+    let send = json!({"run_id": run["id"], "text": "and a clock"});
+    user.ok("runs.send", send).await;
+    agent
+        .say(AgentEvent::Finished {
+            ok: true,
+            text: "Done".into(),
+            cost_usd: None,
+        })
+        .await;
+    drop(agent);
+    let next = world.next_agent().await;
+    assert_eq!(next.run.prompt, "and a clock");
+    assert_eq!(next.run.resume_session.as_deref(), Some("s1"));
+    events
+        .event("message.added", |p| {
+            p["role"] == "user" && p["text"] == "and a clock"
+        })
+        .await;
+}

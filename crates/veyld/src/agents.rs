@@ -205,6 +205,7 @@ impl AgentPort for Agents {
                 events: remote.events,
                 cancel: Box::new(move || remote.cancel.notify_one()),
                 answers: Some(remote.answers),
+                input: None,
             });
         };
         let started = veyl_agent::start(RunSpec {
@@ -233,6 +234,7 @@ impl AgentPort for Agents {
             events: run.events,
             cancel: Box::new(move || canceller.cancel()),
             answers: None,
+            input: run.input,
         })
     }
 }

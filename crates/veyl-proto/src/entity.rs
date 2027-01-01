@@ -103,6 +103,10 @@ pub struct Run {
     pub error: Option<String>,
     pub started_at: Timestamp,
     pub ended_at: Option<Timestamp>,
+    /// Messages of the user that the agent has not taken yet, oldest first.
+    /// Those left at the end start the next run. Not stored.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queued: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

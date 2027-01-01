@@ -77,6 +77,8 @@ pub struct Started {
     pub run: AgentRun,
     events: mpsc::Sender<AgentEvent>,
     cancel: Arc<Notify>,
+    /// What the user sends during the run. Dropping it refuses more.
+    pub input: mpsc::UnboundedReceiver<String>,
 }
 
 impl Started {
@@ -125,16 +127,19 @@ impl AgentPort for FakeAgent {
     async fn start(&self, run: AgentRun) -> Result<AgentHandle, ErrorBody> {
         let (events, receiver) = mpsc::channel(16);
         let cancel = Arc::new(Notify::new());
+        let (input, taken) = mpsc::unbounded_channel();
         let started = Started {
             run,
             events,
             cancel: cancel.clone(),
+            input: taken,
         };
         let _ = self.0.send(started);
         Ok(AgentHandle {
             events: receiver,
             cancel: Box::new(move || cancel.notify_one()),
             answers: None,
+            input: Some(input),
         })
     }
 }

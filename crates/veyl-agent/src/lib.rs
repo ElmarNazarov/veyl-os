@@ -290,6 +290,7 @@ impl Agent {
             )
         };
         let mut input = std::mem::take(&mut spec.prompt);
+        let mut more = None;
         let (mounts, args, files, reader): (_, _, _, Box<dyn event::Reader>) = match &spec.agent {
             Local::Program(command) => {
                 let mounts = program::check(&self.home, command)?;
@@ -309,6 +310,8 @@ impl Agent {
                     .map_err(failed)?;
                 let mcp = private_file(&claude::mcp_config(&spec)).map_err(failed)?;
                 let kept = config::transcripts(&config, &transcripts);
+                input = claude::message(&input);
+                more = Some(claude::message as fn(&str) -> String);
                 (
                     claude::mounts(&spec, &config, kept, state.path(), mcp.path()),
                     claude::args(&spec),
@@ -353,6 +356,7 @@ impl Agent {
             reader,
             sandboxed: true,
             input,
+            more,
             token: spec.token,
             grace: self.grace,
             files,
