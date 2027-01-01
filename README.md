@@ -81,15 +81,19 @@ one settings window, and every change shows at once.
 
 | | Minimum | Recommended |
 |---|---|---|
-| **Processor** | 64-bit Intel or AMD (x86-64), 4 cores | Intel Core 10th gen or newer, AMD Ryzen 3000 or newer |
-| **Memory** | 8 GB | 16 GB; 32 GB for virtual machines and big games |
-| **Disk** | 64 GB | SSD with 128 GB or more |
+| **Processor** | 64-bit Intel or AMD (x86-64), 2 cores | 4 cores or more |
+| **Memory** | 4 GB | 8 GB; 16 GB for virtual machines and big games |
+| **Disk** | 32 GB | SSD with 64 GB or more |
 | **Graphics** | Any Intel, AMD or NVIDIA | AMD or Intel; NVIDIA GeForce GTX 16xx, RTX 20xx or newer |
 | **Firmware** | 64-bit UEFI | UEFI; Secure Boot may stay on |
 | **For the install** | USB stick of 8 GB | USB 3 stick, charger connected |
 
-The system itself takes about **15 GB**: the current version plus the previous one, kept
-so you can go back. The rest of the disk is yours. Installing needs no network; agents
+Measured on a running Veyl: the desktop uses about **1 GB of memory** when idle, and the
+system takes about **8 GB of disk**, plus a little for the previous version, kept so you
+can go back. It is bigger than a minimal Linux because it already contains what others
+make you install: the NVIDIA driver, firmware for most hardware, Wine for Windows
+programs, Docker, Firefox, printer drivers and the AI agents. The rest of the disk is
+yours. Installing needs no network; agents
 and updates do.
 
 **Mac:** Apple M1 or M2 (also Pro, Max, Ultra), 8 GB memory, 70 GB free. M3 starts
