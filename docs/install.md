@@ -52,6 +52,9 @@ Name all parts there are. On Linux: `cat *.part? > veyl.iso` and `sha256sum veyl
 The picture is plain and may have a low resolution. That is on purpose: the installer
 uses the basic screen of the firmware, which works with every graphics card.
 
+A USB stick with **Ventoy** works, too: copy the ISO to it, choose it in the menu of Ventoy and
+then **Boot in normal mode**.
+
 ## 4. Choose the disk
 
 Open **Installation Destination**. Each disk is shown with its maker and model, size
