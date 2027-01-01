@@ -17,6 +17,9 @@ Singleton {
     property bool askOpen: false
     property bool askAllApps: false
 
+    property bool clipboardOpen: false
+    property string clipboardApp: ""  // of the window that gets what is pasted
+
     property bool chatOpen: false
     property string chatId: ""       // empty means a new conversation
     property string chatProject: ""  // project of a new conversation
@@ -57,6 +60,7 @@ Singleton {
     function closeAll(): void {
         root.panel = "";
         root.askOpen = false;
+        root.clipboardOpen = false;
         root.dockFocused = false;
         root.barFocused = false;
     }
@@ -66,6 +70,13 @@ Singleton {
         closeAll();
         root.askAllApps = allApps;
         root.askOpen = open;
+    }
+
+    function toggleClipboard(): void {
+        const open = !root.clipboardOpen;
+        closeAll();
+        root.clipboardApp = Niri.focusedWindow?.app_id ?? "";
+        root.clipboardOpen = open;
     }
 
     function openChat(id: string): void {

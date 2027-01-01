@@ -83,7 +83,7 @@ ShellRoot {
 
     // Catches clicks next to an open panel. Leaves the bar and the dock usable.
     LazyLoader {
-        active: Ui.panel !== "" || Ui.askOpen
+        active: Ui.panel !== "" || Ui.askOpen || Ui.clipboardOpen
         PanelWindow {
             screen: Ui.screenOfPanel
             color: "transparent"
@@ -171,9 +171,15 @@ ShellRoot {
             margins.top: Math.round((askPanel.screen?.height ?? 720) * 0.11)
         }
     }
+    LazyLoader {
+        active: Ui.clipboardOpen
+        ClipboardPanel {
+            screen: Ui.focusedScreen
+        }
+    }
 
     LazyLoader {
-        active: root.nextRequest !== null && !root.requestIsInChat && Ui.panel === "" && !Ui.askOpen
+        active: root.nextRequest !== null && !root.requestIsInChat && Ui.panel === "" && !Ui.askOpen && !Ui.clipboardOpen
         RequestCard {
             id: requestCard
             item: root.nextRequest ?? ({ key: "" })
@@ -217,6 +223,12 @@ ShellRoot {
         }
         function programs(): void {
             Ui.toggleAsk(true);
+        }
+    }
+    IpcHandler {
+        target: "clipboard"
+        function toggle(): void {
+            Ui.toggleClipboard();
         }
     }
     IpcHandler {

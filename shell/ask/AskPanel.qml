@@ -42,6 +42,7 @@ Popover {
         { id: "system", icon: "info", page: "system" },
         { id: "systems", icon: "monitor" },
         { id: "quick", icon: "sliders" },
+        { id: "clipboard", icon: "archive" },
         { id: "lock", icon: "lock" },
         { id: "new_chat", icon: "chat" }
     ]
@@ -122,6 +123,8 @@ Popover {
                 Ui.openSettings(item.command.page);
             } else if (item.command.id === "systems") {
                 Ui.openSystems();
+            } else if (item.command.id === "clipboard") {
+                Ui.toggleClipboard();
             } else if (item.command.id === "quick") {
                 Ui.togglePanel("quick", "");
             } else if (item.command.id === "lock") {
