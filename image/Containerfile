@@ -140,6 +140,20 @@ RUN dnf install -y --setopt=install_weak_deps=False \
       intel-vsc-firmware libva-intel-media-driver thermald \
     && dnf clean all
 
+# Printers and scanners without setup. Network printers and scanners that speak IPP
+# Everywhere, AirPrint or eSCL appear by themselves through Avahi; nss-mdns, which adds
+# itself to /etc/nsswitch.conf, resolves their .local names. USB ones that speak IPP over
+# USB appear through ipp-usb, which udev starts. Older printers: the drivers of Gutenprint,
+# HPLIP, foo2zjs, SpliX and P-touch. CUPS starts on the first print. fwupd looks for
+# firmware updates once a day and installs nothing by itself.
+RUN dnf install -y --setopt=install_weak_deps=False \
+      cups cups-filters cups-filters-driverless ipp-usb avahi nss-mdns \
+      gutenprint-cups hplip foo2zjs splix ptouch-driver \
+      sane-backends sane-backends-drivers-scanners sane-airscan \
+    && dnf clean all \
+    && grep -q '^hosts:.* mdns4_minimal ' /etc/nsswitch.conf \
+    && systemctl enable cups.socket cups.path avahi-daemon.socket avahi-daemon.service fwupd-refresh.timer
+
 
 FROM ${NVIDIA_AKMODS} AS akmods
 
@@ -170,7 +184,8 @@ RUN set -eu; \
     glib-compile-schemas --strict /usr/share/glib-2.0/schemas; \
     chmod -R u=rwX,go=rX /usr/share/veyl; \
     command -v nmcli busctl qs veyld veylctl veyl-mouse claude codex bwrap wine \
-      virtqemud qemu-system-x86_64 qemu-img swtpm swtpm_setup passt virt-viewer python3 localectl; \
+      virtqemud qemu-system-x86_64 qemu-img swtpm swtpm_setup passt virt-viewer python3 localectl \
+      lpstat scanimage fwupdmgr; \
     test -f /etc/pam.d/login -o -f /usr/lib/pam.d/login; \
     wants=/usr/lib/systemd/user/graphical-session.target.wants; \
     install -d "$wants"; \

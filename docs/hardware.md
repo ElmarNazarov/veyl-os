@@ -32,6 +32,8 @@ nothing to choose or install.
 | Laptop | battery, power profiles, screen brightness, touchpad |
 | Mouse | Logitech MX Master, 2S, 3 and 3S: gestures with the thumb button, over Bluetooth or a Bolt or Unifying receiver. Tried only with an emulated 3S (`dev/mouse-test.sh`). |
 | Disks | NVMe, SATA, USB |
+| Printers, scanners | On the network with AirPrint, IPP Everywhere or eSCL, and on USB with IPP over USB: they appear by themselves. Older ones through the drivers of Gutenprint, HPLIP (HP), foo2zjs, SpliX (Samsung) and Brother P-touch. Older USB printers may need to be added once with `lpadmin`. |
+| Firmware updates | fwupd looks for them once a day (LVFS) and installs nothing by itself: `fwupdmgr get-updates`, `fwupdmgr update`. |
 
 Newest hardware may need a newer kernel than the image has. It comes with updates.
 
