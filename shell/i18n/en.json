@@ -246,6 +246,8 @@
   "chat.scope_project": "The agent reads and changes files only in this project's folder.",
   "chat.send": "Send",
   "chat.stop": "Stop",
+  "chat.queued": "Waiting for the agent",
+  "chat.placeholder_busy": "Add a message, the agent gets it as soon as it can",
   "chat.window": "Chats",
   "chat.working": "The agent is working",
   "command.add_agent": "Add agent",

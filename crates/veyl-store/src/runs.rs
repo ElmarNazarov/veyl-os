@@ -12,6 +12,7 @@ pub(crate) fn run(row: &Row) -> rusqlite::Result<Run> {
         error: row.get("error")?,
         started_at: row.get("started_at")?,
         ended_at: row.get("ended_at")?,
+        queued: Vec::new(),
     })
 }
 

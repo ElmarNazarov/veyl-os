@@ -90,4 +90,7 @@ pub struct AgentHandle {
     pub cancel: Box<dyn Fn() + Send + Sync>,
     /// For answers to `AgentEvent::Asked`, by its identifier.
     pub answers: Option<mpsc::UnboundedSender<(String, Answer)>>,
+    /// For messages of the user during the run, acknowledged by
+    /// `AgentEvent::Received`. `None`, or closed, and they wait for the next run.
+    pub input: Option<mpsc::UnboundedSender<String>>,
 }

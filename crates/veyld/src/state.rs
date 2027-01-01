@@ -150,6 +150,8 @@ struct Live {
     acted: bool,
     cancel: Arc<Notify>,
     answers: async_mpsc::UnboundedSender<(String, Answer)>,
+    /// Messages of the user for the agent; they wait in `run.queued` as well.
+    input: async_mpsc::UnboundedSender<String>,
 }
 
 struct Waiting {
@@ -170,6 +172,8 @@ pub struct NewRun {
     pub agent: Agent,
     /// What the user answered to questions of the agent.
     pub answers: async_mpsc::UnboundedReceiver<(String, Answer)>,
+    /// What the user sent during the run.
+    pub input: async_mpsc::UnboundedReceiver<String>,
 }
 
 pub struct State {
@@ -499,6 +503,7 @@ impl State {
         }
         let (token, cancel) = (Token::random(), Arc::new(Notify::new()));
         let (answers, answered) = async_mpsc::unbounded_channel();
+        let (input, sent) = async_mpsc::unbounded_channel();
         self.live.insert(
             run.id.clone(),
             Live {
@@ -507,6 +512,7 @@ impl State {
                 acted: false,
                 cancel: cancel.clone(),
                 answers,
+                input,
             },
         );
         self.hub.emit("run.changed", &run);
@@ -524,6 +530,7 @@ impl State {
             cancel,
             agent,
             answers: answered,
+            input: sent,
         };
         Ok((run, Some(new)))
     }
@@ -531,7 +538,10 @@ impl State {
     /// Changes the state of a run and tells everyone, including those who wait
     /// for approvals that this ends.
     fn set_run(&mut self, run_id: &str, next: RunState, error: Option<&str>) -> Result<Run> {
-        let run = self.store.set_run_state(run_id, next, error)?;
+        let mut run = self.store.set_run_state(run_id, next, error)?;
+        if let Some(live) = self.live.get(run_id) {
+            run.queued.clone_from(&live.run.queued);
+        }
         if next.is_final() {
             self.live.remove(run_id);
         } else if let Some(live) = self.live.get_mut(run_id) {
@@ -583,6 +593,42 @@ impl State {
         Ok(run)
     }
 
+    /// A message of the user for a run that has not ended. The agent takes it
+    /// during the run if it can, otherwise it starts the next run.
+    pub fn send_to_run(&mut self, run_id: &str, text: &str) -> Result<Run> {
+        self.check_open()?;
+        let live = self
+            .live
+            .get_mut(run_id)
+            .ok_or_else(|| Error::new(ErrorCode::Conflict, "the run has ended"))?;
+        if json_len(&live.run.queued) + json_len(&text) > TEXT_BYTES / 2 {
+            return Err(Error::new(
+                ErrorCode::Busy,
+                "too many messages wait already",
+            ));
+        }
+        live.run.queued.push(text.into());
+        let _ = live.input.send(text.into());
+        let run = live.run.clone();
+        self.hub.emit("run.changed", &run);
+        Ok(run)
+    }
+
+    /// The agent has taken the oldest waiting message, so it joins the chat.
+    pub fn received(&mut self, run_id: &str) -> Result<()> {
+        let Some(live) = self.live.get_mut(run_id) else {
+            return Ok(());
+        };
+        if live.run.queued.is_empty() {
+            return Ok(());
+        }
+        let text = live.run.queued.remove(0);
+        let run = live.run.clone();
+        self.add_message(&run.chat_id, run_id, Role::User, &text)?;
+        self.hub.emit("run.changed", &run);
+        Ok(())
+    }
+
     /// The agent is done, so nothing may act in its name any more.
     pub fn retire_token(&mut self, run_id: &str) {
         if let Some(live) = self.live.get_mut(run_id) {
@@ -606,17 +652,19 @@ impl State {
         Ok(Some(token))
     }
 
-    pub fn end_run(&mut self, run_id: &str, result: Result<()>) -> Result<()> {
+    /// Returns the messages of the user that the agent did not take.
+    pub fn end_run(&mut self, run_id: &str, result: Result<()>) -> Result<Vec<String>> {
         self.retire_token(run_id);
         for id in self.waiting_for(run_id) {
             self.withdraw(&id);
         }
-        let Some(state) = self.run_state(run_id) else {
-            return Ok(());
+        let Some(live) = self.live.get_mut(run_id) else {
+            return Ok(Vec::new());
         };
-        if state == RunState::Cancelling {
+        let queued = std::mem::take(&mut live.run.queued);
+        if live.run.state == RunState::Cancelling {
             self.set_run(run_id, RunState::Cancelled, None)?;
-            return Ok(());
+            return Ok(queued);
         }
         match result {
             Ok(()) => {
@@ -628,7 +676,7 @@ impl State {
                 self.set_run(run_id, RunState::Failed, Some(cut(&text, 4096)))?;
             }
         }
-        Ok(())
+        Ok(queued)
     }
 
     // Approvals

@@ -96,6 +96,13 @@ struct CancelRun {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct SendToRun {
+    run_id: String,
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Decide {
     approval_id: String,
     args_hash: String,
@@ -255,6 +262,13 @@ pub async fn user(core: &Arc<Core>, method: &str, given: Value) -> Result<Reply>
             }
             let run = core.start_run(new.chat_id, new.prompt, new.idempotency_key);
             json!(run.await?)
+        }
+        "runs.send" => {
+            let SendToRun { run_id, text } = params(given)?;
+            if text.trim().is_empty() {
+                return Err(Error::invalid("the message is empty"));
+            }
+            json!(state.call(move |s| s.send_to_run(&run_id, &text)).await?)
         }
         "runs.cancel" => {
             let CancelRun { run_id } = params(given)?;

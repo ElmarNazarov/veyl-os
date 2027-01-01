@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import qs.components
 import qs.services
 
 // Text of the user or the agent. The user's is plain; the agent's is Markdown
@@ -10,6 +11,8 @@ Item {
 
     property bool mine: false
     property string text
+    // Sent during a run, and not yet taken by the agent.
+    property bool queued: false
 
     // One block per paragraph, because a Markdown document has no paragraph spacing.
     readonly property var blocks: {
@@ -28,7 +31,8 @@ Item {
         return out.map(p => p.replace(/!(?=\[)/g, "!\u200B").replace(/<(?=[a-zA-Z\/!?])/g, "<\u200B"));
     }
 
-    implicitHeight: column.height + (mine ? 22 : 0)
+    implicitHeight: column.height + (mine ? 22 : 0) + (queued ? 18 : 0)
+    opacity: queued ? 0.7 : 1
 
     Accessible.role: Accessible.StaticText
     Accessible.name: text
@@ -37,7 +41,7 @@ Item {
         visible: root.mine
         anchors.right: parent.right
         width: column.width + 30
-        height: parent.height
+        height: column.height + 22
         radius: 16
         bottomRightRadius: 5
         color: Tokens.selected
@@ -76,5 +80,14 @@ Item {
                 }
             }
         }
+    }
+    VText {
+        visible: root.queued
+        anchors.right: parent.right
+        anchors.rightMargin: 4
+        anchors.bottom: parent.bottom
+        secondary: true
+        font.pixelSize: 11
+        text: I18n.t("chat.queued")
     }
 }

@@ -10,7 +10,7 @@ use std::process::{ExitStatus, Stdio};
 use std::sync::{Arc, mpsc as sync_mpsc};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, Command};
+use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::time::{Instant, sleep_until, timeout};
 use veyl_proto::ErrorCode;
@@ -26,6 +26,10 @@ const EXIT_TIME: Duration = Duration::from_secs(15);
 pub struct RunHandle {
     /// Ends after `Finished` or `Failed`; the process is gone by then.
     pub events: mpsc::Receiver<AgentEvent>,
+    /// Messages for the agent during the run, each acknowledged by
+    /// `AgentEvent::Received`. `None` if it takes none; closed once it takes no
+    /// more, which may happen before it ends.
+    pub input: Option<mpsc::UnboundedSender<String>>,
     canceller: Canceller,
 }
 
@@ -55,8 +59,10 @@ pub(crate) struct Process {
     pub reader: Box<dyn Reader>,
     /// Whether `command` is bubblewrap with the agent inside.
     pub sandboxed: bool,
-    /// All of its standard input.
+    /// The start of its standard input, or all of it if `more` is `None`.
     pub input: String,
+    /// Writes a message of the user for the input during the run.
+    pub more: Option<fn(&str) -> String>,
     /// Never shown in messages.
     pub token: String,
     /// Time between SIGINT, SIGTERM and SIGKILL.
@@ -76,6 +82,13 @@ pub(crate) fn start(mut process: Process) -> Result<RunHandle, AgentError> {
     let runtime = tokio::runtime::Handle::try_current()
         .map_err(|_| AgentError::new(ErrorCode::Io, "no async runtime"))?;
     let (events_tx, events) = mpsc::channel(256);
+    let (input, more) = match process.more {
+        Some(_) => {
+            let (input, more) = mpsc::unbounded_channel();
+            (Some(input), Some(more))
+        }
+        None => (None, None),
+    };
     let canceller = Canceller::default();
     let cancelled = canceller.0.clone();
 
@@ -104,10 +117,14 @@ pub(crate) fn start(mut process: Process) -> Result<RunHandle, AgentError> {
         })?;
 
     runtime.spawn(async move {
-        watch(child, process, events_tx, cancelled).await;
+        watch(child, process, more, events_tx, cancelled).await;
         drop(done_tx);
     });
-    Ok(RunHandle { events, canceller })
+    Ok(RunHandle {
+        events,
+        input,
+        canceller,
+    })
 }
 
 /// How far stopping the process has come.
@@ -122,6 +139,7 @@ enum Stop {
 async fn watch(
     mut child: Child,
     process: Process,
+    mut more: Option<mpsc::UnboundedReceiver<String>>,
     events: mpsc::Sender<AgentEvent>,
     cancel: Arc<Notify>,
 ) {
@@ -131,13 +149,17 @@ async fn watch(
             send_signal(pid, process.sandboxed, signal);
         }
     };
-    if let Some(mut stdin) = child.stdin.take() {
-        let input = process.input;
-        tokio::spawn(async move {
-            // A child that ends early closes the pipe; its result tells why.
-            let _ = stdin.write_all(input.as_bytes()).await;
-        });
+    // Dropping `writer` closes the input, after what it has taken.
+    let (writer, lines) = mpsc::unbounded_channel();
+    if let Some(stdin) = child.stdin.take() {
+        tokio::spawn(write_input(stdin, process.input, lines));
     }
+    let mut input = process.more.map(|encode| Input {
+        writer: Some(writer),
+        encode,
+        more: more.take(),
+        pending: 0,
+    });
     let stdout = child.stdout.take().expect("stdout is piped");
     let stderr = child.stderr.take().expect("stderr is piped");
     let stderr = tokio::spawn(read_tail(stderr));
@@ -152,9 +174,28 @@ async fn watch(
         tokio::select! {
             line = lines.next(), if waiting.is_empty() => {
                 let Ok(Some(line)) = line else { break };
-                waiting.extend(reader.line(&line));
+                let new = reader.line(&line);
+                let received = new.iter().filter(|e| **e == AgentEvent::Received).count();
+                waiting.extend(new);
+                if let Some(input) = &mut input {
+                    input.pending = input.pending.saturating_sub(received);
+                    if received > 0 && stop == Stop::No {
+                        deadline = None; // Another turn has begun.
+                    }
+                    if reader.has_result() {
+                        input.close_if_idle();
+                    }
+                }
                 if reader.has_result() && deadline.is_none() {
                     deadline = Some(Instant::now() + EXIT_TIME);
+                }
+            }
+            text = next_input(&mut input), if input.as_ref().is_some_and(|i| i.more.is_some()) => {
+                if let Some(input) = &mut input {
+                    match text {
+                        Some(text) => input.give(&text),
+                        None => input.more = None,
+                    }
                 }
             }
             Ok(permit) = events.reserve(), if !waiting.is_empty() => {
@@ -171,6 +212,12 @@ async fn watch(
                 }
             }
             () = sleep_until(deadline.unwrap_or_else(Instant::now)), if deadline.is_some() => {
+                if stop == Stop::No && let Some(input) = input.as_mut().filter(|i| i.is_open()) {
+                    // What it has not taken in time waits for the next run.
+                    input.close();
+                    deadline = Some(Instant::now() + EXIT_TIME);
+                    continue;
+                }
                 stop = match stop {
                     Stop::No | Stop::Interrupted => {
                         signal(Signal::TERM);
@@ -215,6 +262,77 @@ async fn watch(
             .unwrap_or_else(|| no_result(status, &last_words))
     };
     let _ = events.send(end).await;
+}
+
+/// The standard input of an agent that takes messages during its run.
+struct Input {
+    /// `None` once the input is closed.
+    writer: Option<mpsc::UnboundedSender<String>>,
+    encode: fn(&str) -> String,
+    /// Messages for the agent. `None` once it takes no more.
+    more: Option<mpsc::UnboundedReceiver<String>>,
+    /// Given to the agent and not yet acknowledged.
+    pending: usize,
+}
+
+impl Input {
+    fn is_open(&self) -> bool {
+        self.writer.is_some()
+    }
+
+    fn give(&mut self, text: &str) {
+        if let Some(writer) = &self.writer
+            && writer.send((self.encode)(text)).is_ok()
+        {
+            self.pending += 1;
+        }
+    }
+
+    /// After a turn: the agent ends once its input does, so it is closed unless
+    /// a message is on its way.
+    fn close_if_idle(&mut self) {
+        if self.pending > 0 {
+            return;
+        }
+        if let Some(mut more) = self.more.take() {
+            more.close();
+            // Sent before the close, so the sender believes them delivered.
+            while let Ok(text) = more.try_recv() {
+                self.give(&text);
+            }
+        }
+        if self.pending == 0 {
+            self.writer = None;
+        }
+    }
+
+    fn close(&mut self) {
+        self.more = None;
+        self.writer = None;
+    }
+}
+
+async fn next_input(input: &mut Option<Input>) -> Option<String> {
+    match input.as_mut().and_then(|i| i.more.as_mut()) {
+        Some(more) => more.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+async fn write_input(
+    mut stdin: ChildStdin,
+    start: String,
+    mut lines: mpsc::UnboundedReceiver<String>,
+) {
+    // A child that ends early closes the pipe; its result tells why.
+    if stdin.write_all(start.as_bytes()).await.is_err() {
+        return;
+    }
+    while let Some(line) = lines.recv().await {
+        if stdin.write_all(line.as_bytes()).await.is_err() {
+            return;
+        }
+    }
 }
 
 async fn wait_cancel(cancel: &Notify, events: &mpsc::Sender<AgentEvent>) {
@@ -302,13 +420,18 @@ mod tests {
 
     /// Runs a shell script in place of the agent, without the sandbox.
     fn fake(script: &str) -> RunHandle {
+        fake_with(script, None)
+    }
+
+    fn fake_with(script: &str, more: Option<fn(&str) -> String>) -> RunHandle {
         let mut command = Command::new("/usr/bin/bash");
         command.args(["-c", script]);
         start(Process {
             command,
             reader: Box::new(crate::event::ClaudeReader::default()),
             sandboxed: false,
-            input: "hello".into(),
+            more,
+            input: "hello\n".into(),
             token: "run-token".into(),
             grace: Duration::from_millis(300),
             files: Vec::new(),
@@ -333,6 +456,29 @@ mod tests {
             cost_usd: None,
         };
         assert_eq!(collect(fake(script)).await, [done]);
+    }
+
+    #[tokio::test]
+    async fn a_message_during_the_run_reaches_the_agent_which_then_ends() {
+        // Repeats each line like Claude Code, and answers the second one.
+        let script = r#"read -r p; echo '{"type":"user","isReplay":true}'
+            read -r m; echo '{"type":"user","isReplay":true}'
+            printf '{"type":"result","is_error":false,"result":"%s"}\n' "$m"
+            read -r rest || exit 0; sleep 30"#;
+        let mut run = fake_with(script, Some(|text| format!("{text}\n")));
+        run.input.as_ref().unwrap().send("more".into()).unwrap();
+        let done = AgentEvent::Finished {
+            ok: true,
+            text: "more".into(),
+            cost_usd: None,
+        };
+        let input = run.input.take().unwrap();
+        let end = timeout(Duration::from_secs(10), collect(run)).await;
+        assert_eq!(
+            end.expect("the input stays open"),
+            [AgentEvent::Received, done]
+        );
+        assert!(input.is_closed());
     }
 
     #[tokio::test]

@@ -26,6 +26,7 @@ For the shell and `veylctl`. Mode 0600, and the peer UID must match.
 | `chats.archive` | `{chat_id}` | `{chat, kept_folder}`; `BUSY` during a run. `kept_folder` is the worktree if it had to stay, else `null` |
 | `chats.history` | `{chat_id, before_seq?, limit}` | `{messages}`, oldest first |
 | `runs.start` | `{chat_id, prompt, idempotency_key}` | Run |
+| `runs.send` | `{run_id, text}` | Run; a message during an unfinished run, see below. `CONFLICT` once the run has ended |
 | `runs.cancel` | `{run_id}` | Run |
 | `approvals.decide` | `{approval_id, args_hash, decision}`, `allow` or `deny` | Approval |
 | `actions.execute` | `{action, confirmed}` | `{entry, outcome}`; `CONFLICT` if the action needs confirmation and `confirmed` is false |
@@ -60,6 +61,13 @@ For the shell and `veylctl`. Mode 0600, and the peer UID must match.
 | `vms.open` | `{id}` | `{}`; shows the screen in a window. Closing it leaves the machine running |
 
 One chat has at most one unfinished run; a second `runs.start` gives `BUSY`.
+
+`runs.send` adds a message to the unfinished run instead. It waits in the run's
+`queued` list, oldest first, until the agent takes it: then it leaves the list and
+comes as a `message.added` of the user in that run. Claude Code takes it during the run,
+at its next step. The other agents cannot, and so do messages that Claude Code has not
+taken by the end: they start the next run of the chat together, right after the end,
+also after a cancel. `queued` is not stored, so a restart of Veyl loses it.
 
 ### Agents
 

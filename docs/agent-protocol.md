@@ -4,7 +4,8 @@ Any program can be an agent in the Veyl chat. Add it in Settings > Agents, or wi
 `veylctl agents add program --name "My agent" -- /home/me/bin/my-agent --fast`.
 
 Veyl starts the program once for every message, writes one JSON line to its standard
-input and reads JSON lines from its standard output until the program ends.
+input and reads JSON lines from its standard output until the program ends. Messages
+that the user sends meanwhile start the next run, as one prompt.
 
 ## What the program gets
 
