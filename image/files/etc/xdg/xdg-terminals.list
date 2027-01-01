@@ -1,0 +1,4 @@
+# The terminal that opens with Super+T. Each user can choose another in
+# Settings, Default apps, which writes ~/.config/xdg-terminals.list.
+org.gnome.Ptyxis.desktop
+foot.desktop

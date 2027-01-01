@@ -95,8 +95,8 @@ window-rule {
 binds {
     Mod+Shift+Slash { show-hotkey-overlay; }
 
-    Mod+T hotkey-overlay-title="Terminal" { spawn "foot"; }
-    Mod+Return hotkey-overlay-title=null { spawn "foot"; }
+    Mod+T hotkey-overlay-title="Terminal" { spawn "xdg-terminal-exec"; }
+    Mod+Return hotkey-overlay-title=null { spawn "xdg-terminal-exec"; }
     Mod+E hotkey-overlay-title="Files" { spawn "nautilus" "--new-window"; }
 
     Mod+Q repeat=false { close-window; }

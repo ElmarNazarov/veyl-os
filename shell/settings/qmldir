@@ -6,6 +6,7 @@ AgentList 1.0 AgentList.qml
 AgentPage 1.0 AgentPage.qml
 AppearancePage 1.0 AppearancePage.qml
 BluetoothPage 1.0 BluetoothPage.qml
+DefaultAppsPage 1.0 DefaultAppsPage.qml
 DesktopPage 1.0 DesktopPage.qml
 DisplaysPage 1.0 DisplaysPage.qml
 ErrorText 1.0 ErrorText.qml

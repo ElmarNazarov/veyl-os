@@ -26,11 +26,12 @@ WindowFrame {
         { id: "performance", icon: "gauge" },
         { id: "agent", icon: "agent" },
         { id: "programs", icon: "package" },
+        { id: "defaults", icon: "check" },
         { id: "history", icon: "clock" },
         { id: "system", icon: "info" }
     ]
     // These work without the daemon.
-    readonly property bool usable: Veyld.ready || ["sound", "network", "bluetooth"].includes(Ui.settingsPage)
+    readonly property bool usable: Veyld.ready || ["sound", "network", "bluetooth", "defaults"].includes(Ui.settingsPage)
 
     RowLayout {
         anchors.fill: parent
@@ -159,6 +160,7 @@ WindowFrame {
                             performance: "PerformancePage.qml",
                             agent: "AgentPage.qml",
                             programs: "ProgramsPage.qml",
+                            defaults: "DefaultAppsPage.qml",
                             history: "HistoryPage.qml",
                             system: "SystemPage.qml"
                         })[Ui.settingsPage] ?? "AppearancePage.qml"

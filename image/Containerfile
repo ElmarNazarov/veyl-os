@@ -48,7 +48,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
       pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit \
       NetworkManager-wifi wpa_supplicant bluez upower power-profiles-daemon \
       brightnessctl playerctl gammastep libnotify libsecret mate-polkit gnome-keyring gnome-keyring-pam \
-      xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs xdg-utils \
+      xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs xdg-utils xdg-terminal-exec \
       flatpak bubblewrap git-core \
       firefox firefox-langpacks nautilus gvfs foot nodejs-npm uv steam-devices \
       glibc-langpack-en glibc-langpack-ru \
