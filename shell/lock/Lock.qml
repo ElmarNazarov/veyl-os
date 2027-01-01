@@ -16,10 +16,16 @@ Scope {
     property string message: ""
     property string answer: ""
     property bool suspendNext: false
+    property int layoutBefore: -1   // keyboard layout to give back after unlocking
     signal cleared
 
     function lock(): void {
         root.message = "";
+        // The password is typed in the first layout, usually English.
+        if (!session.locked) {
+            root.layoutBefore = Niri.layout;
+            Niri.setLayout(0);
+        }
         lockedMark.setText("1");
         session.locked = true;
     }
@@ -80,6 +86,9 @@ Scope {
             if (result === PamResult.Success) {
                 lockedMark.setText("0");
                 session.locked = false;
+                if (root.layoutBefore > 0)
+                    Niri.setLayout(root.layoutBefore);
+                root.layoutBefore = -1;
             } else {
                 root.message = I18n.t(result === PamResult.Failed ? "lock.wrong" : result === PamResult.MaxTries ? "lock.tries" : "lock.error");
             }

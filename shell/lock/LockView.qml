@@ -25,12 +25,26 @@ Item {
             font.pixelSize: 17
             font.weight: Font.DemiBold
         }
-        PasswordPill {
-            id: password
+        Item {
             width: parent.width
-            submitLabel: I18n.t("lock.unlock")
-            busy: root.controller.checking
-            onSubmitted: text => root.controller.unlock(text)
+            height: password.height
+            PasswordPill {
+                id: password
+                width: parent.width
+                submitLabel: I18n.t("lock.unlock")
+                busy: root.controller.checking
+                onSubmitted: text => root.controller.unlock(text)
+            }
+            // Beside the line, so the line stays in the middle.
+            LayoutButton {
+                anchors.left: password.right
+                anchors.leftMargin: 8
+                anchors.verticalCenter: password.verticalCenter
+                implicitWidth: 46
+                implicitHeight: 46
+                radius: 23
+                activeFocusOnTab: false
+            }
         }
         VText {
             width: parent.width

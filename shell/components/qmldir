@@ -11,6 +11,7 @@ Field 1.0 Field.qml
 GlassSurface 1.0 GlassSurface.qml
 Icon 1.0 Icon.qml
 IconButton 1.0 IconButton.qml
+LayoutButton 1.0 LayoutButton.qml
 Line 1.0 Line.qml
 PanelHead 1.0 PanelHead.qml
 PasswordPill 1.0 PasswordPill.qml
