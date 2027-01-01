@@ -16,10 +16,16 @@ Scope {
     property string message: ""
     property string answer: ""
     property bool suspendNext: false
+    property int layoutBefore: -1   // keyboard layout to give back after unlocking
     signal cleared
 
     function lock(): void {
         root.message = "";
+        // Start in the layout of the last unlock, where the password was typed; else the first.
+        if (!session.locked) {
+            root.layoutBefore = Niri.layout;
+            Niri.setLayout(Math.max(0, Niri.layouts.indexOf(unlockLayout.text().trim())));
+        }
         lockedMark.setText("1");
         session.locked = true;
     }
@@ -65,6 +71,15 @@ Scope {
         printErrors: false
     }
 
+    // Name of the keyboard layout the password was last typed in, as niri calls it.
+    FileView {
+        id: unlockLayout
+        path: Quickshell.env("HOME") + "/.local/state/veyl/lock-layout"
+        blockLoading: true
+        printErrors: false
+        atomicWrites: true
+    }
+
     PamContext {
         id: pam
         config: "login"
@@ -80,6 +95,12 @@ Scope {
             if (result === PamResult.Success) {
                 lockedMark.setText("0");
                 session.locked = false;
+                const used = Niri.layouts[Niri.layout] ?? "";
+                if (used !== "" && used !== unlockLayout.text().trim())
+                    unlockLayout.setText(used + "\n");
+                if (root.layoutBefore >= 0 && root.layoutBefore !== Niri.layout)
+                    Niri.setLayout(root.layoutBefore);
+                root.layoutBefore = -1;
             } else {
                 root.message = I18n.t(result === PamResult.Failed ? "lock.wrong" : result === PamResult.MaxTries ? "lock.tries" : "lock.error");
             }
