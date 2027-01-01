@@ -5,6 +5,7 @@ mod ask;
 mod client;
 mod commands;
 mod confirmed;
+mod foreign;
 mod mcp;
 mod text;
 mod tools;
@@ -84,7 +85,7 @@ enum Command {
         #[arg(long)]
         yes: bool,
     },
-    /// Install or run a Windows program (.exe or .msi).
+    /// Install or run a Windows program (.exe or .msi). Other programs get an explanation.
     Open {
         file: PathBuf,
         /// Do not ask for confirmation.

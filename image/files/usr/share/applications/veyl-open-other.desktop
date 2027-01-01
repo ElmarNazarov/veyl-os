@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Find the Linux version
+Name[ru]=Найти версию для Linux
+Exec=/usr/bin/veylctl open %f
+Icon=system-search
+NoDisplay=true
+MimeType=application/x-apple-diskimage;application/x-xar;application/vnd.debian.binary-package;application/x-deb;application/x-rpm;application/vnd.appimage;application/x-iso9660-appimage;

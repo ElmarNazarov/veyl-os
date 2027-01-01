@@ -43,6 +43,8 @@ Singleton {
     // Events that another service of the shell handles.
     signal otherEvent(type: string, payload: var)
     signal runEnded(run: var)
+    // A file that cannot be installed: look for the program under this name instead.
+    signal searchAsked(text: string)
 
     property int lastId: 0
     property var pending: ({})
@@ -158,6 +160,10 @@ Singleton {
 
     // Shows the confirmation card for something the user started directly.
     function propose(action: var): void {
+        if (action?.type === "app.search") {
+            root.searchAsked(String(action.args?.query ?? "").slice(0, 60));
+            return;
+        }
         const same = JSON.stringify(action);
         if (root.proposals.some(p => p.state !== "done" && JSON.stringify(p.action) === same))
             return;

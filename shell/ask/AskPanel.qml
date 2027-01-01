@@ -204,7 +204,11 @@ Popover {
                     Accessible.name: I18n.t("ask.placeholder")
                     Accessible.description: root.results[root.current]?.title ?? ""
 
-                    Component.onCompleted: forceActiveFocus()
+                    Component.onCompleted: {
+                        text = Ui.askText;
+                        Ui.askText = "";
+                        forceActiveFocus();
+                    }
                     Keys.onPressed: event => {
                         const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter;
                         if (event.key === Qt.Key_Down)
