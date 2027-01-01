@@ -38,6 +38,7 @@ Popover {
         { id: "agent", icon: "agent", page: "agent" },
         { id: "add_agent", icon: "plus", page: "agent" },
         { id: "programs", icon: "package", page: "programs" },
+        { id: "defaults", icon: "check", page: "defaults" },
         { id: "history", icon: "clock", page: "history" },
         { id: "system", icon: "info", page: "system" },
         { id: "systems", icon: "monitor" },
