@@ -1,0 +1,14 @@
+# The terminal's defaults; each can be changed in its preferences. The name sorts after
+# Fedora's org.gnome.Ptyxis.fedora.gschema.override, which would otherwise win.
+[org.gnome.Ptyxis]
+# Light or dark together with the rest of the desktop; Fedora sets always dark.
+interface-style='system'
+use-system-font=false
+font-name='JetBrains Mono 11'
+
+[org.gnome.Ptyxis.Profile]
+palette='veyl'
+
+# Ctrl+V pastes, as it did in the terminal before. Ctrl+Shift+C still copies.
+[org.gnome.Ptyxis.Shortcuts]
+paste-clipboard='<ctrl>v'

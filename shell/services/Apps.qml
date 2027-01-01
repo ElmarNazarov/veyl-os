@@ -24,7 +24,8 @@ Singleton {
     /// Until the user changes the dock: files, browser and terminal. Programs
     /// that are not installed do not show up.
     function pinnedIds(): var {
-        return Veyld.setting("dock_pinned", ["org.gnome.Nautilus", "org.mozilla.firefox", "foot"]);
+        // Veyl had the terminal foot before Ptyxis; a dock saved then keeps its terminal.
+        return Veyld.setting("dock_pinned", ["org.gnome.Nautilus", "org.mozilla.firefox", "org.gnome.Ptyxis"]).map(id => id === "foot" ? "org.gnome.Ptyxis" : id).filter((id, i, all) => all.indexOf(id) === i);
     }
 
     function byId(id: string): var {

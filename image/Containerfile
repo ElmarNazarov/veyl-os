@@ -50,7 +50,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
       brightnessctl playerctl gammastep libnotify libsecret mate-polkit gnome-keyring gnome-keyring-pam \
       xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs xdg-utils xdg-terminal-exec \
       flatpak bubblewrap git-core \
-      firefox firefox-langpacks nautilus gvfs foot nodejs-npm uv steam-devices \
+      firefox firefox-langpacks nautilus gvfs ptyxis xdg-terminal-exec gnome-text-editor nodejs-npm uv steam-devices \
       glibc-langpack-en glibc-langpack-ru \
     && dnf clean all
 
@@ -170,7 +170,7 @@ RUN set -eu; \
     chmod 0644 /usr/lib/systemd/system/veyl-* /usr/lib/systemd/user/veyl* /usr/lib/udev/rules.d/70-veyl-mouse.rules; \
     glib-compile-schemas --strict /usr/share/glib-2.0/schemas; \
     chmod -R u=rwX,go=rX /usr/share/veyl; \
-    command -v nmcli busctl qs veyld veylctl veyl-mouse claude codex bwrap wine \
+    command -v nmcli busctl qs veyld veylctl veyl-mouse claude codex bwrap wine ptyxis xdg-terminal-exec gnome-text-editor \
       virtqemud qemu-system-x86_64 qemu-img swtpm swtpm_setup passt virt-viewer python3 localectl; \
     test -f /etc/pam.d/login -o -f /usr/lib/pam.d/login; \
     test -f /usr/lib64/spa-0.2/bluez5/libspa-bluez5.so; \

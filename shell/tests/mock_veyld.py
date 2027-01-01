@@ -24,7 +24,7 @@ def app(id, name, summary, icon, kind="flatpak"):
 APPS = [
     app("org.gnome.Nautilus", "Файлы", "Просмотр файлов и папок", "org.gnome.Nautilus", "system"),
     app("org.mozilla.firefox", "Firefox", "Веб-браузер", "firefox", "system"),
-    app("foot", "Терминал", "Командная строка", "utilities-terminal", "system"),
+    app("org.gnome.Ptyxis", "Терминал", "Командная строка", "org.gnome.Ptyxis", "system"),
     app("org.gnome.Calculator", "Калькулятор", "Вычисления и единицы измерения", "org.gnome.Calculator"),
     app("org.gnome.TextEditor", "Текстовый редактор", "Правка текста", "org.gnome.TextEditor"),
     app("com.valvesoftware.Steam", "Steam", "Магазин и библиотека игр", "steam"),

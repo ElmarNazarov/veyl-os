@@ -152,7 +152,8 @@ Singleton {
         Quickshell.execDetached(["systemctl", "poweroff"]);
     }
 
-    // Opens a terminal with a command; tries the usual ones in turn.
+    // Opens a terminal with a command; tries the usual ones in turn. Ptyxis comes
+    // first, on its own: its window then ends when the command does, which is seen below.
     property bool terminalFailed: false
     function openTerminal(command: var): void {
         root.terminalFailed = false;
@@ -162,7 +163,7 @@ Singleton {
     }
     Process {
         id: terminal
-        readonly property var starters: [["xdg-terminal-exec"], ["ptyxis", "--standalone", "--"], ["foot"], ["alacritty", "-e"], ["kgx", "--"]]
+        readonly property var starters: [["ptyxis", "--standalone", "--"], ["xdg-terminal-exec"], ["alacritty", "-e"], ["kgx", "--"]]
         property var tail: []
         property int next: 0
         property bool worked: false

@@ -25,7 +25,7 @@ Requires: brightnessctl playerctl gammastep libnotify libsecret
 Requires: mate-polkit gnome-keyring gnome-keyring-pam
 Requires: xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs xdg-utils xdg-terminal-exec
 Requires: flatpak bubblewrap git-core
-Requires: firefox firefox-langpacks nautilus gvfs foot nodejs-npm uv steam-devices
+Requires: firefox firefox-langpacks nautilus gvfs ptyxis xdg-terminal-exec gnome-text-editor nodejs-npm uv steam-devices
 Requires: glibc-langpack-en glibc-langpack-ru python3
 
 %description
@@ -66,9 +66,11 @@ printf '%%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' 'IMAGE_VERSION=%{version}' 
 %{_datadir}/veyl/
 %{_datadir}/applications/veyl-open-windows.desktop
 %{_datadir}/glib-2.0/schemas/90_veyl.gschema.override
+%{_datadir}/glib-2.0/schemas/zz_veyl-ptyxis.gschema.override
 %{_datadir}/polkit-1/actions/org.veyl.system-image.policy
 %{_datadir}/wayland-sessions/veyl.desktop
 %{_tmpfilesdir}/veyl.conf
+%{_datadir}/user-tmpfiles.d/veyl-ptyxis.conf
 %{_userunitdir}/*
 %{_udevrulesdir}/70-veyl-mouse.rules
 %{_unitdir}/veyl-first-user*
