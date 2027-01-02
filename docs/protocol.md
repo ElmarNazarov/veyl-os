@@ -202,7 +202,7 @@ while the user decides. A refusal or expiry gives `DENIED`. Any other method giv
 ## Settings keys
 
 `theme` (`dark`, `light`), `accent` (`#RRGGBB`), `glass` (`auto`, `solid`, `reduced`, `balanced`, `rich`),
-`wallpaper` (path of a picture or video, or `default`), `dock_labels` (`never`, `active`, `always`),
+`wallpaper` (path of a picture or video, or `default`), `dock_labels` (`never`, `open`, `always`),
 `dock_autohide`, `island_always`, `agent_cards`, `notification_cards`, `do_not_disturb`, `reduced_motion` (booleans), `tray_icons` (`menu`, `bar`), `language` (`ru`, `en`),
 `dock_pinned` (list of program identifiers), `dock_height` (44 to 100 pixels), `bar_height` (34 to 64
 pixels), `glass_clarity` (0 to 100 percent, `null` means automatic),

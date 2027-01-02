@@ -27,8 +27,8 @@ Column {
         Segmented {
             width: 300
             label: labels.title
-            value: Veyld.setting("dock_labels", "active")
-            options: ["never", "active", "always"].map(v => ({ value: v, text: I18n.t("value.dock_labels." + v) }))
+            value: Veyld.setting("dock_labels", "open") === "always" ? "always" : Veyld.setting("dock_labels", "open") === "never" ? "never" : "open"
+            options: ["never", "open", "always"].map(v => ({ value: v, text: I18n.t("value.dock_labels." + v) }))
             onPicked: value => Veyld.setSetting("dock_labels", value, labels.result)
         }
     }
