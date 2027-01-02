@@ -122,6 +122,39 @@ Column {
                     }
                 }
             }
+            // Any colour: opens the picker under this row.
+            Pressable {
+                id: custom
+                implicitWidth: 28
+                implicitHeight: 28
+                radius: 14
+                label: I18n.t("lights.custom_color")
+                tip: label
+                checkable: true
+                checked: picker.visible
+                onClicked: picker.open = !picker.open
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    radius: 11
+                    border.width: 1
+                    border.color: Tokens.outline
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: "#FF0000" }
+                        GradientStop { position: 0.33; color: "#00FF00" }
+                        GradientStop { position: 0.66; color: "#0050FF" }
+                        GradientStop { position: 1.0; color: "#FF00A0" }
+                    }
+                }
+                Icon {
+                    anchors.centerIn: parent
+                    name: picker.visible ? "check" : "plus"
+                    size: 13
+                    weight: 2.2
+                    color: "#FFFFFF"
+                }
+            }
             Field {
                 id: hex
                 width: 96
@@ -134,6 +167,116 @@ Column {
                         root.change({ color: value.toUpperCase() });
                         text = "";
                     }
+                }
+            }
+        }
+        // Hue along the strip, saturation and value in the square. The lights change
+        // when the pointer is let go, not on every move.
+        Item {
+            id: picker
+            property bool open: false
+            property real hue: 0
+            property real sat: 1
+            property real val: 1
+            readonly property color picked: Qt.hsva(hue, sat, val, 1)
+            visible: open && colour.visible
+            width: parent.width
+            implicitHeight: visible ? square.height + strip.height + 28 : 0
+            onOpenChanged: if (open) {
+                const c = Qt.color("#" + root.color);
+                hue = Math.max(0, c.hsvHue);
+                sat = c.hsvSaturation;
+                val = c.hsvValue;
+            }
+            function apply(): void {
+                const part = v => (v < 16 ? "0" : "") + v.toString(16).toUpperCase();
+                root.change({ color: part(Math.round(picked.r * 255)) + part(Math.round(picked.g * 255)) + part(Math.round(picked.b * 255)) });
+            }
+            Rectangle {
+                id: square
+                anchors.right: parent.right
+                y: 4
+                width: 260
+                height: 140
+                radius: 8
+                clip: true
+                border.width: 1
+                border.color: Tokens.outline
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "#FFFFFF" }
+                    GradientStop { position: 1.0; color: Qt.hsva(picker.hue, 1, 1, 1) }
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    radius: parent.radius
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "transparent" }
+                        GradientStop { position: 1.0; color: "#000000" }
+                    }
+                }
+                Rectangle {
+                    x: picker.sat * square.width - width / 2
+                    y: (1 - picker.val) * square.height - height / 2
+                    width: 16
+                    height: 16
+                    radius: 8
+                    color: picker.picked
+                    border.width: 2
+                    border.color: "#FFFFFF"
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    preventStealing: true
+                    function take(m): void {
+                        picker.sat = Math.max(0, Math.min(1, m.x / width));
+                        picker.val = Math.max(0, Math.min(1, 1 - m.y / height));
+                    }
+                    onPressed: m => take(m)
+                    onPositionChanged: m => take(m)
+                    onReleased: picker.apply()
+                }
+            }
+            Rectangle {
+                id: strip
+                anchors.right: parent.right
+                anchors.top: square.bottom
+                anchors.topMargin: 12
+                width: 260
+                height: 14
+                radius: 7
+                border.width: 1
+                border.color: Tokens.outline
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "#FF0000" }
+                    GradientStop { position: 0.17; color: "#FFFF00" }
+                    GradientStop { position: 0.33; color: "#00FF00" }
+                    GradientStop { position: 0.5; color: "#00FFFF" }
+                    GradientStop { position: 0.67; color: "#0000FF" }
+                    GradientStop { position: 0.83; color: "#FF00FF" }
+                    GradientStop { position: 1.0; color: "#FF0000" }
+                }
+                Rectangle {
+                    x: picker.hue * strip.width - width / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 18
+                    height: 18
+                    radius: 9
+                    color: Qt.hsva(picker.hue, 1, 1, 1)
+                    border.width: 2
+                    border.color: "#FFFFFF"
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -6
+                    preventStealing: true
+                    function take(m): void {
+                        picker.hue = Math.max(0, Math.min(0.999, (m.x - 6) / strip.width));
+                    }
+                    onPressed: m => take(m)
+                    onPositionChanged: m => take(m)
+                    onReleased: picker.apply()
                 }
             }
         }
