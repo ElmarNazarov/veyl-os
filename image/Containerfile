@@ -57,6 +57,25 @@ RUN --mount=type=cache,target=/root/.cargo \
     && cargo build --release --locked --features systemd \
     && install -D -m 0755 -s -t /out target/release/xwayland-satellite
 
+# Wine for Windows programs: Kron4ek's staging-tkg build runs programs that Fedora's
+# build of the same version does not (Yandex Telemost dies on start with it). DXVK
+# draws Direct3D 9 to 11 on Vulkan; with Wine's own Direct3D 11 the windows of
+# Chromium and Qt WebEngine programs stay white. Fedora's wine stays for its
+# libraries and as the fallback. Both downloads are checked against these sums.
+FROM registry.fedoraproject.org/fedora:45 AS wine
+ARG WINE_URL=https://github.com/Kron4ek/Wine-Builds/releases/download/11.23/wine-11.23-staging-tkg-amd64-wow64.tar.xz
+ARG WINE_SHA256=ff46fd9db0feeeadef682062eabfece270e3ef5da910a7092725a18505c07ab8
+ARG DXVK_URL=https://github.com/doitsujin/dxvk/releases/download/v3.2.1/dxvk-3.2.1.tar.gz
+ARG DXVK_SHA256=18798917339c189a6b310f7f72a52fb85bbffc3b2c947b7934b5d271e522405c
+RUN dnf install -y --setopt=install_weak_deps=False xz && dnf clean all
+RUN curl -fsSL -o /wine.tar.xz "$WINE_URL" \
+    && echo "$WINE_SHA256  /wine.tar.xz" | sha256sum -c - \
+    && curl -fsSL -o /dxvk.tar.gz "$DXVK_URL" \
+    && echo "$DXVK_SHA256  /dxvk.tar.gz" | sha256sum -c - \
+    && install -d /out/wine /out/dxvk \
+    && tar -xf /wine.tar.xz -C /out/wine --strip-components=1 \
+    && tar -xzf /dxvk.tar.gz -C /out/dxvk --strip-components=1
+
 
 FROM quay.io/fedora/fedora-bootc:45 AS programs
 
@@ -201,6 +220,7 @@ COPY --from=build /out/ /usr/bin/
 # Over the packaged one, whose session files stay.
 COPY --from=niri /out/niri /usr/bin/niri
 COPY --from=satellite /out/xwayland-satellite /usr/bin/xwayland-satellite
+COPY --from=wine /out/ /usr/lib/veyl-wine/
 COPY shell/ /usr/share/veyl/shell/
 
 # Keep ID=fedora: bootc tools and dnf choose their behavior by it.
