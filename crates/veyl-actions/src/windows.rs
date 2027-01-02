@@ -289,10 +289,57 @@ pub async fn launch(runner: &dyn CommandRunner, paths: &Paths, app_id: &str) -> 
         .iter()
         .find(|entry| entry.app_id == app_id)
         .ok_or_else(missing)?;
+    // Programs installed before the window class was written get it now.
+    if !fs::read_to_string(entry_path(paths, entry))
+        .is_ok_and(|text| text.contains("StartupWMClass="))
+    {
+        let _ = write_entries(paths, &program);
+    }
     let cmd =
         sandbox(paths, &area, DISABLED)?.args(["wine", "start", "/wait", "/unix", &entry.target]);
     runner.spawn_detached(cmd).await?;
     Ok(())
+}
+
+/// The window class Wine gives the program a start menu entry starts: the name of
+/// its file in lower case. A shortcut is read for the file it points to.
+fn window_class(area: &Path, target: &str) -> Option<String> {
+    let inside = target.strip_prefix("/veyl/prefix/")?;
+    let lower = target.to_ascii_lowercase();
+    let file = if lower.ends_with(".lnk") {
+        let mut bytes = Vec::new();
+        File::open(area.join("prefix").join(inside))
+            .ok()?
+            .take(1 << 20)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        shortcut_target(&bytes)?
+    } else {
+        target.to_owned()
+    };
+    let name = file.rsplit(['\\', '/']).next()?.to_ascii_lowercase();
+    (name.ends_with(".exe") && name.len() > 4 && !name.contains(char::is_control)).then_some(name)
+}
+
+/// The local path a Windows shortcut (.lnk) points to, from its LinkInfo.
+fn shortcut_target(bytes: &[u8]) -> Option<String> {
+    let u16_at = |at: usize| Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?));
+    let u32_at = |at: usize| Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
+    if u32_at(0)? != 0x4C {
+        return None;
+    }
+    let flags = u32_at(0x14)?;
+    let mut at = 0x4C;
+    if flags & 1 != 0 {
+        at += 2 + usize::from(u16_at(at)?);
+    }
+    if flags & 2 == 0 || u32_at(at + 8)? & 1 == 0 {
+        return None;
+    }
+    let start = at + usize::try_from(u32_at(at + 16)?).ok()?;
+    let rest = bytes.get(start..)?;
+    let end = rest.iter().position(|&b| b == 0)?;
+    Some(String::from_utf8_lossy(&rest[..end]).into_owned())
 }
 
 /// The folder and the name of an installed Windows program, to watch it run.
@@ -363,10 +410,16 @@ fn read_program(area: &Path) -> Result<WindowsProgram> {
 
 fn write_entries(paths: &Paths, program: &WindowsProgram) -> Result<()> {
     fs::create_dir_all(paths.applications())?;
+    let area = paths.windows().join(&program.id);
     for entry in &program.entries {
+        // The dock finds the program of a window by this: Wine names its windows
+        // after the file of the program, "program.exe".
+        let class = window_class(&area, &entry.target)
+            .map(|class| format!("StartupWMClass={class}\n"))
+            .unwrap_or_default();
         let text = format!(
             "[Desktop Entry]\nType=Application\nName={}\nExec=/usr/bin/veylctl launch {}\n\
-             Icon=wine\n{DESKTOP_KEY}={}\n",
+             Icon=wine\n{class}{DESKTOP_KEY}={}\n",
             entry.name.replace('\\', "\\\\"),
             entry.app_id,
             program.id
@@ -696,6 +749,39 @@ fn new_id(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_shortcut_names_the_window_class_of_its_program() {
+        // Header with HasLinkTargetIDList and HasLinkInfo, an empty ID list, and a
+        // LinkInfo with a local base path.
+        let mut lnk = vec![0u8; 0x4C];
+        lnk[0] = 0x4C;
+        lnk[0x14] = 0b11;
+        lnk.extend([0, 0]);
+        let path = b"C:\\Program Files\\Yandex\\YandexTelemost\\YandexTelemost.exe\0";
+        let mut info = vec![0u8; 0x1C];
+        info[8] = 1;
+        info[16] = 0x1C;
+        info.extend_from_slice(path);
+        lnk.extend(info);
+        let target = super::shortcut_target(&lnk).unwrap();
+        assert!(target.ends_with("YandexTelemost.exe"));
+
+        let area = tempfile::tempdir().unwrap();
+        let folder = area.path().join("prefix/drive_c/menu");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("T.lnk"), &lnk).unwrap();
+        let class = super::window_class(area.path(), "/veyl/prefix/drive_c/menu/T.lnk");
+        assert_eq!(class.as_deref(), Some("yandextelemost.exe"));
+        assert_eq!(
+            super::window_class(area.path(), "/veyl/prefix/drive_c/App.EXE").as_deref(),
+            Some("app.exe")
+        );
+        assert_eq!(
+            super::window_class(area.path(), "/veyl/prefix/drive_c/readme.txt"),
+            None
+        );
+    }
+
     use super::*;
     use crate::{CommandOutput, FakeRunner};
 
