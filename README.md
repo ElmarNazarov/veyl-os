@@ -9,7 +9,7 @@
 [![Fedora 45](https://img.shields.io/badge/based%20on-Fedora%2045-84DBC0?labelColor=10253A)](https://fedoraproject.org)
 [![Downloads](https://img.shields.io/github/downloads/ElmarNazarov/veyl-os/total?color=F2CB91&labelColor=10253A)](https://github.com/ElmarNazarov/veyl-os/releases)
 
-<a href="docs/media/veyl-film.mp4"><img src="docs/media/veyl-film.webp" alt="The Veyl film: the desktop rising into view, Claude adding a dark mode switch to a website, windows side by side, the settings in every colour, and Veyl OS 0.1.1" width="100%"></a>
+<a href="docs/media/veyl-film.mp4"><img src="docs/media/veyl-film.webp" alt="From the Veyl film: Firefox and Files opened from the dock and put side by side, a website switching between light and dark, the overview, the quick panel and the settings of Veyl OS 0.1.2" width="100%"></a>
 
 **[▶ Watch the film with sound](docs/media/veyl-film.mp4)**
 
