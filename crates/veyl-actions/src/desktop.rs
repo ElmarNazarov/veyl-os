@@ -181,9 +181,13 @@ fn split_exec(exec: &str) -> Option<Vec<String>> {
 
 /// Writes a file in one step, so readers never see half of it.
 pub(crate) fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
+    write_atomic_bytes(path, text.as_bytes())
+}
+
+pub(crate) fn write_atomic_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".new");
-    fs::write(&temporary, text)?;
+    fs::write(&temporary, bytes)?;
     fs::rename(&temporary, path)
 }
 

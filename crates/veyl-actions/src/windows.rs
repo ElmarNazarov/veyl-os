@@ -33,6 +33,12 @@ const DISABLED: &str = "winemenubuilder.exe,powershell.exe=d";
 /// Veyl's Wine (image/Containerfile): a build that runs programs Fedora's does not.
 /// Yandex Telemost dies on start with Fedora's. Without it, the Wine in PATH is used.
 const VEYL_WINE: &str = "/usr/lib/veyl-wine/wine/bin";
+/// DXVK, Direct3D 9 to 11 on Vulkan. Wine's own Direct3D 11 leaves the windows of
+/// Chromium and Qt WebEngine programs white.
+const DXVK: &str = "/usr/lib/veyl-wine/dxvk";
+const DXVK_DLLS: [&str; 4] = ["d3d9", "d3d10core", "d3d11", "dxgi"];
+/// DXVK first, Wine's own where the prefix has no DXVK.
+const DXVK_OVERRIDES: &str = "d3d9,d3d10core,d3d11,dxgi=n,b";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowsProgram {
@@ -189,6 +195,7 @@ pub async fn install(
     }
     output.check("the Windows environment was not created")?;
     settle(runner, paths, &area, 60).await?;
+    install_dxvk(&area, Path::new(DXVK));
     let old_links = find_links(&area);
     let old_programs = find_programs(&area);
 
@@ -281,6 +288,23 @@ pub async fn install(
     Ok(program)
 }
 
+/// Puts DXVK into the prefix, or a newer one over an older. Nothing without DXVK.
+fn install_dxvk(area: &Path, from: &Path) {
+    let windows = area.join("prefix/drive_c/windows");
+    for (arch, folder) in [("x64", "system32"), ("x32", "syswow64")] {
+        for dll in DXVK_DLLS {
+            let source = from.join(arch).join(format!("{dll}.dll"));
+            let target = windows.join(folder).join(format!("{dll}.dll"));
+            let Ok(new) = fs::read(&source) else { continue };
+            if target.parent().is_some_and(Path::is_dir)
+                && fs::read(&target).ok().as_ref() != Some(&new)
+            {
+                let _ = desktop::write_atomic_bytes(&target, &new);
+            }
+        }
+    }
+}
+
 pub async fn launch(runner: &dyn CommandRunner, paths: &Paths, app_id: &str) -> Result<()> {
     let missing = || ActionError::not_found("this Windows program is not installed");
     let area = paths
@@ -298,6 +322,7 @@ pub async fn launch(runner: &dyn CommandRunner, paths: &Paths, app_id: &str) -> 
     {
         let _ = write_entries(paths, &program);
     }
+    install_dxvk(&area, Path::new(DXVK));
     let cmd =
         sandbox(paths, &area, DISABLED)?.args(["wine", "start", "/wait", "/unix", &entry.target]);
     runner.spawn_detached(cmd).await?;
@@ -579,7 +604,10 @@ fn sandbox(paths: &Paths, area: &Path, overrides: &str) -> Result<CommandSpec> {
         ("XDG_RUNTIME_DIR", "/run/veyl".into()),
         ("WINEPREFIX", "/veyl/prefix".into()),
         ("WINEDEBUG", "-all".into()),
-        ("WINEDLLOVERRIDES", overrides.into()),
+        (
+            "WINEDLLOVERRIDES",
+            format!("{overrides};{DXVK_OVERRIDES}").into(),
+        ),
     ];
 
     let wayland = wayland_socket(paths);
@@ -753,6 +781,35 @@ fn new_id(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn dxvk_goes_into_the_prefix_and_a_newer_one_over_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (from, area) = (dir.path().join("dxvk"), dir.path().join("area"));
+        for arch in ["x64", "x32"] {
+            std::fs::create_dir_all(from.join(arch)).unwrap();
+            std::fs::write(from.join(arch).join("d3d11.dll"), arch).unwrap();
+        }
+        let windows = area.join("prefix/drive_c/windows");
+        std::fs::create_dir_all(windows.join("system32")).unwrap();
+        std::fs::create_dir_all(windows.join("syswow64")).unwrap();
+        std::fs::write(windows.join("system32/d3d11.dll"), "wine").unwrap();
+        super::install_dxvk(&area, &from);
+        assert_eq!(
+            std::fs::read_to_string(windows.join("system32/d3d11.dll")).unwrap(),
+            "x64"
+        );
+        assert_eq!(
+            std::fs::read_to_string(windows.join("syswow64/d3d11.dll")).unwrap(),
+            "x32"
+        );
+        // No DXVK on this computer: the prefix keeps what it has.
+        super::install_dxvk(&area, &dir.path().join("none"));
+        assert_eq!(
+            std::fs::read_to_string(windows.join("system32/d3d11.dll")).unwrap(),
+            "x64"
+        );
+    }
+
+    #[test]
     fn a_shortcut_names_the_window_class_of_its_program() {
         // Header with HasLinkTargetIDList and HasLinkInfo, an empty ID list, and a
         // LinkInfo with a local base path.
@@ -857,6 +914,7 @@ mod tests {
             // Wine's stub answers every question with yes, so installers believe
             // that the program is still running and ask to close it.
             assert!(line.contains("powershell.exe"), "{line}");
+            assert!(line.contains(";d3d9,d3d10core,d3d11,dxgi=n,b"), "{line}");
             assert!(
                 line.contains("--setenv PATH /usr/lib/veyl-wine/wine/bin:/usr/bin"),
                 "{line}"
