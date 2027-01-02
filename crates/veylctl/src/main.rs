@@ -9,6 +9,7 @@ mod foreign;
 mod mcp;
 mod text;
 mod tools;
+mod update;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
