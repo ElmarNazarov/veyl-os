@@ -228,12 +228,15 @@ Scope {
                                 id: item
                                 required property var modelData
                                 readonly property var windows: Apps.windowsOf(modelData.id)
-                                readonly property string labels: Veyld.setting("dock_labels", "active")
+                                // "active" was once the name of "open".
+                                readonly property string labels: Veyld.setting("dock_labels", "open")
                                 label: modelData.name + (windows.length > 1 ? ", " + I18n.n("dock.windows", windows.length) : "")
                                 running: windows.length > 0
                                 several: windows.length > 1
                                 lit: windows.some(w => w.is_focused)
-                                caption: labels === "always" || (labels === "active" && lit) ? modelData.name : ""
+                                // A caption of its own for each program that has one, so that the icons
+                                // stay in place when the focus moves, a menu included.
+                                caption: labels === "always" || (labels !== "never" && running) ? modelData.name : ""
                                 quiet: running
                                 onHoveredChanged: root.point(modelData, centre(), hovered && running)
                                 onRunningChanged: if (!running) root.point(modelData, 0, false)

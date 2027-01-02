@@ -208,7 +208,9 @@ impl Setting {
 #[serde(rename_all = "snake_case")]
 pub enum DockLabels {
     Never,
-    Active,
+    /// The programs with open windows; `active` is the name it had before.
+    #[serde(alias = "active")]
+    Open,
     Always,
 }
 

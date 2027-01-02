@@ -30,6 +30,15 @@ const UNSUPPORTED: &str = "this Windows program may not be supported";
 /// everything, so installers asking "is the program still running?" hear yes
 /// and wait for the user to close a program that is not open.
 const DISABLED: &str = "winemenubuilder.exe,powershell.exe=d";
+/// Veyl's Wine (image/Containerfile): a build that runs programs Fedora's does not.
+/// Yandex Telemost dies on start with Fedora's. Without it, the Wine in PATH is used.
+const VEYL_WINE: &str = "/usr/lib/veyl-wine/wine/bin";
+/// DXVK, Direct3D 9 to 11 on Vulkan. Wine's own Direct3D 11 leaves the windows of
+/// Chromium and Qt WebEngine programs white.
+const DXVK: &str = "/usr/lib/veyl-wine/dxvk";
+const DXVK_DLLS: [&str; 4] = ["d3d9", "d3d10core", "d3d11", "dxgi"];
+/// DXVK first, Wine's own where the prefix has no DXVK.
+const DXVK_OVERRIDES: &str = "d3d9,d3d10core,d3d11,dxgi=n,b";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowsProgram {
@@ -186,6 +195,7 @@ pub async fn install(
     }
     output.check("the Windows environment was not created")?;
     settle(runner, paths, &area, 60).await?;
+    install_dxvk(&area, Path::new(DXVK));
     let old_links = find_links(&area);
     let old_programs = find_programs(&area);
 
@@ -278,6 +288,23 @@ pub async fn install(
     Ok(program)
 }
 
+/// Puts DXVK into the prefix, or a newer one over an older. Nothing without DXVK.
+fn install_dxvk(area: &Path, from: &Path) {
+    let windows = area.join("prefix/drive_c/windows");
+    for (arch, folder) in [("x64", "system32"), ("x32", "syswow64")] {
+        for dll in DXVK_DLLS {
+            let source = from.join(arch).join(format!("{dll}.dll"));
+            let target = windows.join(folder).join(format!("{dll}.dll"));
+            let Ok(new) = fs::read(&source) else { continue };
+            if target.parent().is_some_and(Path::is_dir)
+                && fs::read(&target).ok().as_ref() != Some(&new)
+            {
+                let _ = desktop::write_atomic_bytes(&target, &new);
+            }
+        }
+    }
+}
+
 pub async fn launch(runner: &dyn CommandRunner, paths: &Paths, app_id: &str) -> Result<()> {
     let missing = || ActionError::not_found("this Windows program is not installed");
     let area = paths
@@ -289,10 +316,70 @@ pub async fn launch(runner: &dyn CommandRunner, paths: &Paths, app_id: &str) -> 
         .iter()
         .find(|entry| entry.app_id == app_id)
         .ok_or_else(missing)?;
+    // Programs installed before the window class was written get it now.
+    if !fs::read_to_string(entry_path(paths, entry))
+        .is_ok_and(|text| text.contains("StartupWMClass="))
+    {
+        let _ = write_entries(paths, &program);
+    }
+    install_dxvk(&area, Path::new(DXVK));
     let cmd =
         sandbox(paths, &area, DISABLED)?.args(["wine", "start", "/wait", "/unix", &entry.target]);
     runner.spawn_detached(cmd).await?;
     Ok(())
+}
+
+/// The window class Wine gives the program a start menu entry starts: the name of
+/// its file in lower case. A shortcut is read for the file it points to.
+fn window_class(area: &Path, target: &str) -> Option<String> {
+    let inside = target.strip_prefix("/veyl/prefix/")?;
+    let lower = target.to_ascii_lowercase();
+    let file = if lower.ends_with(".lnk") {
+        let mut bytes = Vec::new();
+        File::open(area.join("prefix").join(inside))
+            .ok()?
+            .take(1 << 20)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        shortcut_target(&bytes)?
+    } else {
+        target.to_owned()
+    };
+    let name = file.rsplit(['\\', '/']).next()?.to_ascii_lowercase();
+    (name.ends_with(".exe") && name.len() > 4 && !name.contains(char::is_control)).then_some(name)
+}
+
+/// The local path a Windows shortcut (.lnk) points to, from its LinkInfo.
+fn shortcut_target(bytes: &[u8]) -> Option<String> {
+    let u16_at = |at: usize| Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?));
+    let u32_at = |at: usize| Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
+    if u32_at(0)? != 0x4C {
+        return None;
+    }
+    let flags = u32_at(0x14)?;
+    let mut at = 0x4C;
+    if flags & 1 != 0 {
+        at += 2 + usize::from(u16_at(at)?);
+    }
+    if flags & 2 == 0 || u32_at(at + 8)? & 1 == 0 {
+        return None;
+    }
+    let start = at + usize::try_from(u32_at(at + 16)?).ok()?;
+    let rest = bytes.get(start..)?;
+    let end = rest.iter().position(|&b| b == 0)?;
+    Some(String::from_utf8_lossy(&rest[..end]).into_owned())
+}
+
+/// The folder and the name of an installed Windows program, to watch it run.
+pub fn running(paths: &Paths, app_id: &str) -> Option<(PathBuf, String)> {
+    let area = paths.windows().join(program_id(app_id)?);
+    let program = read_program(&area).ok()?;
+    let name = program
+        .entries
+        .iter()
+        .find(|entry| entry.app_id == app_id)
+        .map_or(program.name.clone(), |entry| entry.name.clone());
+    Some((area, name))
 }
 
 /// Takes the program away but keeps its files, so that undo can bring it back.
@@ -351,10 +438,16 @@ fn read_program(area: &Path) -> Result<WindowsProgram> {
 
 fn write_entries(paths: &Paths, program: &WindowsProgram) -> Result<()> {
     fs::create_dir_all(paths.applications())?;
+    let area = paths.windows().join(&program.id);
     for entry in &program.entries {
+        // The dock finds the program of a window by this: Wine names its windows
+        // after the file of the program, "program.exe".
+        let class = window_class(&area, &entry.target)
+            .map(|class| format!("StartupWMClass={class}\n"))
+            .unwrap_or_default();
         let text = format!(
             "[Desktop Entry]\nType=Application\nName={}\nExec=/usr/bin/veylctl launch {}\n\
-             Icon=wine\n{DESKTOP_KEY}={}\n",
+             Icon=wine\n{class}{DESKTOP_KEY}={}\n",
             entry.name.replace('\\', "\\\\"),
             entry.app_id,
             program.id
@@ -478,6 +571,23 @@ fn sandbox(paths: &Paths, area: &Path, overrides: &str) -> Result<CommandSpec> {
         "/dev/dri",
         "/dev/dri",
     ]);
+    // The NVIDIA driver draws through its own devices, not /dev/dri: without them a
+    // program has no Vulkan, so no DXVK, and no OpenGL on the graphics card.
+    let mut nvidia: Vec<PathBuf> = fs::read_dir("/dev")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("nvidia"))
+        })
+        .collect();
+    nvidia.sort();
+    for device in nvidia {
+        cmd = cmd.arg("--dev-bind-try").arg(&device).arg(&device);
+    }
     for path in [
         "/sys/dev",
         "/sys/devices",
@@ -504,14 +614,20 @@ fn sandbox(paths: &Paths, area: &Path, overrides: &str) -> Result<CommandSpec> {
     cmd = bind(cmd, "--ro-bind", area.join("installer"), "/veyl/installer");
     cmd = cmd.args(["--perms", "0700", "--dir", "/run/veyl"]);
     let mut env: Vec<(&str, OsString)> = vec![
-        ("PATH", "/usr/bin".into()),
+        ("PATH", format!("{VEYL_WINE}:/usr/bin").into()),
         ("HOME", "/veyl/home".into()),
         ("USER", "veyl".into()),
         ("LANG", "C.UTF-8".into()),
         ("XDG_RUNTIME_DIR", "/run/veyl".into()),
         ("WINEPREFIX", "/veyl/prefix".into()),
         ("WINEDEBUG", "-all".into()),
-        ("WINEDLLOVERRIDES", overrides.into()),
+        (
+            "WINEDLLOVERRIDES",
+            format!("{overrides};{DXVK_OVERRIDES}").into(),
+        ),
+        // Programs built on Qt WebEngine (Chromium) stop drawing pages when its
+        // sandbox cannot start, as under Wine. This sandbox is the one that counts.
+        ("QTWEBENGINE_DISABLE_SANDBOX", "1".into()),
     ];
 
     let wayland = wayland_socket(paths);
@@ -684,6 +800,68 @@ fn new_id(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dxvk_goes_into_the_prefix_and_a_newer_one_over_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (from, area) = (dir.path().join("dxvk"), dir.path().join("area"));
+        for arch in ["x64", "x32"] {
+            std::fs::create_dir_all(from.join(arch)).unwrap();
+            std::fs::write(from.join(arch).join("d3d11.dll"), arch).unwrap();
+        }
+        let windows = area.join("prefix/drive_c/windows");
+        std::fs::create_dir_all(windows.join("system32")).unwrap();
+        std::fs::create_dir_all(windows.join("syswow64")).unwrap();
+        std::fs::write(windows.join("system32/d3d11.dll"), "wine").unwrap();
+        super::install_dxvk(&area, &from);
+        assert_eq!(
+            std::fs::read_to_string(windows.join("system32/d3d11.dll")).unwrap(),
+            "x64"
+        );
+        assert_eq!(
+            std::fs::read_to_string(windows.join("syswow64/d3d11.dll")).unwrap(),
+            "x32"
+        );
+        // No DXVK on this computer: the prefix keeps what it has.
+        super::install_dxvk(&area, &dir.path().join("none"));
+        assert_eq!(
+            std::fs::read_to_string(windows.join("system32/d3d11.dll")).unwrap(),
+            "x64"
+        );
+    }
+
+    #[test]
+    fn a_shortcut_names_the_window_class_of_its_program() {
+        // Header with HasLinkTargetIDList and HasLinkInfo, an empty ID list, and a
+        // LinkInfo with a local base path.
+        let mut lnk = vec![0u8; 0x4C];
+        lnk[0] = 0x4C;
+        lnk[0x14] = 0b11;
+        lnk.extend([0, 0]);
+        let path = b"C:\\Program Files\\Yandex\\YandexTelemost\\YandexTelemost.exe\0";
+        let mut info = vec![0u8; 0x1C];
+        info[8] = 1;
+        info[16] = 0x1C;
+        info.extend_from_slice(path);
+        lnk.extend(info);
+        let target = super::shortcut_target(&lnk).unwrap();
+        assert!(target.ends_with("YandexTelemost.exe"));
+
+        let area = tempfile::tempdir().unwrap();
+        let folder = area.path().join("prefix/drive_c/menu");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("T.lnk"), &lnk).unwrap();
+        let class = super::window_class(area.path(), "/veyl/prefix/drive_c/menu/T.lnk");
+        assert_eq!(class.as_deref(), Some("yandextelemost.exe"));
+        assert_eq!(
+            super::window_class(area.path(), "/veyl/prefix/drive_c/App.EXE").as_deref(),
+            Some("app.exe")
+        );
+        assert_eq!(
+            super::window_class(area.path(), "/veyl/prefix/drive_c/readme.txt"),
+            None
+        );
+    }
+
     use super::*;
     use crate::{CommandOutput, FakeRunner};
 
@@ -756,6 +934,15 @@ mod tests {
             // Wine's stub answers every question with yes, so installers believe
             // that the program is still running and ask to close it.
             assert!(line.contains("powershell.exe"), "{line}");
+            assert!(line.contains(";d3d9,d3d10core,d3d11,dxgi=n,b"), "{line}");
+            assert!(
+                line.contains("--setenv PATH /usr/lib/veyl-wine/wine/bin:/usr/bin"),
+                "{line}"
+            );
+            assert!(
+                line.contains("--setenv QTWEBENGINE_DISABLE_SANDBOX 1"),
+                "{line}"
+            );
             assert!(!line.contains("veyld.sock") && !line.contains("--ro-bind / /"));
         }
 

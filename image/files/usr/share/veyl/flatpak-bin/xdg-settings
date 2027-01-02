@@ -1,0 +1,76 @@
+#!/bin/sh
+# xdg-settings for the browsers from Flathub. Their runtime has none, so "make default"
+# failed in all of them, and Opera even crashed. Only what browsers ask is answered:
+# the default web browser and the handler of a URL scheme, read from and written to
+# ~/.config/mimeapps.list, as the Default apps page of the settings does it.
+# Given to the browsers at login by /usr/libexec/veyl/flatpak-browsers.
+set -u
+# In the sandbox XDG_CONFIG_HOME is the app's own folder: the user's list is at its
+# real place, the one file of ~/.config the override shares.
+LIST="$HOME/.config/mimeapps.list"
+WEB="x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml"
+
+usage() {
+    echo "usage: xdg-settings get|check|set default-web-browser|default-url-scheme-handler [scheme] [app.desktop]" >&2
+    exit 1
+}
+
+# The application of one type under [Default Applications], first of its list.
+current() {
+    [ -f "$LIST" ] || return 0
+    sed -n '/^\[Default Applications\]/,/^\[/{s/^'"$(echo "$1" | sed 's/[/.]/\\&/g')"'=\([^;]*\).*/\1/p}' "$LIST" | head -n 1
+}
+
+# Sets the application of each type given, keeping every other line of the file.
+write() {
+    app="$1"; shift
+    case "$app" in
+        *.desktop) ;;
+        *) echo "xdg-settings: not a desktop file: $app" >&2; exit 2 ;;
+    esac
+    case "$app" in
+        */*|*"
+"*) echo "xdg-settings: not a desktop file: $app" >&2; exit 2 ;;
+    esac
+    # The shared file is mounted on its own: it is written in place, never replaced.
+    [ -f "$LIST" ] || { echo "xdg-settings: $LIST is not shared with this app" >&2; exit 3; }
+    tmp="$(mktemp)" || exit 3
+    trap 'rm -f "$tmp"' EXIT
+    awk -v app="$app" -v types="$*" '
+        BEGIN { n = split(types, t, " "); for (i = 1; i <= n; i++) want[t[i]] = 1 }
+        function flush() { for (i = 1; i <= n; i++) if (!(t[i] in done)) print t[i] "=" app ";"; section_done = 1 }
+        /^\[/ { if (inside && !section_done) flush(); inside = ($0 == "[Default Applications]"); if (inside) seen = 1; print; next }
+        inside { split($0, kv, "="); if (kv[1] in want) { if (!(kv[1] in done)) print kv[1] "=" app ";"; done[kv[1]] = 1; next } }
+        { print }
+        END { if (inside && !section_done) flush(); if (!seen) { print "[Default Applications]"; for (i = 1; i <= n; i++) print t[i] "=" app ";" } }
+    ' "$LIST" > "$tmp" && cat "$tmp" > "$LIST"
+}
+
+[ "$#" -ge 2 ] || usage
+action="$1"; property="$2"; shift 2
+case "$property" in
+    default-web-browser) types="$WEB"; first="x-scheme-handler/http" ;;
+    default-url-scheme-handler)
+        [ "$#" -ge 1 ] || usage
+        case "$1" in *[!a-zA-Z0-9+.-]*|"") usage ;; esac
+        types="x-scheme-handler/$1"; first="$types"; shift ;;
+    *) echo "xdg-settings: only the default browser and URL scheme handlers are known here" >&2; exit 1 ;;
+esac
+
+# A browser names itself as it would outside Flatpak (opera.desktop), but here it is
+# known by its Flatpak ID. Inside a sandbox an app can only name itself.
+own() {
+    if [ -n "${FLATPAK_ID:-}" ]; then echo "$FLATPAK_ID.desktop"; else echo "$1"; fi
+}
+
+case "$action" in
+    get) current "$first" ;;
+    check)
+        [ "$#" -eq 1 ] || usage
+        if [ "$(current "$first")" = "$(own "$1")" ]; then echo yes; else echo no; fi ;;
+    set)
+        [ "$#" -eq 1 ] || usage
+        # shellcheck disable=SC2086 # the types are words on purpose
+        write "$(own "$1")" $types ;;
+    *) usage ;;
+esac

@@ -54,6 +54,10 @@ impl Executor {
             Action::AppList(_) => Ok(outcome(json!({ "apps": desktop::list_apps(paths) }), None)),
             Action::AppLaunch(args) => {
                 desktop::launch(runner, paths, &args.app_id).await?;
+                if let Some((area, name)) = windows::running(paths, &args.app_id) {
+                    let russian = self.settings.get("language").is_some_and(|l| l == "ru");
+                    crate::windows_watch::start(area, name, russian);
+                }
                 Ok(outcome(json!({ "app_id": args.app_id }), None))
             }
             Action::AppInstall(args) => {

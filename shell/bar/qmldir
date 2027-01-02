@@ -9,3 +9,4 @@ QuickPanel 1.0 QuickPanel.qml
 TrayIcon 1.0 TrayIcon.qml
 TrayPanel 1.0 TrayPanel.qml
 Wallpaper 1.0 Wallpaper.qml
+VolumeOsd 1.0 VolumeOsd.qml

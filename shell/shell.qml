@@ -70,6 +70,7 @@ ShellRoot {
     LiveWallpaper {
         id: live
     }
+    VolumeOsd {}
     Variants {
         model: Quickshell.screens
         Wallpaper {

@@ -179,5 +179,16 @@ Popover {
                 Ui.closeAll();
             }
         }
+        Entry {
+            // A Windows program may hang or go on without a window: this ends it
+            // with everything it started, as "End task" does on Windows.
+            visible: root.app.id.startsWith("veyl-win-")
+            icon: "close"
+            text: I18n.t("dock.force_quit")
+            onClicked: {
+                Ui.closeAll();
+                Quickshell.execDetached(["/usr/libexec/veyl/windows-quit", root.app.id]);
+            }
+        }
     }
 }

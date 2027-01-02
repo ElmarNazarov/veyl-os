@@ -1,0 +1,67 @@
+#!/usr/bin/python3 -I
+# Gives the addressable LED headers of motherboards and controllers a length, once per
+# user, before the OpenRGB server of the lights page starts.
+#
+# OpenRGB cannot find out how many LEDs hang on such a header (fans, strips), so it
+# starts them at 0 LEDs and then drives nothing there: the board lights up, its fans do
+# not. Every zone that has no LEDs gets DEFAULT; a zone that cannot be resized keeps its
+# size (OpenRGB ignores it). The sizes are saved as OpenRGB's own "sizes" profile, which
+# it loads by itself on each start, and which the user can still change in OpenRGB.
+# With that profile present this does nothing: what the user set stays.
+import os
+import shlex
+import subprocess
+import sys
+
+DEFAULT = 60  # about three fans of 20 LEDs on one header; LEDs that are not there cost nothing
+CONFIG = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "OpenRGB"
+)
+
+
+def openrgb(*args):
+    return subprocess.run(
+        ["openrgb", "--noautoconnect", *args],
+        capture_output=True, text=True, timeout=120, check=False,
+    )
+
+
+def empty_zones(listing):
+    """(device, zone) for every zone of "openrgb --list-devices" that has no LEDs."""
+    device, zones, found = None, [], []
+    for line in listing.splitlines():
+        head, _, rest = line.strip().partition(":")
+        if head.isdigit() and not line.startswith(" "):
+            device, zones = int(head), []
+        elif device is not None and head == "Zones":
+            zones = shlex.split(rest)
+        elif device is not None and head == "LEDs":
+            leds = shlex.split(rest)
+            for index, zone in enumerate(zones):
+                if not any(led == zone or led.startswith(zone + " ") for led in leds):
+                    found.append((device, index))
+    return found
+
+
+def saved():
+    return any(os.path.exists(os.path.join(CONFIG, name)) for name in ("sizes.ors", "sizes.orp"))
+
+
+def main():
+    if saved():
+        return 0
+    listing = openrgb("--list-devices")
+    if listing.returncode != 0 or "Zones:" not in listing.stdout:
+        return 0  # no lights found: ask again next time, the hardware may change
+    args = []
+    for device, zone in empty_zones(listing.stdout):
+        args += ["--device", str(device), "--zone", str(zone), "--size", str(DEFAULT)]
+    # openrgb ends with an error here although it saved: only the file tells.
+    result = openrgb(*args, "--save-profile", "sizes")
+    if not saved():
+        print(f"openrgb-sizes: the sizes were not saved: {result.stderr.strip()}", file=sys.stderr)
+    return 0  # the lights page works without it, only the headers stay dark
+
+
+if __name__ == "__main__":
+    sys.exit(main())
