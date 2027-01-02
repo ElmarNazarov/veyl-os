@@ -3,4 +3,4 @@ Name=Veyl
 Comment=Veyl desktop
 Exec=/usr/libexec/veyl/session
 Type=Application
-DesktopNames=niri
+DesktopNames=niri;GNOME

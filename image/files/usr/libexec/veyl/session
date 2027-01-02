@@ -14,8 +14,10 @@ printf '\033]P00B1C30\033[0m\033[2J\033[H\033[?25l\033[30m.\033[0m\r'
 # LANG comes from the login screen, or else from /etc/locale.conf through the profile.
 export NIRI_CONFIG=/usr/share/veyl/niri/config.kdl
 export XDG_SESSION_TYPE=wayland
-# The portal configuration of the niri package is selected by this name.
-export XDG_CURRENT_DESKTOP=niri
+# The portal configuration of the niri package is selected by the first name. GNOME after
+# it makes Chromium, Electron (VS Code) and the browsers keep their passwords in the
+# keyring: for a desktop they do not know they ask the user, or keep them unencrypted.
+export XDG_CURRENT_DESKTOP=niri:GNOME
 # niri takes the layout from here because its configuration names none.
 case "${LANG:-}" in
     ru*) export XKB_DEFAULT_LAYOUT=us,ru ;;
