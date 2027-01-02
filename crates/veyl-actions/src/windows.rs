@@ -571,6 +571,23 @@ fn sandbox(paths: &Paths, area: &Path, overrides: &str) -> Result<CommandSpec> {
         "/dev/dri",
         "/dev/dri",
     ]);
+    // The NVIDIA driver draws through its own devices, not /dev/dri: without them a
+    // program has no Vulkan, so no DXVK, and no OpenGL on the graphics card.
+    let mut nvidia: Vec<PathBuf> = fs::read_dir("/dev")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("nvidia"))
+        })
+        .collect();
+    nvidia.sort();
+    for device in nvidia {
+        cmd = cmd.arg("--dev-bind-try").arg(&device).arg(&device);
+    }
     for path in [
         "/sys/dev",
         "/sys/devices",
