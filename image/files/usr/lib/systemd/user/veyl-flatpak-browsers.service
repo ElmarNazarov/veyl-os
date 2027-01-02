@@ -1,0 +1,9 @@
+[Unit]
+Description=Let Flathub browsers set the default browser
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/veyl/flatpak-browsers
+Slice=session.slice

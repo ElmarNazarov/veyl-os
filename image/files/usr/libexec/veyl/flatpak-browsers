@@ -1,0 +1,19 @@
+#!/bin/sh
+# At login: lets the browsers from Flathub see and change the default browser.
+# Their runtime has no xdg-settings, so "make default" failed in all of them, and Opera
+# crashed. Each gets Veyl's small xdg-settings (only the default browser and URL
+# handlers) and the user's ~/.config/mimeapps.list, nothing more of ~/.config.
+# The overrides are the user's own (flatpak override --user), so they can be undone.
+set -eu
+bin="$HOME/.local/share/veyl/flatpak-bin"
+mkdir -p "$bin" "$HOME/.config"
+install -m 0755 /usr/share/veyl/flatpak-bin/xdg-settings "$bin/xdg-settings"
+# A file that does not exist cannot be shared with the sandbox.
+[ -e "$HOME/.config/mimeapps.list" ] || printf '[Default Applications]\n' > "$HOME/.config/mimeapps.list"
+for app in com.opera.Opera com.google.Chrome com.brave.Browser com.microsoft.Edge \
+           org.chromium.Chromium com.vivaldi.Vivaldi io.github.ungoogled_software.ungoogled_chromium \
+           ru.yandex.Browser; do
+    flatpak override --user "$app" \
+        --filesystem=xdg-config/mimeapps.list --filesystem="$bin:ro" \
+        --env=PATH="/app/bin:/usr/bin:$bin"
+done
