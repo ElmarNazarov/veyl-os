@@ -63,7 +63,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
       rsms-inter-fonts google-noto-sans-fonts google-noto-color-emoji-fonts \
       jetbrains-mono-fonts adwaita-icon-theme \
       pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit \
-      NetworkManager-wifi wpa_supplicant bluez upower power-profiles-daemon \
+      NetworkManager-wifi wpa_supplicant bluez python3-dbus python3-gobject-base upower power-profiles-daemon \
       brightnessctl playerctl gammastep wl-clipboard cliphist wtype libnotify libsecret mate-polkit gnome-keyring gnome-keyring-pam \
       xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-user-dirs xdg-utils xdg-terminal-exec \
       flatpak bubblewrap git-core \
@@ -219,7 +219,7 @@ RUN set -eu; \
     test -f /usr/lib64/spa-0.2/bluez5/libspa-bluez5.so; \
     wants=/usr/lib/systemd/user/graphical-session.target.wants; \
     install -d "$wants"; \
-    for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub veyl-mouse veyl-clipboard; do \
+    for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub veyl-mouse veyl-clipboard veyl-bluetooth-agent; do \
       ln -s "../$unit.service" "$wants/$unit.service"; \
     done; \
     systemctl enable greetd.service veyl-first-user.socket bluetooth.service \
