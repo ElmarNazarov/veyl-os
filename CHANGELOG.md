@@ -3,6 +3,31 @@
 The version is in `Cargo.toml`. Each release has one section here; it becomes the text
 of the GitHub release.
 
+## 0.1.2 (2027-01-02)
+
+Fixes from the first days of daily use, and Windows programs that start.
+
+- Windows programs run on a newer Wine with DXVK and the graphics card: programs built on
+  Chromium or Qt WebEngine, Yandex Telemost among them, open and draw. A program that
+  hangs after a crash is closed with a notification, the dock ends any Windows program
+  with all it started, and its windows sit under its icon.
+- Tray icons of Windows and other X11 programs appear in the bar; left and right click
+  reach them.
+- The minimise button of windows works.
+- Dock captions stay in place: none, open programs or all, in the settings.
+- Bluetooth speakers stay connected, switch to music quality by themselves and follow
+  the volume slider. The quick panel picks the microphone too, and the volume shows on
+  the screen when it changes.
+- The keyring unlocks at login: browsers and Electron programs stop asking for its
+  password.
+- Lights: brightness dims every colour, and a picker offers any colour. Fan and strip
+  LEDs on motherboard headers light up.
+- Notifications stay on the screen they came to and open smoothly.
+- Flathub browsers can make themselves the default browser.
+- `veylctl update` works on systems with added packages too: it updates through
+  rpm-ostree and keeps them.
+- make is installed, for projects that start their containers through a Makefile.
+
 ## 0.1.1 (2027-01-01)
 
 One system for every PC, and the first round of fixes from daily use.
