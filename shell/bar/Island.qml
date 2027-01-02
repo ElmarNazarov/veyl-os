@@ -46,19 +46,33 @@ PanelWindow {
     readonly property int cardWidth: 392
     readonly property real goalWidth: open ? cardWidth : pill.implicitWidth + 12
     readonly property real goalHeight: open ? card.implicitHeight + 14 : Tokens.barHeight
-    readonly property real radius: Math.min(24, implicitHeight / 2)
+    readonly property real radius: Math.min(24, glassH / 2)
+    // The glass grows and shrinks; the window does not. A layer window that changes its
+    // size on every frame stutters, and the card came up slowly and in jerks. The window
+    // takes the larger of both sizes for the time of the animation, and the pointer goes
+    // through the part the glass does not cover.
+    property real glassW: goalWidth
+    property real glassH: goalHeight
+    Behavior on glassW {
+        NumberAnimation { id: growW; duration: Tokens.reducedMotion ? 0 : 220; easing.type: Easing.OutCubic }
+    }
+    Behavior on glassH {
+        NumberAnimation { id: growH; duration: Tokens.reducedMotion ? 0 : 220; easing.type: Easing.OutCubic }
+    }
+    readonly property bool resizing: growW.running || growH.running
+    property real heldW: goalWidth
+    property real heldH: goalHeight
+    onResizingChanged: if (resizing) {
+        heldW = Math.max(goalWidth, glassW);
+        heldH = Math.max(goalHeight, glassH);
+    }
+    mask: Region { item: glass }
 
     visible: open || mode !== "idle" || Veyld.setting("island_always", true) === true
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
-    implicitWidth: Math.round(goalWidth)
-    implicitHeight: Math.round(goalHeight)
-    Behavior on implicitWidth {
-        NumberAnimation { duration: Tokens.reducedMotion ? 0 : 240; easing.type: Easing.OutCubic }
-    }
-    Behavior on implicitHeight {
-        NumberAnimation { duration: Tokens.reducedMotion ? 0 : 240; easing.type: Easing.OutCubic }
-    }
+    implicitWidth: Math.ceil(resizing ? Math.max(goalWidth, heldW) : goalWidth)
+    implicitHeight: Math.ceil(resizing ? Math.max(goalHeight, heldH) : goalHeight)
     WlrLayershell.layer: open || overWindow ? WlrLayer.Overlay : WlrLayer.Top
     WlrLayershell.namespace: "veyl-island"
     anchors.top: true
@@ -77,7 +91,10 @@ PanelWindow {
     }
 
     GlassSurface {
-        anchors.fill: parent
+        id: glass
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: root.glassW
+        height: root.glassH
         radius: root.radius
 
         Pressable {
