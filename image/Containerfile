@@ -208,6 +208,7 @@ RUN set -eu; \
            -e '/^VARIANT/d' /usr/lib/os-release; \
     printf '%s\n' 'VARIANT="Veyl OS"' 'VARIANT_ID=veyl' "IMAGE_ID=veyl-os" "IMAGE_VERSION=$VEYL_VERSION" >> /usr/lib/os-release; \
     chmod 0755 /usr/libexec/veyl/*; \
+    chmod 0755 /usr/share/veyl/flatpak-bin/xdg-settings; \
     chmod 0644 /usr/lib/systemd/system/veyl-* /usr/lib/systemd/user/veyl* /usr/lib/udev/rules.d/70-veyl-mouse.rules \
       /usr/lib/modules-load.d/veyl-i2c.conf; \
     glib-compile-schemas --strict /usr/share/glib-2.0/schemas; \
@@ -219,7 +220,7 @@ RUN set -eu; \
     test -f /usr/lib64/spa-0.2/bluez5/libspa-bluez5.so; \
     wants=/usr/lib/systemd/user/graphical-session.target.wants; \
     install -d "$wants"; \
-    for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub veyl-mouse veyl-clipboard veyl-bluetooth-agent; do \
+    for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub veyl-mouse veyl-clipboard veyl-bluetooth-agent veyl-flatpak-browsers; do \
       ln -s "../$unit.service" "$wants/$unit.service"; \
     done; \
     # The keyring starts when it is first asked for, under the user's systemd, so the
