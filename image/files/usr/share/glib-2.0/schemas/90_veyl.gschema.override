@@ -1,7 +1,8 @@
-# GTK programs and Firefox show only "close" without this. No "minimize" here: niri
-# ignores that request of a program, so the button would do nothing. Use the dock.
+# GTK programs, Chromium, Electron and Firefox show only "close" without this. Veyl's
+# niri passes "minimize" on to the shell (image/niri/minimize.patch), which hides the
+# window until its icon in the dock is pressed.
 [org.gnome.desktop.wm.preferences]
-button-layout='appmenu:maximize,close'
+button-layout='appmenu:minimize,maximize,close'
 
 # The theme of a new user. Afterwards the shell sets it together with its own.
 [org.gnome.desktop.interface]
