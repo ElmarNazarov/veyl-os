@@ -1,11 +1,11 @@
-# Writes music.sh: an ffmpeg command that synthesises a calm 58 s ambient track.
+# Writes music.sh: an ffmpeg command that synthesises a calm 64 s ambient track.
 chords = [  # pad notes (Hz), bell notes (Hz)
   ([130.81, 196.00, 246.94, 293.66, 329.63], [523.25, 659.25, 783.99, 987.77]),   # Cmaj9
   ([110.00, 164.81, 196.00, 246.94, 261.63], [440.00, 523.25, 659.25, 783.99]),   # Am9
   ([87.31, 130.81, 164.81, 196.00, 220.00], [349.23, 440.00, 523.25, 659.25]),    # Fmaj9
   ([98.00, 146.83, 196.00, 261.63, 293.66], [392.00, 587.33, 783.99, 880.00]),    # Gsus
 ]
-seg, total = 7.25, 58
+seg, total = 8.0, 64
 inputs, filters, labels = [], [], []
 for i in range(8):
     pad, bell = chords[i % 4]
@@ -25,4 +25,4 @@ for i in range(8):
 mix = "".join(labels) + f"amix=inputs={len(labels)}:normalize=0,lowpass=f=4200,aecho=0.8:0.6:90|170|310:0.32|0.22|0.12," \
       f"afade=t=in:d=1.5,afade=t=out:st={total-3.5}:d=3.5,atrim=0:{total},loudnorm=I=-18:TP=-2[out]"
 cmd = "ffmpeg -v error -y " + " ".join(inputs) + ' -filter_complex "' + ";".join(filters + [mix]) + '" -map "[out]" -ac 2 -c:a pcm_s16le /p/music.wav'
-open("/var/tmp/veyl-demo/promo/music.sh", "w").write(cmd + "\n")
+open("music.sh", "w").write(cmd + "\n")
