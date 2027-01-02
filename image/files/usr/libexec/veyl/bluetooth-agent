@@ -7,6 +7,11 @@
 # BlueZ pairs what the user picked in the settings without asking for a code. Every
 # question BlueZ would put to a person is answered no: a nearby device cannot pair with
 # this computer on its own, and an unknown device gets no service.
+#
+# It also turns the volume of a speaker up to full when its audio link opens. The
+# session scales the sound itself (bluez5.enable-hw-volume = false in WirePlumber),
+# because many speakers play at full or nothing whatever volume is sent to them; a
+# speaker then keeps the volume it had last, and one left at 0 stays silent.
 import dbus
 import dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
@@ -15,6 +20,8 @@ from gi.repository import GLib
 BLUEZ = "org.bluez"
 AGENT = "org.bluez.Agent1"
 PATH = "/org/veyl/bluetooth_agent"
+TRANSPORT = "org.bluez.MediaTransport1"
+FULL = dbus.UInt16(127)
 
 
 class Rejected(dbus.DBusException):
@@ -65,6 +72,16 @@ def register(bus):
     manager.RequestDefaultAgent(PATH)
 
 
+def full_volume(bus, path, props):
+    if "Volume" not in props or props["Volume"] == FULL:
+        return
+    try:
+        transport = bus.get_object(BLUEZ, path)
+        transport.Set(TRANSPORT, "Volume", FULL, dbus_interface=dbus.PROPERTIES_IFACE)
+    except dbus.DBusException as error:
+        print(f"volume of {path} not set: {error}", flush=True)
+
+
 def main():
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SystemBus()
@@ -79,6 +96,12 @@ def main():
                 print(f"bluetooth agent not registered: {error}", flush=True)
 
     bus.watch_name_owner(BLUEZ, owner_changed)
+
+    def added(path, interfaces):
+        if TRANSPORT in interfaces:
+            full_volume(bus, path, interfaces[TRANSPORT])
+
+    bus.add_signal_receiver(added, "InterfacesAdded", "org.freedesktop.DBus.ObjectManager", BLUEZ)
     GLib.MainLoop().run()
 
 
