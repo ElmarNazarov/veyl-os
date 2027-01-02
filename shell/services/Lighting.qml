@@ -200,14 +200,28 @@ Singleton {
             if (!look?.mode || root.modeOf(device, look.mode) === "")
                 continue;
             const command = ["sh", "-c", 'openrgb "$@" 2>&1; echo "!exit $?"', "sh", "--device", String(device.index), "--mode", look.mode];
+            // Many boards ignore OpenRGB's brightness, or go from dim to full within the
+            // first steps. A colour is dimmed itself, with the device at full brightness;
+            // effects without a colour keep the device's brightness. Both on a curve:
+            // LEDs at half power look nearly as bright as at full.
+            const level = look.brightness === undefined ? 1 : Math.pow(look.brightness / 100, 2.2);
             if (look.color)
-                command.push("--color", look.color);
+                command.push("--color", root.dimmed(look.color, level));
             if (look.brightness !== undefined)
-                command.push("--brightness", String(look.brightness));
+                command.push("--brightness", String(look.color ? 100 : Math.round(level * 100)));
             // A newer look of the same device replaces one still waiting.
             root.queue = root.queue.filter(c => c[5] !== String(device.index)).concat([command]);
         }
         root.next();
+    }
+    // "RRGGBB" with each channel times level (0..1).
+    function dimmed(color: string, level: real): string {
+        let out = "";
+        for (let i = 0; i < 6; i += 2) {
+            const channel = Math.round(parseInt(color.slice(i, i + 2), 16) * level);
+            out += (channel < 16 ? "0" : "") + channel.toString(16).toUpperCase();
+        }
+        return out;
     }
     property var queue: []
     property string error: ""
