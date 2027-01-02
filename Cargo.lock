@@ -2127,7 +2127,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "veyl-actions"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "rustix",
@@ -2143,7 +2143,7 @@ dependencies = [
 
 [[package]]
 name = "veyl-agent"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rustix",
  "serde_json",
@@ -2157,7 +2157,7 @@ dependencies = [
 
 [[package]]
 name = "veyl-mouse"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "evdev",
  "nix",
@@ -2167,7 +2167,7 @@ dependencies = [
 
 [[package]]
 name = "veyl-proto"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "schemars",
  "serde",
@@ -2177,7 +2177,7 @@ dependencies = [
 
 [[package]]
 name = "veyl-remote"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "futures-util",
  "reqwest",
@@ -2192,7 +2192,7 @@ dependencies = [
 
 [[package]]
 name = "veyl-store"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rusqlite",
  "serde",
@@ -2205,7 +2205,7 @@ dependencies = [
 
 [[package]]
 name = "veyl-tools"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -2219,7 +2219,7 @@ dependencies = [
 
 [[package]]
 name = "veyl-tray"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "x11rb",
  "zbus",
@@ -2227,7 +2227,7 @@ dependencies = [
 
 [[package]]
 name = "veyl-vms"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rustix",
  "serde_json",
@@ -2241,7 +2241,7 @@ dependencies = [
 
 [[package]]
 name = "veylctl"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "clap",
  "rpassword",
@@ -2256,7 +2256,7 @@ dependencies = [
 
 [[package]]
 name = "veyld"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "futures-util",
