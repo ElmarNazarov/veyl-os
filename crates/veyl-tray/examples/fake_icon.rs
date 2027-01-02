@@ -10,14 +10,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let screen = &x.setup().roots[n];
     let win = x.generate_id()?;
     x.create_window(
-        x11rb::COPY_DEPTH_FROM_PARENT, win, screen.root, 0, 0, 32, 32, 0, WindowClass::INPUT_OUTPUT, 0,
+        x11rb::COPY_DEPTH_FROM_PARENT,
+        win,
+        screen.root,
+        0,
+        0,
+        32,
+        32,
+        0,
+        WindowClass::INPUT_OUTPUT,
+        0,
         &CreateWindowAux::new()
             .background_pixel(0xff0000)
             .event_mask(EventMask::BUTTON_PRESS | EventMask::EXPOSURE),
     )?;
-    x.change_property8(PropMode::REPLACE, win, AtomEnum::WM_NAME, AtomEnum::STRING, b"Fake icon")?;
-    let tray = x.intern_atom(false, format!("_NET_SYSTEM_TRAY_S{n}").as_bytes())?.reply()?.atom;
-    let opcode = x.intern_atom(false, b"_NET_SYSTEM_TRAY_OPCODE")?.reply()?.atom;
+    x.change_property8(
+        PropMode::REPLACE,
+        win,
+        AtomEnum::WM_NAME,
+        AtomEnum::STRING,
+        b"Fake icon",
+    )?;
+    let tray = x
+        .intern_atom(false, format!("_NET_SYSTEM_TRAY_S{n}").as_bytes())?
+        .reply()?
+        .atom;
+    let opcode = x
+        .intern_atom(false, b"_NET_SYSTEM_TRAY_OPCODE")?
+        .reply()?
+        .atom;
     let owner = x.get_selection_owner(tray)?.reply()?.owner;
     if owner == x11rb::NONE {
         return Err("no system tray".into());
@@ -31,7 +52,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("button {}", e.detail);
             blue = !blue;
             let colour = if blue { 0x0000ff } else { 0xff0000 };
-            x.change_window_attributes(win, &ChangeWindowAttributesAux::new().background_pixel(colour))?;
+            x.change_window_attributes(
+                win,
+                &ChangeWindowAttributesAux::new().background_pixel(colour),
+            )?;
             x.clear_area(false, win, 0, 0, 0, 0)?;
             x.flush()?;
         }
