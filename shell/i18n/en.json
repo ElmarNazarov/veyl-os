@@ -343,6 +343,7 @@
   "display.scale": "Scale",
   "display.scale_note": "Size of text, icons and windows.",
   "dock.close_all": "Close all windows",
+  "dock.force_quit": "End the program",
   "dock.new_window": "New window",
   "dock.open": "Open",
   "dock.pin": "Pin to dock",

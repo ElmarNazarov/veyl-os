@@ -347,6 +347,7 @@
   "display.scale": "Масштаб",
   "display.scale_note": "Размер текста, значков и окон.",
   "dock.close_all": "Закрыть все окна",
+  "dock.force_quit": "Завершить принудительно",
   "dock.new_window": "Новое окно",
   "dock.open": "Открыть",
   "dock.pin": "Закрепить",
