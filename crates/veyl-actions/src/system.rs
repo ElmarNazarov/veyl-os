@@ -9,7 +9,12 @@ const HELPER: &str = "/usr/libexec/veyl/system-image";
 /// Returns false if there was nothing new.
 pub async fn update(runner: &dyn CommandRunner) -> Result<bool> {
     let output = helper(runner, "upgrade").await?;
-    let unchanged = ["No update available", "No changes in"];
+    // bootc, and rpm-ostree on a system with packages of its own (see the helper)
+    let unchanged = [
+        "No update available",
+        "No changes in",
+        "No upgrade available",
+    ];
     Ok(!unchanged.iter().any(|text| output.contains(text)))
 }
 

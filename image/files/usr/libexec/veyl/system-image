@@ -10,9 +10,21 @@ if [ "$#" -ne 1 ]; then
     exit 64
 fi
 
+# bootc refuses a system with packages the owner added with `rpm-ostree install`
+# (Docker, before the image had it). rpm-ostree upgrades it and adds them again.
+layered() {
+    rpm-ostree status --booted --json | jq '[.deployments[] | select(.booted)
+        | (."requested-packages", ."requested-local-packages", ."requested-base-removals",
+           ."requested-base-local-replacements") // [] | length] | add > 0'
+}
+
 case "$1" in
     upgrade)
-        exec bootc upgrade --quiet
+        case "$(layered)" in
+            true) exec rpm-ostree upgrade ;;
+            false) exec bootc upgrade --quiet ;;
+            *) echo "cannot read the system image status, nothing was changed" >&2; exit 1 ;;
+        esac
         ;;
     rollback)
         # An update that waits for a restart is not running yet, so undoing it means
@@ -26,7 +38,11 @@ case "$1" in
         ;;
     check)
         # Only asks the registry; changes nothing.
-        exec bootc upgrade --check
+        case "$(layered)" in
+            true) exec rpm-ostree upgrade --check ;;
+            false) exec bootc upgrade --check ;;
+            *) echo "cannot read the system image status" >&2; exit 1 ;;
+        esac
         ;;
     *)
         echo "usage: system-image upgrade|rollback|check" >&2
