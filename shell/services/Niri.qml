@@ -407,6 +407,10 @@ Singleton {
         case "ScreenshotCaptured":
             root.screenshotTaken(e.path ?? "");
             break;
+        case "WindowMinimizeRequested":
+            // The minimise button of the window itself (Veyl's niri passes it on).
+            minimize(e.id);
+            break;
         }
     }
 
