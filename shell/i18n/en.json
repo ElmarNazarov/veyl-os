@@ -755,7 +755,7 @@
   "tools.wants": "The plugin needs these values",
   "tools.wants.hint": "You can enter them later. They are kept in the system keyring.",
   "undo": "Undo",
-  "value.dock_labels.active": "Active only",
+  "value.dock_labels.open": "Open programs",
   "value.dock_labels.always": "Always",
   "value.dock_labels.never": "Never",
   "value.glass.auto": "Automatic",

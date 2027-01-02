@@ -782,7 +782,7 @@
   "tools.wants": "Плагину нужны эти значения",
   "tools.wants.hint": "Можно ввести и позже. Хранятся в системном хранилище паролей.",
   "undo": "Отменить",
-  "value.dock_labels.active": "У активной",
+  "value.dock_labels.open": "У открытых",
   "value.dock_labels.always": "У всех",
   "value.dock_labels.never": "Нет",
   "value.glass.auto": "Автоматически",
