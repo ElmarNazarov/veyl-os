@@ -454,7 +454,7 @@
   "lights.apply": "Apply",
   "lights.at_login": "Applied at login",
   "lights.brightness": "Brightness",
-  "lights.brightness_note": "For the devices and effects that have it.",
+  "lights.brightness_note": "Effects without a colour use the brightness of the device.",
   "lights.color": "Colour",
   "lights.delete": "Delete profile",
   "lights.device": "Device",
