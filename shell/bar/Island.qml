@@ -18,7 +18,8 @@ PanelWindow {
 
     readonly property bool mayOpen: screen === Ui.focusedScreen && Ui.panel === "" && !Ui.askOpen
     readonly property bool noteCards: Veyld.setting("notification_cards", true) === true
-    readonly property var arrived: mayOpen ? Notifs.toasts.map(id => Notifs.list.find(n => n.id === id)).filter(n => n) : []
+    readonly property bool notesHere: screen?.name === (Notifs.toastScreen !== "" ? Notifs.toastScreen : Ui.focusedScreen?.name) && Ui.panel === "" && !Ui.askOpen
+    readonly property var arrived: notesHere ? Notifs.toasts.map(id => Notifs.list.find(n => n.id === id)).filter(n => n) : []
     readonly property var notes: noteCards ? arrived : []
     readonly property var brief: noteCards ? null : arrived[0] ?? null    // one line instead of a card
     readonly property string problem: mayOpen ? Apps.error : ""

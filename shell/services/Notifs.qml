@@ -13,6 +13,9 @@ Singleton {
     property var seen: ({})      // id -> true once the centre was open
     property var times: ({})     // id -> arrival, Unix seconds
     property var toasts: []      // ids still shown on screen
+    // The screen in use when the first of them came. They stay there: moving to the other
+    // screen does not close them on one and open them again on the other.
+    property string toastScreen: ""
     readonly property int unread: list.filter(n => !seen[n.id]).length
     readonly property int keep: 60
 
@@ -57,6 +60,8 @@ Singleton {
             const urgent = n.urgency === NotificationUrgency.Critical;
             if (n.lastGeneration || (root.quiet && !urgent) || Ui.panel === "notifications")
                 return;
+            if (root.toasts.length === 0)
+                root.toastScreen = Ui.focusedScreen?.name ?? "";
             root.toasts = [n.id].concat(root.toasts.filter(x => x !== n.id)).slice(0, 3);
         }
     }
