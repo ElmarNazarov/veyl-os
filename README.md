@@ -9,7 +9,7 @@
 [![Fedora 45](https://img.shields.io/badge/based%20on-Fedora%2045-84DBC0?labelColor=10253A)](https://fedoraproject.org)
 [![Downloads](https://img.shields.io/github/downloads/ElmarNazarov/veyl-os/total?color=F2CB91&labelColor=10253A)](https://github.com/ElmarNazarov/veyl-os/releases)
 
-<a href="docs/media/veyl-film.mp4"><img src="docs/media/veyl-film.webp" alt="The Veyl film: the desktop rising into view, Claude adding a dark mode switch to a website, windows side by side, the settings in every colour, and Veyl OS 0.1.1" width="100%"></a>
+<a href="docs/media/veyl-film.mp4"><img src="docs/media/veyl-film.webp" alt="From the Veyl film: Firefox and Files opened from the dock and put side by side, a website switching between light and dark, the overview, the quick panel and the settings of Veyl OS 0.1.2" width="100%"></a>
 
 **[▶ Watch the film with sound](docs/media/veyl-film.mp4)**
 
@@ -32,7 +32,7 @@ be seen and undone.
 
 ## See it in action
 
-Real recordings of Veyl 0.1.1, not mock-ups.
+Real recordings of Veyl 0.1.2, not mock-ups (the agent at work is from 0.1.1).
 
 ### Ask an agent, watch it work
 
@@ -45,17 +45,17 @@ works in Firefox straight away.
 
 ### Open apps, put windows side by side
 
-Search and open apps from the dock. Send a window to one half of the screen, another to
-the other half, and see every desktop with its windows at once.
+Open apps from the dock, which names the open ones. Send a window to one half of the
+screen, another to the other half, and see every desktop with its windows at once.
 
-<img src="docs/media/windows.webp" alt="Opening Firefox from the launcher, snapping it to the left half and the chat to the right half, then the overview of all desktops" width="100%">
+<img src="docs/media/windows.webp" alt="Opening Firefox and Files from the dock, snapping Firefox to the left half and Files to the right half, switching the website between light and dark, then the overview of the desktop" width="100%">
 
 ### Make it yours
 
 Accent colours, a light and a dark theme, the keyboard, the agents: everything is in
 one settings window, and every change shows at once.
 
-<img src="docs/media/settings.webp" alt="Veyl settings: changing the accent colour, switching to the light theme and back, then the Desktop, Keyboard and Agents pages" width="100%">
+<img src="docs/media/settings.webp" alt="Veyl settings: trying the accent colours, then switching to the light theme and back" width="100%">
 
 <table>
   <tr>
