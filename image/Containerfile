@@ -222,6 +222,10 @@ RUN set -eu; \
     for unit in veyld veyl-shell veyl-first-picture veyl-polkit-agent veyl-flathub veyl-mouse veyl-clipboard veyl-bluetooth-agent; do \
       ln -s "../$unit.service" "$wants/$unit.service"; \
     done; \
+    # The keyring starts when it is first asked for, under the user's systemd, so the
+    # login unlocks it through its socket. Started by the login itself it would come up
+    # before the session bus, end, and come back locked: every app would ask for it.
+    systemctl --global enable gnome-keyring-daemon.socket; \
     systemctl enable greetd.service veyl-first-user.socket bluetooth.service \
       veyl-nvidia.service veyl-nouveau.service; \
     systemctl disable sshd.service; \
