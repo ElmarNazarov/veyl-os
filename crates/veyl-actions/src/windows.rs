@@ -295,6 +295,18 @@ pub async fn launch(runner: &dyn CommandRunner, paths: &Paths, app_id: &str) -> 
     Ok(())
 }
 
+/// The folder and the name of an installed Windows program, to watch it run.
+pub fn running(paths: &Paths, app_id: &str) -> Option<(PathBuf, String)> {
+    let area = paths.windows().join(program_id(app_id)?);
+    let program = read_program(&area).ok()?;
+    let name = program
+        .entries
+        .iter()
+        .find(|entry| entry.app_id == app_id)
+        .map_or(program.name.clone(), |entry| entry.name.clone());
+    Some((area, name))
+}
+
 /// Takes the program away but keeps its files, so that undo can bring it back.
 pub fn remove(paths: &Paths, app_id: &str) -> Result<()> {
     let id = program_id(app_id).ok_or_else(|| ActionError::invalid("not a Windows program"))?;

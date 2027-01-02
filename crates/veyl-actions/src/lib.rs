@@ -13,6 +13,7 @@ mod runner;
 pub mod settings;
 pub mod system;
 pub mod windows;
+mod windows_watch;
 
 pub use error::{ActionError, Result};
 pub use executor::Executor;
