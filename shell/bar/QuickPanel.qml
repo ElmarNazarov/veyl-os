@@ -127,8 +127,8 @@ Popover {
                 font.pixelSize: 12
                 text: Math.round((Sys.sink?.audio.volume || 0) * 100) + "%"
             }
+            // Where the sound goes and which microphone listens, always reachable.
             IconButton {
-                visible: Sys.sinks.length > 1
                 icon: "chevron-right"
                 iconSize: 15
                 iconColor: Tokens.textTertiary
@@ -299,6 +299,31 @@ Popover {
                 title: modelData.description || modelData.nickname || modelData.name
                 onClicked: Pipewire.preferredDefaultAudioSink = modelData
             }
+        }
+        VText {
+            width: parent.width
+            topPadding: 10
+            leftPadding: 6
+            secondary: true
+            font.pixelSize: 12
+            font.weight: Font.Medium
+            text: I18n.t("sound.input")
+        }
+        Repeater {
+            model: root.view === "sound" ? Sys.sources : []
+            Line {
+                required property var modelData
+                icon: Sys.source === modelData ? "check" : "mic"
+                title: modelData.description || modelData.nickname || modelData.name
+                onClicked: Pipewire.preferredDefaultAudioSource = modelData
+            }
+        }
+        VText {
+            visible: Sys.sources.length === 0
+            width: parent.width
+            leftPadding: 6
+            secondary: true
+            text: I18n.t("sound.no_microphone")
         }
     }
 
