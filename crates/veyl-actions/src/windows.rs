@@ -30,6 +30,9 @@ const UNSUPPORTED: &str = "this Windows program may not be supported";
 /// everything, so installers asking "is the program still running?" hear yes
 /// and wait for the user to close a program that is not open.
 const DISABLED: &str = "winemenubuilder.exe,powershell.exe=d";
+/// Veyl's Wine (image/Containerfile): a build that runs programs Fedora's does not.
+/// Yandex Telemost dies on start with Fedora's. Without it, the Wine in PATH is used.
+const VEYL_WINE: &str = "/usr/lib/veyl-wine/wine/bin";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowsProgram {
@@ -569,7 +572,7 @@ fn sandbox(paths: &Paths, area: &Path, overrides: &str) -> Result<CommandSpec> {
     cmd = bind(cmd, "--ro-bind", area.join("installer"), "/veyl/installer");
     cmd = cmd.args(["--perms", "0700", "--dir", "/run/veyl"]);
     let mut env: Vec<(&str, OsString)> = vec![
-        ("PATH", "/usr/bin".into()),
+        ("PATH", format!("{VEYL_WINE}:/usr/bin").into()),
         ("HOME", "/veyl/home".into()),
         ("USER", "veyl".into()),
         ("LANG", "C.UTF-8".into()),
@@ -854,6 +857,10 @@ mod tests {
             // Wine's stub answers every question with yes, so installers believe
             // that the program is still running and ask to close it.
             assert!(line.contains("powershell.exe"), "{line}");
+            assert!(
+                line.contains("--setenv PATH /usr/lib/veyl-wine/wine/bin:/usr/bin"),
+                "{line}"
+            );
             assert!(!line.contains("veyld.sock") && !line.contains("--ro-bind / /"));
         }
 
