@@ -1,0 +1,15 @@
+#!/bin/sh
+# Ends a Windows program with everything it started, as "End task" does on
+# Windows: for a program that hangs, or that keeps running without a window.
+# Usage: windows-quit <app id>, such as veyl-win-notes-1a2b3c4d.2
+#
+# Each program runs in its own bubblewrap sandbox with its Wine prefix bound at
+# /veyl/prefix. Killing the sandbox's first process ends every process inside.
+set -eu
+id=${1#veyl-win-}
+id=${id%%.*}
+case $id in
+    '' | *[!a-z0-9-]*) echo "not a Windows program: $1" >&2; exit 2 ;;
+esac
+area="${XDG_DATA_HOME:-$HOME/.local/share}/veyl/windows/$id"
+pkill -KILL -f -- "^(/usr/bin/)?bwrap .*--bind $area/prefix /veyl/prefix " || true
