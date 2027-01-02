@@ -30,7 +30,13 @@ fn without_a_terminal_nothing_runs_unless_yes_is_given() {
 
         let output = fake.run(&[command, "--yes"]);
         assert_eq!(code(&output), 0, "{}", stderr(&output));
-        assert!(stdout(&output).contains("j7"));
+        // An update names the version instead of the journal entry.
+        let said = if command == "update" {
+            "is ready"
+        } else {
+            "j7"
+        };
+        assert!(stdout(&output).contains(said), "{}", stdout(&output));
         assert!(stdout(&output).contains("restart"));
         assert_eq!(
             fake.params("actions.execute"),

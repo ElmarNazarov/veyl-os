@@ -13,7 +13,7 @@ use crate::foreign::{self, Foreign};
 use crate::text::safe_line;
 
 pub async fn update(yes: bool, json_output: bool) -> Result<(), Failure> {
-    execute(Action::SystemUpdate(NoArgs {}), yes, json_output).await
+    crate::update::run(yes, json_output).await
 }
 
 /// Asks the registry through the system helper; allowed without a password.
@@ -127,7 +127,13 @@ async fn propose(action: Action, json_output: bool) -> Result<(), Failure> {
 async fn execute(action: Action, yes: bool, json_output: bool) -> Result<(), Failure> {
     let input = std::io::stdin();
     let terminal = input.is_terminal();
-    confirm(&action, yes, terminal, input.lock(), std::io::stderr())?;
+    confirm(
+        &describe(&action),
+        yes,
+        terminal,
+        input.lock(),
+        std::io::stderr(),
+    )?;
     let mut connection = Connection::user().await?;
     let result = connection
         .call(
@@ -148,8 +154,8 @@ async fn execute(action: Action, yes: bool, json_output: bool) -> Result<(), Fai
 }
 
 /// Returns only if the user agreed to exactly this action.
-fn confirm(
-    action: &Action,
+pub(crate) fn confirm(
+    text: &str,
     yes: bool,
     terminal: bool,
     mut input: impl BufRead,
@@ -164,7 +170,7 @@ fn confirm(
         ));
     }
     let mut answer = String::new();
-    let asked = write!(prompt, "{}\nContinue? [y/N] ", describe(action))
+    let asked = write!(prompt, "{text}\nContinue? [y/N] ")
         .and_then(|()| prompt.flush())
         .and_then(|()| input.read_line(&mut answer));
     let agreed = asked.is_ok() && matches!(answer.trim().to_lowercase().as_str(), "y" | "yes");
@@ -182,7 +188,7 @@ mod tests {
     fn answer(text: &str) -> (Result<(), Failure>, String) {
         let mut shown = Vec::new();
         let action = Action::SystemUpdate(NoArgs {});
-        let result = confirm(&action, false, true, text.as_bytes(), &mut shown);
+        let result = confirm(&describe(&action), false, true, text.as_bytes(), &mut shown);
         (result, String::from_utf8(shown).unwrap())
     }
 
