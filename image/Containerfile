@@ -37,7 +37,8 @@ RUN --mount=type=cache,target=/root/.cargo \
     && NIRI_BUILD_COMMIT=veyl cargo build --release --locked \
     && install -D -m 0755 -s -t /out target/release/niri
 
-# xwayland-satellite that pastes text copied by Bitwarden and other programs using arboard.
+# xwayland-satellite that pastes text copied by Bitwarden and other programs using arboard
+# (clipboard.patch), and keeps the window of veyl-tray's tray icons inside X (tray.patch).
 FROM registry.fedoraproject.org/fedora:45 AS satellite
 RUN dnf install -y --setopt=install_weak_deps=False \
       cargo rust gcc clang git-core libxcb-devel xcb-util-cursor-devel \
@@ -48,10 +49,10 @@ RUN git init -q /satellite && cd /satellite \
     && git fetch -q --depth 1 https://github.com/Supreeeme/xwayland-satellite "$SATELLITE_COMMIT" \
     && git checkout -q FETCH_HEAD
 WORKDIR /satellite
-COPY image/xwayland-satellite/clipboard.patch /
+COPY image/xwayland-satellite/clipboard.patch image/xwayland-satellite/tray.patch /
 RUN --mount=type=cache,target=/root/.cargo \
     --mount=type=cache,target=/satellite/target \
-    git apply /clipboard.patch \
+    git apply /clipboard.patch /tray.patch \
     && cargo build --release --locked --features systemd \
     && install -D -m 0755 -s -t /out target/release/xwayland-satellite
 
