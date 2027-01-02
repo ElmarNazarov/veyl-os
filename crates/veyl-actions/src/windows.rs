@@ -608,6 +608,9 @@ fn sandbox(paths: &Paths, area: &Path, overrides: &str) -> Result<CommandSpec> {
             "WINEDLLOVERRIDES",
             format!("{overrides};{DXVK_OVERRIDES}").into(),
         ),
+        // Programs built on Qt WebEngine (Chromium) stop drawing pages when its
+        // sandbox cannot start, as under Wine. This sandbox is the one that counts.
+        ("QTWEBENGINE_DISABLE_SANDBOX", "1".into()),
     ];
 
     let wayland = wayland_socket(paths);
@@ -917,6 +920,10 @@ mod tests {
             assert!(line.contains(";d3d9,d3d10core,d3d11,dxgi=n,b"), "{line}");
             assert!(
                 line.contains("--setenv PATH /usr/lib/veyl-wine/wine/bin:/usr/bin"),
+                "{line}"
+            );
+            assert!(
+                line.contains("--setenv QTWEBENGINE_DISABLE_SANDBOX 1"),
                 "{line}"
             );
             assert!(!line.contains("veyld.sock") && !line.contains("--ro-bind / /"));
