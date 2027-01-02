@@ -23,7 +23,14 @@ Pressable {
             root.opened();
         }
     }
-    onSecondaryClicked: if (item.hasMenu) menu.open()
+    // Without a menu of its own the program gets the right click itself, the way
+    // Windows programs open theirs (veyl-tray passes it on as the right button).
+    onSecondaryClicked: {
+        if (item.hasMenu)
+            menu.open();
+        else
+            item.secondaryActivate();
+    }
 
     Image {
         anchors.centerIn: parent

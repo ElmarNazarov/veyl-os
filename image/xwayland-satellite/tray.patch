@@ -1,0 +1,29 @@
+diff --git a/src/server/mod.rs b/src/server/mod.rs
+index a436331..f18eda6 100644
+--- a/src/server/mod.rs
++++ b/src/server/mod.rs
+@@ -99,6 +99,9 @@ where
+     u32::from(wenum).try_into().unwrap()
+ }
+ 
++/// WM_CLASS of the window that holds the tray icons of X11 programs for veyl-tray.
++pub const VEYL_TRAY_CLASS: &str = "veyl-tray";
++
+ #[derive(Default, Debug)]
+ struct WindowAttributes {
+     accepts_input: bool,
+@@ -1399,6 +1402,14 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
+     /// Creates the appropriate xdg role (toplevel or popup) for the given window.
+     /// Returns `true` if the created window is a toplevel.
+     fn create_role_window(&mut self, window: x::Window, entity: Entity) -> bool {
++        // Veyl: the window in which veyl-tray holds the tray icons of X11 programs
++        // (XEmbed) stays inside X. As a popup it would cover the screen in a corner.
++        if self.world.get::<&WindowData>(entity).unwrap().attrs.class.as_deref()
++            == Some(VEYL_TRAY_CLASS)
++        {
++            debug!("keeping {window:?} inside X: it holds tray icons");
++            return false;
++        }
+         let xdg_surface;
+         let mut popup_for = None;
+         let mut fullscreen = false;
